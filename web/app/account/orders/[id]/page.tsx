@@ -4,6 +4,8 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { formatPrice } from "../../../format-price";
 import { OrderLineList, orderDate, type OrderLine } from "../../../order-lines";
+import OrderReviews from "../../../order-reviews";
+import BuyAgainButton from "../../../buy-again";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 
@@ -348,7 +350,9 @@ export default function OrderDetailPage() {
             }}
           />
         )}
+        {fulfilment?.status === "DELIVERED" && (order.lines?.length ?? 0) > 0 && <OrderReviews lines={order.lines ?? []} />}
         <div className="order-detail-actions">
+          {(order.lines?.length ?? 0) > 0 && <BuyAgainButton lines={order.lines ?? []} />}
           <Link className="outline-button" href="/account">Kthehu te porositë</Link>
           <Link className="text-button" href="/account">Kërko ndihmë</Link>
         </div>

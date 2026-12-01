@@ -13,6 +13,7 @@ import ProductPrice from "../product-price";
 import type { StoreProduct } from "../cart-provider";
 import { SecurityPanel } from "./security-panel";
 import { OrderLineThumbnail, orderDate, type AccountOrder } from "../order-lines";
+import BuyAgainButton from "../buy-again";
 import {
   BellRing, ChevronRight, FileText, Heart, KeyRound, LifeBuoy, MapPin, Package, RotateCcw, ShieldCheck, Star, Store, UserRound,
   type LucideIcon,
@@ -271,6 +272,7 @@ function Orders({ orders, onCancel, onSupport, fulfilments, cancelingId }: { ord
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <Link className="outline-button" href={`/account/orders/${encodeURIComponent(order.id)}`}>Shiko detajet</Link>
+            {lines.length > 0 && <BuyAgainButton lines={lines} />}
             {canCancel ? <button className="text-button" type="button" disabled={cancelingId === order.id} onClick={() => onCancel(order.id)}>{cancelingId === order.id ? "Po anulohet…" : "Anulo porosinë"}</button> : <button className="text-button" type="button" onClick={onSupport}>Kërko ndihmë</button>}
           </div>
         </div>

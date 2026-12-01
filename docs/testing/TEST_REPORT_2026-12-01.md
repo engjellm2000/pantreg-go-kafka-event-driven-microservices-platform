@@ -265,6 +265,15 @@ The browser E2E found that it initially never started for `next/link` clicks: Li
 | Price sorting | Price sort and the price range were disabled until a currency was chosen, although every result is in EUR. When results share one currency, the storefront now uses it automatically. | E2E: sorting "samsung" by price gives ascending prices |
 | Malformed URLs | `/products/…` and `/merchants/…` with broken percent-encoding return 400 instead of 500. | curl |
 
+| Review from a delivered order | Delivered orders show "Vlerëso produktet": a star-and-comment form per item, or its review status. | API: no reviewable products before delivery, both after the admin marks the order DELIVERED. UI: review submitted through the form shows "Në shqyrtim". |
+| Buy again | "Blej përsëri" on order cards and the order page puts the items back in the cart at today's price, skipping and naming products no longer sold. | UI: TV and iMac back in the cart |
+| Items on guest tracking | `/orders/track` lists the order's items and total. | — |
+
+**Bug fixed: reviews counted any placed order as a verified purchase.** The reviews service made a product reviewable on `OrderPlaced`, so a customer whose order was cancelled could still post a "Blerje e verifikuar" review.
+- **Fix:** it now records each order's products on `OrderPlaced` and makes them reviewable only on `OrderDelivered` (new consumer on the fulfilment topic), whichever event arrives first.
+- **Test:** `TestPurchaseIsReviewableOnlyAfterDelivery` covers an undelivered order, a delivered order, delivery arriving before placement, and a redelivered event.
+- **Operator note:** rows recorded under the old rule stay reviewable. A deployment should clear `verified_purchases` rows whose orders were never delivered, using the orders/fulfilment data.
+
 **Kafka healthcheck follow-up:** with a 15 s timeout and 3 retries, three slow checks during image builds marked the broker unhealthy. That blocked `docker compose up` for its dependants and took the storefront down for a few minutes locally. The check now allows 30 s and 10 retries (about 10 minutes of tolerance); startup still probes every 3 s.
 
 ## Open items

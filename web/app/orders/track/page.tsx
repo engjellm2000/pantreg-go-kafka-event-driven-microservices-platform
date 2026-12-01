@@ -8,11 +8,17 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Alert, Badge, Field, Input } from "@/components/ui/primitives";
 import { cn } from "@/lib/cn";
 import { getGuestOrderTracking } from "../../cart-provider";
+import { formatPrice } from "../../format-price";
+import { OrderLineList, orderDate, type OrderLine } from "../../order-lines";
 
 type TrackedOrder = {
   id: string;
   checkoutId?: string;
   status: string;
+  totalMinor?: number;
+  currency?: string;
+  createdAt?: string;
+  lines?: OrderLine[];
 };
 
 function orderLabel(status: string) {
@@ -199,6 +205,17 @@ export default function GuestOrderTrackingPage() {
                 </ol>
               ) : (
                 <p className="px-5 py-5 text-[14px] text-muted">Kjo porosi nuk është më aktive. Nëse ke pyetje, na kontakto me referencën e saj.</p>
+              )}
+              {(order.lines?.length ?? 0) > 0 && (
+                <div className="border-t border-line px-5 py-2">
+                  <OrderLineList lines={order.lines ?? []} currency={order.currency ?? "EUR"} />
+                  {typeof order.totalMinor === "number" && (
+                    <p className="flex justify-between border-t border-line py-2.5 text-[14px] font-bold text-ink">
+                      <span>Totali{order.createdAt ? <span className="ml-2 text-[12.5px] font-normal text-muted">· {orderDate(order.createdAt)}</span> : null}</span>
+                      <span className="tabular">{formatPrice(order.totalMinor, order.currency ?? "EUR")}</span>
+                    </p>
+                  )}
+                </div>
               )}
               <div className="border-t border-line px-5 py-3">
                 <Button variant="ghost" size="sm" disabled={loading} onClick={() => void lookup(reference, key)}>
