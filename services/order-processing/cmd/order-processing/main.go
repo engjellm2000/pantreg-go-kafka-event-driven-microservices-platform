@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopclass/commerce/contracts"
 	"github.com/shopclass/commerce/platform/dbx"
@@ -178,18 +177,25 @@ func (a *app) transition(ctx context.Context, eventID, correlationID, orderID, c
 	if tag.RowsAffected() == 0 {
 		return tx.Commit(ctx)
 	}
-	var current, storedCustomerID string
-	err = tx.QueryRow(ctx, "SELECT status,customer_id FROM order_workflows WHERE order_id=$1 FOR UPDATE", orderID).
-		Scan(&current, &storedCustomerID)
-	changed := false
-	if errors.Is(err, pgx.ErrNoRows) {
-		_, err = tx.Exec(ctx,
-			"INSERT INTO order_workflows(order_id,customer_id,status,failure_reason) VALUES($1,$2,$3,NULLIF($4,''))",
-			orderID, customerID, status, failureReason)
-		changed = err == nil
-	} else if err != nil {
+	// The first event for an order inserts its workflow row. Events from the
+	// orders and inventory topics arrive concurrently, and SELECT ... FOR
+	// UPDATE cannot lock a row that does not exist yet, so the insert must not
+	// fail when another consumer created the row first: on conflict, lock that
+	// row and apply this event as an ordinary transition.
+	inserted, err := tx.Exec(ctx,
+		`INSERT INTO order_workflows(order_id,customer_id,status,failure_reason) VALUES($1,$2,$3,NULLIF($4,''))
+		ON CONFLICT (order_id) DO NOTHING`,
+		orderID, customerID, status, failureReason)
+	if err != nil {
 		return err
-	} else {
+	}
+	changed := inserted.RowsAffected() == 1
+	if !changed {
+		var current, storedCustomerID string
+		if err := tx.QueryRow(ctx, "SELECT status,customer_id FROM order_workflows WHERE order_id=$1 FOR UPDATE", orderID).
+			Scan(&current, &storedCustomerID); err != nil {
+			return err
+		}
 		if customerID == "" {
 			customerID = storedCustomerID
 		}
