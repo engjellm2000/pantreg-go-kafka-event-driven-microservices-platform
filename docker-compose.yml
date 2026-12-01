@@ -31,11 +31,18 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_LOG_DIRS: /var/lib/kafka/data
     volumes: ["kafka-data:/var/lib/kafka/data"]
+    # Every run of this check starts a JVM (~4.5 CPU-seconds). At a 5s
+    # interval that was ~90% of a core spent on health checks, showing up as
+    # periodic Kafka CPU bursts during load tests. Probe every 3s only while
+    # the broker starts (so kafka-init and the services still wait for a ready
+    # broker), then once a minute.
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 120s
+      start_interval: 3s
   kafka-init:
     image: apache/kafka:4.4.0
     depends_on:
