@@ -188,13 +188,14 @@ func main() {
 	// server WriteTimeout is 30s.
 	slowTransport := transport.Clone()
 	slowTransport.ResponseHeaderTimeout = 25 * time.Second
-	routes := buildGatewayRoutes(routeSpecs, transport, signer)
+	// Upstream calls carry the trace context and record a client span each.
+	routes := buildGatewayRoutes(routeSpecs, httpx.TracingTransport(transport), signer)
 	for i := range routes {
 		if slowUpstreamRoute(routes[i].prefix) {
-			routes[i].proxy.Transport = slowTransport
+			routes[i].proxy.Transport = httpx.TracingTransport(slowTransport)
 		}
 	}
-	identityClient := &http.Client{Transport: transport, Timeout: 2 * time.Second}
+	identityClient := &http.Client{Transport: httpx.TracingTransport(transport), Timeout: 2 * time.Second}
 	identityURL := os.Getenv("IDENTITY_URL")
 	identitySecret := os.Getenv("AUTH_GATEWAY_SECRET")
 	if identityURL == "" || identitySecret == "" {

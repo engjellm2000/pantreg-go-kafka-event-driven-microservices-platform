@@ -198,8 +198,10 @@ func ConsumeWithRetry(ctx context.Context, brokers []string, topic, group string
 			return err
 		}
 		started := time.Now()
-		attempts, handlerErr, waitErr := handleWithRetry(ctx, options, topic, message.Value, handler, sleepContext)
+		spanCtx, span := startConsumeSpan(ctx, topic, group, message)
+		attempts, handlerErr, waitErr := handleWithRetry(spanCtx, options, topic, message.Value, handler, sleepContext)
 		observability.RecordConsumed(group, started.Sub(message.Time), time.Since(started))
+		endConsumeSpan(span, attempts, handlerErr)
 		if waitErr != nil {
 			return waitErr
 		}

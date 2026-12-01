@@ -10,14 +10,18 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/shopclass/commerce/platform/tracing"
 )
 
 const shutdownTimeout = 10 * time.Second
 
 func NewServer(addr string, handler http.Handler) *http.Server {
+	service := ServiceName()
+	tracing.Init(service)
 	return &http.Server{
 		Addr:              addr,
-		Handler:           handler,
+		Handler:           withTracing(handler, service),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -51,6 +55,7 @@ func Serve(ctx context.Context, server *http.Server) error {
 	case <-ctx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
+		defer tracing.Shutdown(shutdownCtx)
 
 		if err := server.Shutdown(shutdownCtx); err != nil {
 			if closeErr := server.Close(); closeErr != nil {

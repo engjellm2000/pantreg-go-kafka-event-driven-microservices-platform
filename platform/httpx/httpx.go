@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 type correlationKey struct{}
@@ -65,15 +67,26 @@ func validCorrelationID(id string) bool {
 
 func Correlation(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		span := trace.SpanContextFromContext(r.Context())
 		id := r.Header.Get("X-Correlation-ID")
 		if !validCorrelationID(id) {
-			b := make([]byte, 16)
-			_, _ = rand.Read(b)
-			id = hex.EncodeToString(b)
+			if span.IsValid() {
+				// A new flow: its correlation ID is the trace ID, so the Kafka
+				// steps it triggers join this trace (see platform/tracing).
+				id = span.TraceID().String()
+			} else {
+				b := make([]byte, 16)
+				_, _ = rand.Read(b)
+				id = hex.EncodeToString(b)
+			}
 		}
 		r.Header.Set("X-Correlation-ID", id)
 		w.Header().Set("X-Correlation-ID", id)
 		traceparent := traceparentForRequest(r)
+		if span.IsValid() {
+			// Log the same trace and span IDs the tracer exports.
+			traceparent = spanTraceparent(span)
+		}
 		r.Header.Set("Traceparent", traceparent)
 		w.Header().Set("Traceparent", traceparent)
 		ctx := context.WithValue(r.Context(), correlationKey{}, id)

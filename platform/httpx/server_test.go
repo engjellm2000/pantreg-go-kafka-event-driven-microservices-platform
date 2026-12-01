@@ -5,16 +5,24 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 )
 
 func TestNewServerConfiguresRequestLimits(t *testing.T) {
 	handler := http.NewServeMux()
+	handler.HandleFunc("GET /probe", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
 	server := NewServer(":8080", handler)
 
-	if server.Addr != ":8080" || server.Handler != handler {
-		t.Fatalf("server address or handler not preserved: addr=%q handler=%v", server.Addr, server.Handler)
+	if server.Addr != ":8080" {
+		t.Fatalf("server address not preserved: addr=%q", server.Addr)
+	}
+	// The handler is wrapped for tracing; requests must still reach it.
+	recorder := httptest.NewRecorder()
+	server.Handler.ServeHTTP(recorder, httptest.NewRequest("GET", "/probe", nil))
+	if recorder.Code != http.StatusTeapot {
+		t.Fatalf("request did not reach the handler: status %d", recorder.Code)
 	}
 	if server.ReadHeaderTimeout != 5*time.Second {
 		t.Errorf("ReadHeaderTimeout = %s, want 5s", server.ReadHeaderTimeout)

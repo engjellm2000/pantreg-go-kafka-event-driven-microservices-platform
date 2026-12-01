@@ -8,8 +8,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -188,11 +186,7 @@ func withMetrics(next http.Handler, bearerToken string, writeAdditional func(con
 }
 
 func logRequest(r *http.Request, method, route string, status int, duration time.Duration) {
-	service := strings.TrimSpace(os.Getenv("SHOPCLASS_SERVICE"))
-	if service == "" {
-		service = filepath.Base(os.Args[0])
-	}
-	logRequestWith(slog.Default(), r, method, route, status, duration, service)
+	logRequestWith(slog.Default(), r, method, route, status, duration, ServiceName())
 }
 
 func logRequestWith(logger *slog.Logger, r *http.Request, method, route string, status int, duration time.Duration, service string) {
