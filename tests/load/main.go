@@ -29,6 +29,7 @@ import (
 	"os"
 	"os/exec"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -277,8 +278,22 @@ type pendingOrder struct {
 
 // shopper places at most maxOrders orders and records saga latency.
 func shopper(c *client, products []product, s *stats, deadline time.Time, maxOrders int, sagaDone *sync.WaitGroup) {
-	pending := []pendingOrder{}
+	// The poller tracks each order from the moment it is accepted while the
+	// shopper places the next ones, so saga time never includes the shopper's
+	// own wait between orders (with -rate that wait is a full round of
+	// shoppers).
+	accepted := make(chan pendingOrder, maxOrders)
+	sagaDone.Add(1)
+	go pollSagas(c, s, accepted, sagaDone)
+	defer close(accepted)
 	for placed := 0; placed < maxOrders && time.Now().Before(deadline); placed++ {
+		if checkoutPace != nil {
+			select {
+			case <-checkoutPace:
+			case <-time.After(time.Until(deadline)):
+				continue // deadline passed; the loop condition ends it
+			}
+		}
 		key := uuid()
 		lines := []map[string]any{{"productId": products[mrand.IntN(len(products))].ID, "quantity": 1}}
 		if mrand.IntN(2) == 0 {
@@ -311,44 +326,74 @@ func shopper(c *client, products []product, s *stats, deadline time.Time, maxOrd
 			fmt.Fprintln(os.Stderr, err)
 			continue
 		}
-		pending = append(pending, pendingOrder{checkoutID: checkout.ID, accepted: time.Now()})
+		accepted <- pendingOrder{checkoutID: checkout.ID, accepted: time.Now()}
 	}
-	sagaDone.Add(1)
-	go func() {
-		defer sagaDone.Done()
-		timeout := time.Now().Add(3 * time.Minute)
-		for len(pending) > 0 && time.Now().Before(timeout) {
-			var orders []struct {
-				CheckoutID string `json:"checkoutId"`
-				Status     string `json:"status"`
+}
+
+// pollSagas polls the shopper's orders until every accepted checkout reaches
+// a final state, or 3 minutes after it was accepted.
+func pollSagas(c *client, s *stats, accepted <-chan pendingOrder, done *sync.WaitGroup) {
+	defer done.Done()
+	var pending []pendingOrder
+	open := true
+	for open || len(pending) > 0 {
+		if len(pending) == 0 {
+			order, ok := <-accepted
+			if !ok {
+				return
 			}
-			if _, err := c.do("GET", "/v1/orders", nil, nil, &orders); err == nil {
-				byCheckout := map[string]string{}
-				for _, o := range orders {
-					byCheckout[o.CheckoutID] = o.Status
+			pending = append(pending, order)
+		}
+	drain:
+		for open {
+			select {
+			case order, ok := <-accepted:
+				if !ok {
+					open = false
+					break drain
 				}
-				remaining := pending[:0]
-				for _, p := range pending {
-					switch byCheckout[p.checkoutID] {
-					case "CONFIRMED", "PAID":
-						s.record("saga checkout->CONFIRMED", time.Since(p.accepted), true)
-					case "FAILED", "CANCELLED", "PENDING_FRAUD_REVIEW":
-						fmt.Fprintf(os.Stderr, "saga ended in %s for checkout %s\n", byCheckout[p.checkoutID], p.checkoutID)
+				pending = append(pending, order)
+			default:
+				break drain
+			}
+		}
+		var orders []struct {
+			CheckoutID string `json:"checkoutId"`
+			Status     string `json:"status"`
+		}
+		if _, err := c.do("GET", "/v1/orders", nil, nil, &orders); err == nil {
+			byCheckout := map[string]string{}
+			for _, o := range orders {
+				byCheckout[o.CheckoutID] = o.Status
+			}
+			remaining := pending[:0]
+			for _, p := range pending {
+				switch byCheckout[p.checkoutID] {
+				case "CONFIRMED", "PAID":
+					s.record("saga checkout->CONFIRMED", time.Since(p.accepted), true)
+				case "FAILED", "CANCELLED", "PENDING_FRAUD_REVIEW":
+					fmt.Fprintf(os.Stderr, "saga ended in %s for checkout %s\n", byCheckout[p.checkoutID], p.checkoutID)
+					s.record("saga checkout->CONFIRMED", 0, false)
+				default:
+					if time.Since(p.accepted) > 3*time.Minute {
+						fmt.Fprintf(os.Stderr, "saga timed out for checkout %s\n", p.checkoutID)
 						s.record("saga checkout->CONFIRMED", 0, false)
-					default:
-						remaining = append(remaining, p)
+						continue
 					}
+					remaining = append(remaining, p)
 				}
-				pending = remaining
 			}
+			pending = remaining
+		}
+		if len(pending) > 0 {
 			time.Sleep(sagaPollInterval)
 		}
-		for _, p := range pending {
-			fmt.Fprintf(os.Stderr, "saga timed out for checkout %s\n", p.checkoutID)
-			s.record("saga checkout->CONFIRMED", 0, false)
-		}
-	}()
+	}
 }
+
+// checkoutPace, when set (-rate), releases one checkout per tick across all
+// shoppers, so orders arrive at a steady rate instead of in one burst.
+var checkoutPace <-chan time.Time
 
 // sagaPollInterval is how often a shopper refreshes their order list.
 var sagaPollInterval = time.Second
@@ -360,6 +405,7 @@ func main() {
 	concurrency := flag.Int("concurrency", 32, "concurrent browse workers")
 	customers := flag.Int("customers", 120, "checkout customers (each places up to 3 orders)")
 	flag.DurationVar(&sagaPollInterval, "poll", time.Second, "how often each shopper polls GET /v1/orders while waiting for confirmation")
+	rate := flag.Float64("rate", 0, "checkouts per second across all shoppers (0 = as fast as possible: every shopper starts at once, a burst)")
 	flag.Parse()
 
 	products, shoppers, err := setup(func() int {
@@ -373,6 +419,11 @@ func main() {
 		os.Exit(1)
 	}
 	s := newStats()
+	if *rate > 0 {
+		ticker := time.NewTicker(time.Duration(float64(time.Second) / *rate))
+		defer ticker.Stop()
+		checkoutPace = ticker.C
+	}
 	deadline := time.Now().Add(*duration)
 	start := time.Now()
 	var workers, sagas sync.WaitGroup
@@ -391,6 +442,11 @@ func main() {
 	workers.Wait()
 	elapsed := time.Since(start)
 	sagas.Wait()
-	fmt.Printf("\nscenario=%s duration=%s browse-concurrency=%d customers=%d\n", *scenario, elapsed.Round(time.Second), *concurrency, len(shoppers))
+	pace := "burst"
+	if *rate > 0 {
+		pace = strconv.FormatFloat(*rate, 'g', -1, 64) + "/s"
+	}
+	fmt.Printf("\nscenario=%s duration=%s browse-concurrency=%d customers=%d checkout-rate=%s\n",
+		*scenario, elapsed.Round(time.Second), *concurrency, len(shoppers), pace)
 	s.report(elapsed)
 }

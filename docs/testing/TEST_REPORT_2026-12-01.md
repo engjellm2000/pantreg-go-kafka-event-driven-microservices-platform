@@ -306,9 +306,41 @@ Verified against the Compose stack:
 | `TRACE_SAMPLE_RATIO=0.1` | 1,119 | 175 ms / 1.34 s | 0 |
 | `TRACE_SAMPLE_RATIO=1`, with SQL spans | 656 | 312 ms / 1.76 s | 0 |
 
-At 10% sampling the cost is within run-to-run noise. Tracing every request, with a span per SQL statement, costs about a third of browse throughput at saturation on this shared host, where Jaeger competes for the same CPUs. Compose keeps 1 so that every local request can be inspected. **Production and load tests should use about 0.1 or lower.** Saga latency varied between runs (17–35 s p50) independently of tracing, so it is not compared here.
+At 10% sampling the cost is within run-to-run noise. Tracing every request, with a span per SQL statement, costs about a third of browse throughput at saturation on this shared host, where Jaeger competes for the same CPUs. Compose keeps 1 so that every local request can be inspected. **Production and load tests should use about 0.1 or lower.** Saga latency is not compared here; see "Order confirmation latency" below.
 
 
+
+## Order confirmation latency (investigated)
+
+Mixed load runs had reported checkout→CONFIRMED p50 of 17–35 s. That looked like latency growing with data. It wasn't.
+
+- **Not growth.** Across six runs the p50 went 21.8 → 16.7 → 28.5 → 34.9 → 19.3 → 26.6 s: it dropped back after the worst run.
+- **Burst, not steady load.** The harness started every shopper at once, so 600 checkouts arrived within 7–10 s (83/s at peak). The "13 orders/s" in the table was an average over the whole run. Traces showed that all the waiting is in the orders service's consumers (CheckoutStarted, ReservationMade, ReservationConfirmed: 6–8 s each), queued behind the burst. A checkout that arrived after the burst waited 0.0 s. Each orders partition handles its messages one at a time at 65–134 ms, almost all of it SQL time on orders-db, which writes the most per order. That is about 40 orders/s across 6 partitions.
+- **Harness bug fixed.** A shopper only started timing its orders after placing all of them, so its own wait between orders was counted as saga time. Each order is now tracked from the moment it is accepted. `-rate N` paces checkouts at N/s across all shoppers. The default is still the burst.
+
+| Checkout arrival (`tests/load -scenario checkout`) | Saga p50 / p99 | Checkout p99 |
+| --- | --- | --- |
+| Steady 10/s | 1.0 s / 1.0 s | 50 ms |
+| Steady 20/s | 1.0 s / 2.1 s | 151 ms |
+| Steady 40/s | 7.0 s / 10.8 s | 715 ms |
+| Burst, 83/s for 7 s | 18.3 s / 22.9 s | 2.9 s |
+
+Saga times are measured by polling every second, so 1.0 s means "confirmed by the first poll". **Up to about 20 orders/s, orders confirm within a second.** Queueing starts around 30–40 orders/s, which is the capacity of the orders consumers on this host. More partitions and workers for the orders topics would raise it, but they compete for the same orders-db. No change was made.
+
+**Email delivery.** Notifications sent at most 20 emails per 3 s, one SMTP session at a time, so a burst left thousands of order emails queued for minutes or hours.
+- The sender now keeps draining while batches come back full.
+- It sends over parallel SMTP sessions (`EMAIL_DELIVERY_CONCURRENCY`, default 4; mail providers limit parallel connections).
+- It stops cleanly on shutdown.
+- The lease-recovery check that ran before every batch scanned the whole table; it now has an index.
+- Against the configured external SMTP server, throughput rose from about 1.1 to 2.4 emails/s with 4 sessions, limited by the provider.
+- Test: `TestDeliveryDrainsBacklogConcurrently` (75 emails, fake SMTP server, peak concurrency bounded, rejected recipient retried later).
+
+**Operator note:** load tests place real orders, and notifications sends their confirmation emails to `load@example.test` through whatever `SMTP_HOST` is configured. With a real provider in `.env`, load tests send real (undeliverable) mail.
+
+**Also found, not changed (no effect on the saga):**
+- The outbox purge in each service scans the whole outbox. In orders it takes about 1 s per run, while deleting nothing until rows reach retention age.
+- The orders metrics gauge `count(*) GROUP BY status` scans `orders` on every scrape, taking 15 ms at 23k rows.
+- Both grow with table size.
 
 ## Open items
 
@@ -319,6 +351,7 @@ At 10% sampling the cost is within run-to-run noise. Tracing every request, with
 
 - **Image enrichment:** search results now include images, so the storefront's per-result catalog lookup (`enrichSearchItems`) only runs for items without images. It can be removed once production data is confirmed complete.
 - **Search images:** store `imageUrls` in the search index so the storefront stops filling them in with up to 24 catalog lookups per search page.
+- **Linear scans:** add an index or a cheaper query for the outbox purge and the orders status gauge before tables reach millions of rows.
 - **Harness error reasons:** `tests/load` prints failure reasons only to stderr. Summarising them per status code in the report would have shortened bug 2's diagnosis.
 
 ## How to rerun
@@ -330,6 +363,7 @@ powershell -File tests\compose-smoke.ps1
 go run ./tests/load -scenario all -duration 60s -concurrency 32 -customers 120
 python tests/load/stages.py 3
 go run ./tests/load -scenario checkout -duration 60s -customers 400
+go run ./tests/load -scenario checkout -rate 20 -duration 30s -customers 200   # steady arrival
 ```
 
 Race and integration tests, as CI runs them, in a throwaway container:
