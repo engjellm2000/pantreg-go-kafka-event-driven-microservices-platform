@@ -99,7 +99,26 @@ How it works:
 
 Trade-offs:
 - A page can be up to about 2 minutes behind the catalog: a 60 s page window on top of the 60 s data cache. A new product's URL that was requested before approval can return a cached 404 for up to 60 s.
-- Search and category pages still render per request, because they depend on query parameters. They run at 19–35 req/s. Moving category browsing to path-based routes would let them be cached too.
+- Free-text search still renders per request at about 40 req/s, because each query is different.
+
+### Category pages
+
+Category browsing moved to path URLs, cached the same way as product pages:
+
+| Page (concurrency 32) | `/search?category=` (per request) | `/c/...` (cached) |
+| --- | --- | --- |
+| Department (`/c/teknologji`) | 19–27 req/s, p50 1.1–1.6 s | 174 req/s, p50 169 ms |
+| Subcategory (`/c/teknologji/telefona`) | — | 230 req/s, p50 134 ms |
+
+How the URLs work:
+- **Slugs:** each URL segment is the category name without diacritics or `&` (`Fëmijë & bebe` → `femije-bebe`), resolved against the fixed taxonomy. Unknown slugs return 404.
+- **Redirects:** `proxy.ts` sends `/search?category=X` (category only) to `/c/...` with a 308. It also sends uppercase or accented spellings to the canonical slug, so each category has one cache entry. Malformed encodings return 400.
+- **Refinements:** brand, seller, price, sort or page change the URL to `/search?…`, which still renders per request. Clearing back to the bare category returns to the `/c/...` URL.
+- **Sitemap:** lists all 118 category URLs.
+
+Findings while testing (existing issues, not fixed here):
+- The search index has no brand data: the brand facet is empty and `brand=` filters return 0 results.
+- Malformed percent-encoding in `/products/` and `/merchants/` URLs returns 500 from Next.js. The new `/c/` route answers 400.
 
 ## Chaos
 
@@ -152,7 +171,8 @@ An intermittent "two `h1`" failure (2 of 12 runs) turned out to be in the test. 
 
 ## Follow-ups (not done)
 
-- **Cacheable categories:** path-based category routes (for example `/c/teknologji/telefona`) so category pages can use ISR like product pages.
+- **Search brand data:** index brand names in the search service so the brand facet and `brand=` filter work.
+- **Malformed URLs:** answer 400 for malformed percent-encoding on `/products/` and `/merchants/`, as `/c/` does.
 - **Ratings on product cards:** add a reviews summary endpoint so cards can show ratings.
 - **Search images:** store `imageUrls` in the search index so the storefront stops filling them in with up to 24 catalog lookups per search page.
 - **Harness error reasons:** `tests/load` prints failure reasons only to stderr. Summarising them per status code in the report would have shortened bug 2's diagnosis.

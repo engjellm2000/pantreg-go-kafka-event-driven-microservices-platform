@@ -92,6 +92,18 @@ export default function SearchResults({
   const [brandsExpanded, setBrandsExpanded] = useState(false);
   const pagePath = storefront ? `/merchants/${encodeURIComponent(storefront.id)}` : "/search";
 
+  // A plain category view has a cacheable path URL (/c/...); any refinement
+  // (query, brand, seller, price, sort, page) is a /search URL.
+  function browserUrl(next: SearchFilters, cursor = "") {
+    const plainCategory = !storefront && !initialQuery && next.category && !next.brandName && !next.merchantId &&
+      !next.merchantType && !next.currency && !next.minPrice && !next.maxPrice &&
+      next.sort === "relevance" && next.offset === 0;
+    const categoryUrl = plainCategory ? categoryHref(next.category) : "";
+    if (categoryUrl.startsWith("/c/")) return categoryUrl;
+    const search = buildParameters(initialQuery, next, cursor).toString();
+    return search ? `${pagePath}?${search}` : pagePath;
+  }
+
   function updateFilters(patch: Partial<SearchFilters>) {
     const next = { ...filters, ...patch, offset: patch.offset ?? 0 };
     nextCursor.current = "";
@@ -106,9 +118,7 @@ export default function SearchResults({
     }
     setFilters(next);
     setFilterError("");
-    const parameters = buildParameters(initialQuery, next);
-    const search = parameters.toString();
-    window.history.replaceState(null, "", search ? `${pagePath}?${search}` : pagePath);
+    window.history.replaceState(null, "", browserUrl(next));
   }
 
   useEffect(() => {
@@ -591,9 +601,7 @@ export default function SearchResults({
                 onClick={() => {
                   const next = { ...filters, offset: filters.offset + pageSize };
                   setFilters(next);
-                  const parameters = buildParameters(initialQuery, next, nextCursor.current);
-                  const search = parameters.toString();
-                  window.history.replaceState(null, "", search ? `${pagePath}?${search}` : pagePath);
+                  window.history.replaceState(null, "", browserUrl(next, nextCursor.current));
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
               >

@@ -107,8 +107,42 @@ export function categoryPath(segments: string[]): string {
   return segments.join(" > ");
 }
 
+/** URL slug for one category name: "Fëmijë & bebe" -> "femije-bebe". */
+export function categorySlug(name: string): string {
+  return name
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLocaleLowerCase("sq")
+    .replace(/&/g, " ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/**
+ * Category pages live at path URLs (/c/teknologji/telefona) so they can be
+ * cached; refined views (brand, price, sort, page) stay on /search. Paths
+ * outside the taxonomy fall back to the search filter.
+ */
 export function categoryHref(path: string): string {
-  return `/search?category=${encodeURIComponent(path)}`;
+  const segments = categorySegments(path);
+  if (segments.length === 0) return "/search";
+  if (categoryPathFromSlugs(segments.map(categorySlug)) !== categoryPath(segments)) {
+    return `/search?category=${encodeURIComponent(path)}`;
+  }
+  return `/c/${segments.map(categorySlug).join("/")}`;
+}
+
+/** Resolves /c/<slug>/<slug> back to a taxonomy path, or null when unknown. */
+export function categoryPathFromSlugs(slugs: string[], nodes: CategoryNode[] = categoryTree): string | null {
+  const names: string[] = [];
+  let level: CategoryNode[] | undefined = nodes;
+  for (const slug of slugs) {
+    const node: CategoryNode | undefined = level?.find((candidate) => categorySlug(candidate.name) === slug);
+    if (!node) return null;
+    names.push(node.name);
+    level = node.children;
+  }
+  return names.length ? categoryPath(names) : null;
 }
 
 export function flattenCategoryTree(

@@ -2,7 +2,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/primitives";
 import { getPopularProducts, getProducts } from "./catalog";
 import { getMerchantDirectory } from "./merchant-directory";
-import { categorySegments, categoryTree } from "./category-tree";
+import { categoryHref, categorySegments, categoryTree } from "./category-tree";
 import { HomeHero, CategoryTiles, ProductShelf, MerchantStrip, SellerBanner, HomeDiscovery } from "./home-sections";
 import ManagedHomepage from "./managed-homepage";
 import { getHomepageConfiguration } from "./homepage-content";
@@ -141,7 +141,7 @@ export default async function HomePage({
           key={shelf.department}
           id={`home-category-${shelfIndex}`}
           title={shelf.department}
-          href={`/search?category=${encodeURIComponent(shelf.department)}`}
+          href={categoryHref(shelf.department)}
           products={shelf.products}
           previewMode={previewMode}
         />

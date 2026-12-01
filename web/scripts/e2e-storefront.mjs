@@ -110,7 +110,7 @@ async function journey(viewport) {
   await step("home renders shelves and categories", async () => {
     await go(`${base}/`);
     await until(`document.querySelectorAll("article").length >= 4`, "product cards");
-    await until(`document.querySelector("#kategorite a[href*='category=']")`, "category tiles");
+    await until(`document.querySelector("#kategorite a[href^='/c/']")`, "category tiles");
     await checkPage("home");
   });
 
@@ -142,12 +142,21 @@ async function journey(viewport) {
     });
   } else {
     await step("category facet narrows results", async () => {
+      // Old filter links redirect to the cacheable category path.
       await go(`${base}/search?category=Teknologji`);
+      assert(await evaluate("location.pathname") === "/c/teknologji", `expected /c/teknologji, got ${await evaluate("location.pathname")}`);
       const before = await until(`document.querySelectorAll("main article").length`, "category results");
       await click(`[...document.querySelectorAll("aside button[aria-pressed]")].find((b) => b.textContent.startsWith("Telefona"))`, "Telefona facet");
-      await until(`location.search.includes("Telefona") && document.querySelectorAll("main article").length > 0 && document.querySelectorAll("main article").length <= ${before}`, "narrowed results");
+      await until(`location.pathname === "/c/teknologji/telefona" && document.querySelectorAll("main article").length > 0 && document.querySelectorAll("main article").length <= ${before}`, "narrowed results on the subcategory URL");
       await until(`[...document.querySelectorAll('[aria-label="Filtrat aktivë"] button')].some((b) => b.textContent.includes("Telefona"))`, "active filter chip");
       await checkPage("category");
+      // A refinement leaves the cached path for /search; a direct load of the
+      // subcategory path renders it on its own.
+      await click(`[...document.querySelectorAll("aside button[aria-pressed]")].find((b) => b.textContent.trim() === "ShopClass")`, "ShopClass seller filter");
+      await until(`location.pathname === "/search" && location.search.includes("merchantType=OWN")`, "refined /search URL");
+      await go(`${base}/c/teknologji/telefona`);
+      await until(`document.querySelector("h1")?.textContent.includes("Telefona") && document.querySelectorAll("main article").length > 0`, "direct subcategory page");
+      await checkPage("subcategory");
     });
   }
 

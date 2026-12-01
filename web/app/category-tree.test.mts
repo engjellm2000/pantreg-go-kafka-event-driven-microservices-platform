@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  categoryHref,
   categoryOptionsFromFacets,
+  categoryPathFromSlugs,
+  categorySlug,
   categoryPathMatches,
   categorySegments,
   flattenCategoryTree,
@@ -39,4 +42,26 @@ test("category facets aggregate descendant counts and retain empty categories", 
   assert.equal(options.find((option) => option.path === "Teknologji > Kompjuterë")?.count, 5);
   assert.equal(options.find((option) => option.path === "Teknologji > Telefona")?.count, 0);
   assert.equal(options.find((option) => option.path === "Bukuri & kujdes")?.count, 6);
+});
+
+test("category slugs drop diacritics and ampersands", () => {
+  assert.equal(categorySlug("Bukuri & kujdes"), "bukuri-kujdes");
+  assert.equal(categorySlug("Fëmijë & bebe"), "femije-bebe");
+  assert.equal(categorySlug("Shtëpi & kuzhinë"), "shtepi-kuzhine");
+  assert.equal(categorySlug("Karikues & kabllo"), "karikues-kabllo");
+});
+
+test("every taxonomy path round-trips through its category URL", () => {
+  for (const { path } of flattenCategoryTree()) {
+    const href = categoryHref(path);
+    assert.match(href, /^\/c\/[a-z0-9-]+(\/[a-z0-9-]+)*$/, path);
+    assert.equal(categoryPathFromSlugs(href.slice(3).split("/")), path);
+  }
+});
+
+test("unknown category slugs and paths are rejected or fall back to search", () => {
+  assert.equal(categoryPathFromSlugs(["teknologji", "nuk-ekziston"]), null);
+  assert.equal(categoryPathFromSlugs([]), null);
+  assert.equal(categoryHref("Kategori e panjohur"), "/search?category=Kategori%20e%20panjohur");
+  assert.equal(categoryHref(""), "/search");
 });

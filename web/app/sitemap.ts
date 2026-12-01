@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { categoryHref, flattenCategoryTree } from "./category-tree";
 import { getMerchantDirectory } from "./merchant-directory";
 
 type CatalogEntry = {
@@ -43,6 +44,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.5,
     },
   ];
+
+  for (const { path, depth } of flattenCategoryTree()) {
+    entries.push({
+      url: `${baseUrl}${categoryHref(path)}`,
+      changeFrequency: "daily",
+      priority: depth === 0 ? 0.8 : 0.6,
+    });
+  }
 
   for (let page = 0; page < maxPages; page += 1) {
     try {
