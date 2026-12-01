@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowRight, ArrowUpLeft, Search } from "lucide-react";
 import { formatPrice } from "./format-price";
+import { startNavigationProgress } from "./navigation-progress";
 import ProductArtwork from "./product-artwork";
 import { isSearchSuggestionList, type SearchProduct } from "./search-types";
 
@@ -95,16 +96,19 @@ export default function SearchBox({ idSuffix = "" }: { idSuffix?: string }) {
     const trimmed = query.trim();
     if (!trimmed) return;
     if (activeIndex >= 0 && activeIndex < relatedQueries.length) {
+      startNavigationProgress();
       router.push(`/search?q=${encodeURIComponent(relatedQueries[activeIndex])}`);
       setIsOpen(false);
       return;
     }
     const activeProduct = suggestions[activeIndex - relatedQueries.length];
     if (activeIndex >= relatedQueries.length && activeProduct) {
+      startNavigationProgress();
       router.push(`/products/${encodeURIComponent(activeProduct.id)}`);
       setIsOpen(false);
       return;
     }
+    startNavigationProgress();
     router.push(`/search?q=${encodeURIComponent(trimmed)}`);
     setIsOpen(false);
   }
@@ -112,6 +116,7 @@ export default function SearchBox({ idSuffix = "" }: { idSuffix?: string }) {
   function showAllResults() {
     const trimmed = query.trim();
     if (!trimmed) return;
+    startNavigationProgress();
     router.push(`/search?q=${encodeURIComponent(trimmed)}`);
     setIsOpen(false);
   }

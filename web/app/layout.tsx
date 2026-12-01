@@ -6,7 +6,9 @@ import ServiceWorkerRegister from "./service-worker-register";
 import OfflineStatus from "./offline-status";
 import InstallApp from "./install-app";
 import { FavoritesProvider } from "./favorites-provider";
+import { Suspense } from "react";
 import { Toaster } from "sonner";
+import NavigationProgress from "./navigation-progress";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -19,6 +21,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="sq" data-scroll-behavior="smooth">
       <body className="flex min-h-dvh flex-col">
+        <Suspense fallback={null}><NavigationProgress /></Suspense>
         <ServiceWorkerRegister />
         <OfflineStatus />
         <InstallApp />

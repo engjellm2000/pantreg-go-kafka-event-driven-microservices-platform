@@ -123,6 +123,25 @@ async function journey(viewport) {
     });
   }
 
+  await step("progress bar shows during navigation and then hides", async () => {
+    await until(`document.querySelector("[data-navigation-progress]")`, "progress bar element");
+    // Wait for hydration: the click listener is attached in an effect.
+    await sleep(1500);
+    await evaluate(`(() => {
+      window.__progressSeen = false;
+      const bar = document.querySelector("[data-navigation-progress]");
+      new MutationObserver(() => { if (bar.dataset.navigationProgress === "active") window.__progressSeen = true; })
+        .observe(bar, { attributes: true });
+      // A real next/link (footer "Të gjitha produktet") to the uncached search page.
+      document.querySelector('footer a[href="/search"]').click();
+      return true;
+    })()`);
+    await until(`location.pathname === "/search"`, "search page after link click");
+    assert(await evaluate("window.__progressSeen === true"), "progress bar never became active");
+    await until(`document.querySelector("[data-navigation-progress]")?.dataset.navigationProgress === "idle"`, "progress bar hidden after navigation", 5_000);
+    await go(`${base}/`);
+  });
+
   await step("header search shows suggestions and results", async () => {
     const input = viewport.mobile ? "#site-search-inputmobile" : "#site-search-input";
     await type(input, "samsung");

@@ -190,16 +190,80 @@ Pricing reads the same events, so it lost the tax category the same way.
 
 An A/B test with three alternating rounds on the same stack found search throughput unchanged or slightly better: 24.5–26.4 req/s without the skeleton, against 20.6–24.1 with it. Cached pages are unaffected. The browser E2E passes 21/21 on two runs.
 
+## Race conditions (`go run ./tests/race`, new)
+
+Each scenario releases its requests from a barrier, so they hit the gateway at the same instant. The final state is then checked in the service databases.
+
+| Scenario | Result |
+| --- | --- |
+| 5 units left, 40 simultaneous buyers | Exactly 5 confirmed and 35 failed; stock 0 available, never negative |
+| Double-click: 20 identical requests, one idempotency key | 1 checkout and 1 order; all 20 get the same 202 (after fix 1 below) |
+| One quote submitted 10 times with different keys | Accepted once, 1 order |
+| Coupon limited to 3 uses, 25 simultaneous shoppers | Exactly 3 accepted, `redemptions` = 3 |
+| 5 simultaneous cancels while the order is processing | Exactly one 200, order CANCELLED, reservation RELEASED (15/15 runs after fix 2 below) |
+
+Bugs found and fixed:
+1. **Double-clicked checkout told the shopper the quote was invalid.**
+   - **Symptom:** 2 of 20 identical requests got 422 "quote is unavailable", although the order was placed.
+   - **Cause:** the duplicate passed the early idempotency lookup before the original had committed, then found the quote already consumed.
+   - **Fix:** before answering "quote unusable", checkout now reserves the idempotency key, which waits for the original transaction and replays its response (or answers 409 "in progress"). A genuine rejection still gets 422, and the key is freed.
+   - **Tests:** `TestDuplicateCheckoutWithConsumedQuoteReplaysOriginal` and `TestUnusableQuoteWithoutOriginalIs422AndFreesTheKey`.
+2. **A cancelled order could keep its stock reserved forever.**
+   - **Cause:** when the cash-on-delivery authorization confirmed the hold just before the cancellation, inventory released only ACTIVE holds, so the CONFIRMED one stayed. It was found by the harness (an order CANCELLED while its reservation was CONFIRMED).
+   - **Fix:** cancellation and failure now release ACTIVE and CONFIRMED holds. Shipped (FULFILLED) stock is never released.
+   - **Test:** `TestCancellationReleasesConfirmedHold` fails on the old code.
+   - **Repair:** the one leaked unit was released locally. For production, run this reconciliation query to list stuck holds:
+
+     ```sql
+     -- inventory DB: holds still CONFIRMED for orders that are CANCELLED (order IDs from the orders DB)
+     SELECT order_id, product_id, quantity FROM reservations WHERE status='CONFIRMED' AND order_id = ANY($cancelled_order_ids);
+     ```
+
+## Heavy traffic (load generator inside the Compose network)
+
+Docker Desktop's port forwarding refuses connections at around 500 concurrent clients, so `tests/load` now also runs on the Compose network. Use `-gateway http://gateway:8080`, with `ADMIN_GRANT_DATABASE_URL` set to identity-db.
+
+| Browse concurrency | Total rps | Products p50 / p99 | Errors |
+| --- | --- | --- | --- |
+| 256 | 2,565 | 108 ms / 310 ms | 0 |
+| 512 | 2,200 | 234 ms / 854 ms | 0 |
+| 1,024 | 2,587 | 458 ms / 1.23 s | 0 |
+
+That is about twice the throughput measured through the port forwarder (about 1,380 rps), with no errors even at 1,024 concurrent clients.
+
+**Mixed run, 3 minutes:** 512 browse workers plus 600 shoppers placing 1,800 COD orders, with the full race suite running at the same time.
+
+| Metric | Result |
+| --- | --- |
+| Browse | 1,246 rps combined, 0 errors (p99 2.0–2.6 s at full saturation) |
+| Checkout | 1,800/1,800 accepted, p99 10 s |
+| Database | 1,846 checkouts, exactly the accepted responses, so no ghost orders. 1,846 orders, one per checkout: 1,803 CONFIRMED and 43 FAILED. |
+| Failed orders | All 43 failed for insufficient stock on the product the race suite had drained, including two-item orders that contained it |
+| Stock invariants (all products) | Nothing negative; `reserved` equals the sum of ACTIVE and CONFIRMED reservations |
+| Dead-letter queues | No new messages |
+
+Under that load, the race suite's oversell scenario saw 0 of 40 confirmed, because the load run bought the last 5 units first. Stock still never went negative.
+
+## Kafka CPU bursts (fixed)
+
+The Compose healthcheck ran `kafka-topics.sh --list` every 5 s. Each run starts a JVM costing about 4.5 CPU-seconds, so roughly 90% of a core went to health checks, seen as bursts of up to 190%.
+
+The check now probes every 3 s only while the broker starts (`start_interval`), so dependants still wait for a ready broker, and every 60 s after that. Idle Kafka CPU is now 4–13%.
+
+## Navigation progress bar
+
+A 3 px bar at the top of the window shows while a client-side navigation is in flight. It starts on internal link clicks and on search-box submits, and finishes when the route changes.
+
+The browser E2E found that it initially never started for `next/link` clicks: Link calls `preventDefault()`, and the listener ran in the bubble phase. It now listens in the capture phase. The E2E clicks a real Link to the uncached search page and checks that the bar becomes active and then hides; 23/23 steps pass on three runs.
+
 ## Open items
 
-- **Kafka bursts:** Kafka shows bursts of up to 190% CPU on an otherwise idle stack, averaging about 9% over its lifetime. They add noise to single measurements on this host; repeat runs to compare.
 - **Load generator on the test host:** stress numbers past about 1,400 rps are limited by the shared 8-vCPU host and Docker Desktop's port forwarding, not by the services. A meaningful capacity test needs the load generator on separate hardware.
 - **govulncheck not run:** it needs downloading `golang.org/x/vuln`, which is pending approval. CI runs it.
 
 ## Follow-ups (not done)
 
 - **Image enrichment:** search results now include images, so the storefront's per-result catalog lookup (`enrichSearchItems`) only runs for items without images. It can be removed once production data is confirmed complete.
-- **Navigation feedback:** without the skeleton, clicking through to the uncached search page keeps the current page on screen until results arrive (about 0.1–1 s). A slim top progress bar would make that visible.
 - **Malformed URLs:** answer 400 for malformed percent-encoding on `/products/` and `/merchants/`, as `/c/` does.
 - **Ratings on product cards:** add a reviews summary endpoint so cards can show ratings.
 - **Search images:** store `imageUrls` in the search index so the storefront stops filling them in with up to 24 catalog lookups per search page.
