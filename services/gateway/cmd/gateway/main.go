@@ -182,7 +182,10 @@ func main() {
 	}
 	// Payment session/refund routes call the bank (several sequential calls)
 	// and the OAuth callback exchanges a code with the identity provider; they
-	// need longer than ordinary routes. The server WriteTimeout is 30s.
+	// need longer than ordinary routes. Checkout gets the same budget: cutting
+	// it off at 5s under load answered 503 while the checkout still committed,
+	// so customers were told an order failed that was in fact placed. The
+	// server WriteTimeout is 30s.
 	slowTransport := transport.Clone()
 	slowTransport.ResponseHeaderTimeout = 25 * time.Second
 	routes := buildGatewayRoutes(routeSpecs, transport, signer)
@@ -330,7 +333,7 @@ func main() {
 
 func slowUpstreamRoute(prefix string) bool {
 	switch prefix {
-	case "/v1/payments", "/v1/admin/payments", "/v1/provider-webhooks", "/v1/auth":
+	case "/v1/payments", "/v1/admin/payments", "/v1/provider-webhooks", "/v1/auth", "/v1/checkouts":
 		return true
 	default:
 		return false

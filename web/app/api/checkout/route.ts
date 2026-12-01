@@ -5,7 +5,9 @@ type CheckoutLine = { productId: string; quantity: number };
 type Contact = { name: string; email: string; phone: string };
 type Delivery = { address: string; city: string; postalCode: string; note: string };
 
-const checkoutRequestTimeoutMs = 10_000;
+// Quote + checkout through the gateway, which allows checkout 25s upstream.
+// Stays below the browser's 20s abort so the storefront can still answer.
+const checkoutRequestTimeoutMs = 18_000;
 
 function jsonError(error: string, status: number) {
   return Response.json({ error }, { status });

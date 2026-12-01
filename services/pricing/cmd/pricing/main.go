@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -177,9 +179,23 @@ func (a *pricingApp) UseQuote(ctx context.Context, request *pricingrpc.UseQuoteR
 		return nil, fmt.Errorf("quote ID and customer ID are required")
 	}
 	if message := a.consumeQuote(ctx, request.QuoteID, request.CustomerID); message != "" {
-		return nil, statusError(message)
+		return nil, useQuoteError(message)
 	}
 	return &pricingrpc.UseQuoteResponse{Status: "USED"}, nil
+}
+
+// useQuoteError gives consumeQuote failures gRPC codes, so callers can tell a
+// quote that can never be used (retrying is pointless) from a pricing outage
+// (retrying may succeed).
+func useQuoteError(message string) error {
+	switch message {
+	case "pricing database unavailable", "quote could not be consumed":
+		return status.Error(codes.Unavailable, message)
+	case "quote not found":
+		return status.Error(codes.NotFound, message)
+	default:
+		return status.Error(codes.FailedPrecondition, message)
+	}
 }
 
 // consumeQuote marks an active quote USED and redeems its coupon in one
@@ -222,11 +238,14 @@ func (a *pricingApp) consumeQuote(ctx context.Context, quoteID, customerID strin
 
 func (a *pricingApp) GetQuote(ctx context.Context, request *pricingrpc.GetQuoteRequest) (*pricingrpc.GetQuoteResponse, error) {
 	if request == nil || request.QuoteID == "" || request.CustomerID == "" {
-		return nil, statusError("quote not found")
+		return nil, status.Error(codes.NotFound, "quote not found")
 	}
 	q, err := scanQuote(a.db.QueryRow(ctx, "SELECT "+quoteColumns+" FROM quotes WHERE id=$1 AND customer_id=$2", request.QuoteID, request.CustomerID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, status.Error(codes.NotFound, "quote not found")
+	}
 	if err != nil {
-		return nil, statusError("quote not found")
+		return nil, status.Error(codes.Unavailable, "pricing database unavailable")
 	}
 	if q.Status == "ACTIVE" && time.Now().UTC().After(q.ExpiresAt) {
 		_, _ = a.db.Exec(ctx, "UPDATE quotes SET status='EXPIRED' WHERE id=$1", q.ID)
@@ -248,10 +267,6 @@ func (a *pricingApp) GetQuote(ctx context.Context, request *pricingrpc.GetQuoteR
 	}
 	return response, nil
 }
-
-type statusError string
-
-func (e statusError) Error() string { return string(e) }
 
 func connect(ctx context.Context) *pgxpool.Pool {
 	pool, err := dbx.NewPool(ctx, requiredEnv("DATABASE_URL"))

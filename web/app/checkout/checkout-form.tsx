@@ -342,7 +342,15 @@ export default function CheckoutForm() {
       }
       const result: { id?: string; error?: string } = await response.json();
       if (!response.ok || !result.id) {
-        setError(result.error ?? "Nuk mundëm ta regjistrojmë porosinë. Provo përsëri.");
+        // Upstream messages are English and technical. A 5xx can mean the order
+        // was still being registered: retrying reuses the same idempotency key,
+        // so it returns that order instead of creating a second one.
+        const stillProcessing = response.status >= 500 || /in progress/i.test(result.error ?? "");
+        setError(stillProcessing
+          ? "Porosia nuk u konfirmua në kohë. Provo përsëri: nuk do të krijohet porosi e dyfishtë."
+          : response.status === 409 || response.status === 422
+            ? "Çmimi ose oferta ndryshoi ndërkohë. Rifresko faqen dhe provo përsëri."
+            : result.error ?? "Nuk mundëm ta regjistrojmë porosinë. Provo përsëri.");
         return;
       }
       if (rememberDetails && !signedIn) {

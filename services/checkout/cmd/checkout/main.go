@@ -23,6 +23,8 @@ import (
 	"github.com/shopclass/commerce/platform/pricingrpc"
 	"github.com/shopclass/commerce/platform/principal"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 //go:embed migrations/*.sql
@@ -76,6 +78,17 @@ type app struct {
 }
 
 const pricingRPCTimeout = 3 * time.Second
+
+// pricingUnavailable reports whether a pricing RPC failed for a reason a
+// retry can fix (timeout, outage), as opposed to pricing rejecting the quote.
+// Those map to 503 rather than 409/422, so clients retry instead of giving up.
+func pricingUnavailable(err error) bool {
+	switch status.Code(err) {
+	case codes.Unavailable, codes.DeadlineExceeded, codes.ResourceExhausted, codes.Aborted:
+		return true
+	}
+	return false
+}
 
 var pricingHTTPClient = &http.Client{Timeout: 3 * time.Second}
 
@@ -205,6 +218,10 @@ func (a *app) start(w http.ResponseWriter, r *http.Request) {
 		rpcCtx, cancel := pricingCallContext(r.Context())
 		rpcErr := pricingrpc.GetQuote(rpcCtx, a.pricingRPC, &pricingrpc.GetQuoteRequest{QuoteID: q.QuoteID, CustomerID: customerID}, &response)
 		cancel()
+		if pricingUnavailable(rpcErr) {
+			httpx.Error(w, 503, "pricing service unavailable")
+			return
+		}
 		if rpcErr != nil {
 			httpx.Error(w, 422, "quote is unavailable or expired")
 			return
@@ -325,6 +342,10 @@ func (a *app) start(w http.ResponseWriter, r *http.Request) {
 		rpcCtx, cancel := pricingCallContext(r.Context())
 		rpcErr := pricingrpc.UseQuote(rpcCtx, a.pricingRPC, &pricingrpc.UseQuoteRequest{QuoteID: q.QuoteID, CustomerID: customerID}, &pricingrpc.UseQuoteResponse{})
 		cancel()
+		if pricingUnavailable(rpcErr) {
+			httpx.Error(w, 503, "pricing service unavailable")
+			return
+		}
 		if rpcErr != nil {
 			httpx.Error(w, 409, "quote could not be consumed")
 			return

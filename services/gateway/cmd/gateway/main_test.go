@@ -494,3 +494,18 @@ func TestPrincipalCacheExpiresAndEvicts(t *testing.T) {
 		t.Fatalf("cache grew past max entries: %d", len(cache.entries))
 	}
 }
+
+// Checkout must not be cut off by the 5s default: the gateway answered 503
+// while checkout still committed, so customers were told a placed order failed.
+func TestCheckoutUsesSlowUpstreamBudget(t *testing.T) {
+	for prefix, want := range map[string]bool{
+		"/v1/checkouts": true,
+		"/v1/payments":  true,
+		"/v1/products":  false,
+		"/v1/quotes":    false,
+	} {
+		if got := slowUpstreamRoute(prefix); got != want {
+			t.Errorf("slowUpstreamRoute(%q) = %v, want %v", prefix, got, want)
+		}
+	}
+}
