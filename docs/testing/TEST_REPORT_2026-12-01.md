@@ -186,17 +186,20 @@ Pricing reads the same events, so it lost the tax category the same way.
 | `TestDemoSeedPublishesFullProductSnapshots` | Fails if any seed event goes back to a partial payload |
 | Browser E2E | The brand facet on `/c/teknologji` lists only tech brands, and picking Apple shows only Apple products |
 
-**Observation:** React 19 can keep a streamed page segment hidden until its images load. Category pages with external product images sometimes show the loading skeleton until then. The E2E now waits for the visible heading.
+**Loading skeleton removed:** the root `app/loading.tsx` wrapped every page in a streaming boundary. Even cached pages shipped the skeleton first and their content in a hidden `div#S:0`, and React 19 can keep that hidden until the page's images load. With the boundary removed, every page (home, category, product, search, merchants) arrives with its content directly in the HTML: no skeleton, no hidden segments.
+
+An A/B test with three alternating rounds on the same stack found search throughput unchanged or slightly better: 24.5–26.4 req/s without the skeleton, against 20.6–24.1 with it. Cached pages are unaffected. The browser E2E passes 21/21 on two runs.
 
 ## Open items
 
+- **Kafka bursts:** Kafka shows bursts of up to 190% CPU on an otherwise idle stack, averaging about 9% over its lifetime. They add noise to single measurements on this host; repeat runs to compare.
 - **Load generator on the test host:** stress numbers past about 1,400 rps are limited by the shared 8-vCPU host and Docker Desktop's port forwarding, not by the services. A meaningful capacity test needs the load generator on separate hardware.
 - **govulncheck not run:** it needs downloading `golang.org/x/vuln`, which is pending approval. CI runs it.
 
 ## Follow-ups (not done)
 
 - **Image enrichment:** search results now include images, so the storefront's per-result catalog lookup (`enrichSearchItems`) only runs for items without images. It can be removed once production data is confirmed complete.
-- **Root `loading.tsx`:** consider removing it. Cached pages arrive complete, and the streaming boundary is what can keep content hidden behind the skeleton until images load.
+- **Navigation feedback:** without the skeleton, clicking through to the uncached search page keeps the current page on screen until results arrive (about 0.1–1 s). A slim top progress bar would make that visible.
 - **Malformed URLs:** answer 400 for malformed percent-encoding on `/products/` and `/merchants/`, as `/c/` does.
 - **Ratings on product cards:** add a reviews summary endpoint so cards can show ratings.
 - **Search images:** store `imageUrls` in the search index so the storefront stops filling them in with up to 24 catalog lookups per search page.
