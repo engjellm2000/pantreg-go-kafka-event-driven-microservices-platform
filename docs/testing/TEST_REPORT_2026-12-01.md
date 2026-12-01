@@ -283,7 +283,9 @@ OpenTelemetry tracing across the gateway, the 20 Go services and the Kafka consu
 - **One trace per order.** The trace ID equals the request's 32-hex correlation ID. The storefront proxy starts a W3C `traceparent` from it, the gateway propagates it to upstream services, and every Kafka consumer starts its span in that same trace from the event's `correlationId`. Searching Jaeger for an order's correlation ID shows the HTTP request and every saga step.
 - **Opt-in export.** Export runs only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (Compose sets it to `http://jaeger:4318`). Tests and runs without a collector export nothing.
 - **Not traced:** health and metrics endpoints.
-- **Not instrumented yet:** the gRPC checkout→pricing call and SQL queries.
+- **gRPC:** the checkout→pricing calls (`GetQuote`, `UseQuote`) have client and server spans. The trace context travels in gRPC metadata.
+- **SQL:** every statement run inside a traced request or event gets a span named like `db INSERT outbox`. The span records the SQL text but never the arguments, which can hold personal data. Statements outside any trace (outbox relay polls, purges, health pings) get no span, so background polling does not flood Jaeger. Both instrumentations are written against the OpenTelemetry API already in use, with no new dependencies.
+- **Sampling:** `TRACE_SAMPLE_RATIO` (0–1, default 1) keeps that fraction of orders. The decision is made from the trace ID, which every service derives from the same correlation ID, so an order is traced in every service or in none. The storefront proxy's "sampled" flag does not force sampling. Setting `OTEL_TRACES_SAMPLER` switches to the SDK's standard samplers.
 - **Consumer spans nest under their producer.** Every event carries a W3C `traceparent` field: `contracts.NewEvent` takes the producing context. The consumer span becomes a child of the span that produced the event. When the producer ran in a different trace from the event's correlation ID, the consumer stays in the correlation's trace and links to the producer, so searching by correlation ID still finds every step. Events from older producers, without the field, start a root span in the correlation's trace. The batched consumer mode now creates spans too.
 
 Verified against the Compose stack:
@@ -293,7 +295,20 @@ Verified against the Compose stack:
 | Services reporting to Jaeger | 18 (all that handled traffic during the run) |
 | COD order placed by the browser E2E | 1 trace, 65 spans across 14 services, 2 roots (the quote and checkout requests) nested up to 11 levels deep; before `traceparent` there were 61 roots: gateway, checkout, pricing, orders, inventory, fraud, payments, order-processing, fulfilment, invoicing, commissions, notifications, reviews, analytics |
 | Errors in that trace | 0; quote to last consumer in about 500 ms |
-| `TestTraceIDFromCorrelation`, `TestRootSpansJoinTheCorrelationTrace`, `TestConsumeSpanNestsUnderProducer` | pass |
+| Same order with gRPC and SQL spans | 252 spans (183 SQL, 4 gRPC), still 2 roots; the pricing server spans nest under checkout's client calls |
+| `TestTraceIDFromCorrelation`, `TestRootSpansJoinTheCorrelationTrace`, `TestConsumeSpanNestsUnderProducer`, `TestSamplerDecidesByTraceIDEverywhere`, `TestQueryTracerSpans`, `TestStatementName`, `TestUnaryTracingPropagatesTrace` | pass |
+
+**Tracing cost under load.** 45 s mixed runs inside the Compose network: 256 browse workers plus 200 shoppers placing 600 COD orders. The 10% and 100% runs were warm and back to back.
+
+| Export | Browse rps (total) | Products p50 / p99 | Errors |
+| --- | --- | --- | --- |
+| Off | 1,037 and 1,048 (two runs) | 198–214 ms / 1.18–1.32 s | 0 |
+| `TRACE_SAMPLE_RATIO=0.1` | 1,119 | 175 ms / 1.34 s | 0 |
+| `TRACE_SAMPLE_RATIO=1`, with SQL spans | 656 | 312 ms / 1.76 s | 0 |
+
+At 10% sampling the cost is within run-to-run noise. Tracing every request, with a span per SQL statement, costs about a third of browse throughput at saturation on this shared host, where Jaeger competes for the same CPUs. Compose keeps 1 so that every local request can be inspected. **Production and load tests should use about 0.1 or lower.** Saga latency varied between runs (17–35 s p50) independently of tracing, so it is not compared here.
+
+
 
 ## Open items
 
@@ -304,7 +319,6 @@ Verified against the Compose stack:
 
 - **Image enrichment:** search results now include images, so the storefront's per-result catalog lookup (`enrichSearchItems`) only runs for items without images. It can be removed once production data is confirmed complete.
 - **Search images:** store `imageUrls` in the search index so the storefront stops filling them in with up to 24 catalog lookups per search page.
-- **Tracing gaps:** instrument gRPC (`otelgrpc`) and SQL.
 - **Harness error reasons:** `tests/load` prints failure reasons only to stderr. Summarising them per status code in the report would have shortened bug 2's diagnosis.
 
 ## How to rerun
