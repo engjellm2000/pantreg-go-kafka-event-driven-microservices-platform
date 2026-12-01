@@ -21,7 +21,10 @@ func (JSONCodec) Unmarshal(data []byte, v any) error { return json.Unmarshal(dat
 
 func init() { encoding.RegisterCodec(JSONCodec{}) }
 
-func NewServer() *grpc.Server { return grpc.NewServer(grpc.ForceServerCodec(JSONCodec{})) }
+// NewServer returns a gRPC server with the JSON codec and tracing.
+func NewServer() *grpc.Server {
+	return grpc.NewServer(grpc.ForceServerCodec(JSONCodec{}), grpc.ChainUnaryInterceptor(unaryServerTracing))
+}
 
 func ListenAndServe(ctx context.Context, addr string, register func(*grpc.Server)) error {
 	listener, err := net.Listen("tcp", addr)
@@ -35,5 +38,6 @@ func ListenAndServe(ctx context.Context, addr string, register func(*grpc.Server
 }
 
 func Dial(ctx context.Context, target string) (*grpc.ClientConn, error) {
-	return grpc.DialContext(ctx, target, grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithDefaultCallOptions(grpc.ForceCodec(JSONCodec{})))
+	return grpc.DialContext(ctx, target, grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithDefaultCallOptions(grpc.ForceCodec(JSONCodec{})), grpc.WithChainUnaryInterceptor(unaryClientTracing))
 }
