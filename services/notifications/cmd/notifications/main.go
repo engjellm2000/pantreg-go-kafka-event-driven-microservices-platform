@@ -138,28 +138,61 @@ func consume(ctx context.Context, a *app, brokers []string) {
 	}
 }
 
+const (
+	deliveryBatchSize = 50
+	deliveryPoll      = 3 * time.Second
+)
+
+// deliveryConcurrency is how many SMTP connections send at once
+// (EMAIL_DELIVERY_CONCURRENCY, 1-32, default 4). Mail providers limit
+// parallel connections per account; raise it only within the provider's limit.
+func deliveryConcurrency() int {
+	n, err := strconv.Atoi(os.Getenv("EMAIL_DELIVERY_CONCURRENCY"))
+	if err != nil || n < 1 {
+		return 4
+	}
+	return min(n, 32)
+}
+
+// deliver sends queued email until ctx ends. While batches come back full it
+// keeps draining without waiting for the next tick, so a burst of orders does
+// not leave confirmation emails queued for minutes.
 func (a *app) deliver(ctx context.Context) {
-	ticker := time.NewTicker(3 * time.Second)
+	ticker := time.NewTicker(deliveryPoll)
 	defer ticker.Stop()
-	for range ticker.C {
-		if err := a.deliverBatch(ctx); err != nil {
-			log.Printf("email delivery batch failed: %v", err)
+	for {
+		for ctx.Err() == nil {
+			claimed, err := a.deliverBatch(ctx)
+			if err != nil {
+				log.Printf("email delivery batch failed: %v", err)
+				break
+			}
+			if claimed < deliveryBatchSize {
+				break
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
 		}
 	}
 }
 
-func (a *app) deliverBatch(ctx context.Context) error {
+// deliverBatch claims up to deliveryBatchSize due emails and sends them over
+// at most deliveryConcurrency() SMTP connections. It returns how many it claimed.
+func (a *app) deliverBatch(ctx context.Context) (int, error) {
 	tx, err := a.db.Begin(ctx)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer tx.Rollback(ctx)
 	if _, err = tx.Exec(ctx, "UPDATE email_deliveries SET status='FAILED',lease_until=NULL,next_attempt_at=now(),updated_at=now(),last_error='delivery lease expired' WHERE status='SENDING' AND lease_until<now()"); err != nil {
-		return err
+		return 0, err
 	}
-	rows, err := tx.Query(ctx, "SELECT event_id,recipient,subject,body,attempts FROM email_deliveries WHERE status IN ('QUEUED','FAILED') AND next_attempt_at<=now() AND attempts<5 ORDER BY next_attempt_at FOR UPDATE SKIP LOCKED LIMIT 20")
+	rows, err := tx.Query(ctx, "SELECT event_id,recipient,subject,body,attempts FROM email_deliveries WHERE status IN ('QUEUED','FAILED') AND next_attempt_at<=now() AND attempts<5 ORDER BY next_attempt_at FOR UPDATE SKIP LOCKED LIMIT $1", deliveryBatchSize)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer rows.Close()
 	type delivery struct {
@@ -170,40 +203,60 @@ func (a *app) deliverBatch(ctx context.Context) error {
 	for rows.Next() {
 		var d delivery
 		if err := rows.Scan(&d.id, &d.to, &d.subject, &d.body, &d.attempts); err != nil {
-			return err
+			return 0, err
 		}
 		batch = append(batch, d)
 	}
-	for _, d := range batch {
-		// A durable SENDING state stops another worker from attempting the same
-		// message while SMTP I/O is in progress. An expired lease is recovered
-		// at the start of the next batch after a process crash.
-		if _, err := tx.Exec(ctx, "UPDATE email_deliveries SET status='SENDING',attempts=attempts+1,lease_until=now()+interval '2 minutes',updated_at=now() WHERE event_id=$1", d.id); err != nil {
-			return err
-		}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	if len(batch) == 0 {
+		return 0, nil
+	}
+	ids := make([]string, len(batch))
+	for i, d := range batch {
+		ids[i] = d.id
+	}
+	// A durable SENDING state stops another worker from attempting the same
+	// message while SMTP I/O is in progress. An expired lease is recovered
+	// at the start of the next batch after a process crash.
+	if _, err := tx.Exec(ctx, "UPDATE email_deliveries SET status='SENDING',attempts=attempts+1,lease_until=now()+interval '2 minutes',updated_at=now() WHERE event_id = ANY($1)", ids); err != nil {
+		return 0, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return err
+		return 0, err
 	}
+
+	errs := make(chan error, len(batch))
+	slots := make(chan struct{}, deliveryConcurrency())
 	for _, d := range batch {
-		err := a.send(ctx, d.id, d.to, d.subject, d.body)
-		if err == nil {
-			_, err = a.db.Exec(ctx, "UPDATE email_deliveries SET status='SENT',lease_until=NULL,last_error=NULL,updated_at=now() WHERE event_id=$1 AND status='SENDING'", d.id)
-		} else {
-			nextAttempt := d.attempts + 1
-			status := "FAILED"
-			delay := time.Duration(1<<min(nextAttempt, 4)) * time.Minute
-			if nextAttempt >= 5 {
-				status = "DEAD"
+		slots <- struct{}{}
+		go func(d delivery) {
+			defer func() { <-slots }()
+			err := a.send(ctx, d.id, d.to, d.subject, d.body)
+			if err == nil {
+				_, err = a.db.Exec(ctx, "UPDATE email_deliveries SET status='SENT',lease_until=NULL,last_error=NULL,updated_at=now() WHERE event_id=$1 AND status='SENDING'", d.id)
+			} else {
+				nextAttempt := d.attempts + 1
+				status := "FAILED"
+				delay := time.Duration(1<<min(nextAttempt, 4)) * time.Minute
+				if nextAttempt >= 5 {
+					status = "DEAD"
+				}
+				_, err = a.db.Exec(ctx, "UPDATE email_deliveries SET status=$2,lease_until=NULL,last_error=$3,next_attempt_at=now()+$4::interval,updated_at=now() WHERE event_id=$1 AND status='SENDING'", d.id, status, truncate(err.Error(), 500), strconv.Itoa(int(delay.Minutes()))+" minutes")
 			}
-			_, err = a.db.Exec(ctx, "UPDATE email_deliveries SET status=$2,lease_until=NULL,last_error=$3,next_attempt_at=now()+$4::interval,updated_at=now() WHERE event_id=$1 AND status='SENDING'", d.id, status, truncate(err.Error(), 500), strconv.Itoa(int(delay.Minutes()))+" minutes")
-		}
-		if err != nil {
-			return err
+			errs <- err
+		}(d)
+	}
+	var first error
+	for range batch {
+		if err := <-errs; err != nil && first == nil {
+			first = err
 		}
 	}
-	return nil
+	return len(batch), first
 }
+
 func (a *app) send(ctx context.Context, eventID, to, subject, body string) error {
 	if !validAddress(a.smtp.from) || !validAddress(to) || !validHeader(subject) || strings.TrimSpace(eventID) == "" {
 		return errors.New("invalid email envelope")
