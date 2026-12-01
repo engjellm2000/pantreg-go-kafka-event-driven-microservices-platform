@@ -162,6 +162,37 @@ func (a *app) health(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, 200, map[string]string{"status": "ok"})
 }
 
+// rejectUnusableQuote answers a checkout whose quote can no longer be used.
+// A duplicate of a request that is still committing (same idempotency key,
+// e.g. a double-click) passes the early idempotency lookup, then finds the
+// quote already consumed by the original and used to get 422 although the
+// order was placed. Reserving the key waits for the original transaction:
+// the duplicate then gets the original response (or "in progress"). Only a
+// request that owns the key is told the quote is unusable; its reservation
+// is rolled back so a retry with a fresh quote can proceed.
+func (a *app) rejectUnusableQuote(w http.ResponseWriter, r *http.Request, customerID, key, requestHash, message string) {
+	tx, err := a.db.Begin(r.Context())
+	if err == nil {
+		defer tx.Rollback(r.Context())
+		result, replay, mismatch, pending, reserveErr := idempotency.ReplayOrReserve(tx, r.Context(), customerID, "POST /v1/checkouts", key, requestHash)
+		switch {
+		case reserveErr != nil:
+		case mismatch:
+			httpx.Error(w, 409, "idempotency key was already used with a different request")
+			return
+		case replay:
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.WriteHeader(result.Status)
+			_, _ = w.Write(result.Body)
+			return
+		case pending:
+			httpx.Error(w, 409, "the original request is still in progress")
+			return
+		}
+	}
+	httpx.Error(w, 422, message)
+}
+
 func (a *app) start(w http.ResponseWriter, r *http.Request) {
 	customerID := r.Header.Get("X-Customer-ID")
 	if customerID == "" {
@@ -223,7 +254,7 @@ func (a *app) start(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if rpcErr != nil {
-			httpx.Error(w, 422, "quote is unavailable or expired")
+			a.rejectUnusableQuote(w, r, customerID, idempotencyKey, requestHash, "quote is unavailable or expired")
 			return
 		}
 		immutableQuote.ID, immutableQuote.CartID, immutableQuote.CustomerID, immutableQuote.Currency = response.ID, response.CartID, response.CustomerID, response.Currency
@@ -261,13 +292,17 @@ func (a *app) start(w http.ResponseWriter, r *http.Request) {
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode != 200 {
-			httpx.Error(w, 422, "quote is unavailable or expired")
+			a.rejectUnusableQuote(w, r, customerID, idempotencyKey, requestHash, "quote is unavailable or expired")
 			return
 		}
 		if requestErr := json.NewDecoder(resp.Body).Decode(&immutableQuote); requestErr != nil {
 			httpx.Error(w, 422, "quote is invalid")
 			return
 		}
+	}
+	if immutableQuote.Status != "ACTIVE" && immutableQuote.CustomerID == q.CustomerID {
+		a.rejectUnusableQuote(w, r, customerID, idempotencyKey, requestHash, "quote is invalid")
+		return
 	}
 	if immutableQuote.Status != "ACTIVE" || immutableQuote.CustomerID != q.CustomerID ||
 		immutableQuote.TotalMinor < 0 || len(immutableQuote.Currency) != 3 ||
