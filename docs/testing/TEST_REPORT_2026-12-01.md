@@ -276,6 +276,25 @@ The browser E2E found that it initially never started for `next/link` clicks: Li
 
 **Kafka healthcheck follow-up:** with a 15 s timeout and 3 retries, three slow checks during image builds marked the broker unhealthy. That blocked `docker compose up` for its dependants and took the storefront down for a few minutes locally. The check now allows 30 s and 10 retries (about 10 minutes of tolerance); startup still probes every 3 s.
 
+## Distributed tracing (new)
+
+OpenTelemetry tracing across the gateway, the 20 Go services and the Kafka consumers, exported over OTLP/HTTP to Jaeger (`http://127.0.0.1:16686`).
+
+- **One trace per order.** The trace ID equals the request's 32-hex correlation ID. The storefront proxy starts a W3C `traceparent` from it, the gateway propagates it to upstream services, and every Kafka consumer starts its span in that same trace from the event's `correlationId`. Searching Jaeger for an order's correlation ID shows the HTTP request and every saga step.
+- **Opt-in export.** Export runs only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (Compose sets it to `http://jaeger:4318`). Tests and runs without a collector export nothing.
+- **Not traced:** health and metrics endpoints.
+- **Not instrumented yet:** the gRPC checkout→pricing call and SQL queries.
+- **Consumer spans have no parent:** consumer spans are roots inside the order's trace, because outbox events carry the correlation ID but no parent span ID. They share the trace but do not nest under the producer.
+
+Verified against the Compose stack:
+
+| Check | Result |
+| --- | --- |
+| Services reporting to Jaeger | 18 (all that handled traffic during the run) |
+| COD order placed by the browser E2E | 1 trace, 65 spans across 14 services: gateway, checkout, pricing, orders, inventory, fraud, payments, order-processing, fulfilment, invoicing, commissions, notifications, reviews, analytics |
+| Errors in that trace | 0; quote to last consumer in about 500 ms |
+| `TestTraceIDFromCorrelation`, `TestRootSpansJoinTheCorrelationTrace` | pass |
+
 ## Open items
 
 - **Load generator on the test host:** stress numbers past about 1,400 rps are limited by the shared 8-vCPU host and Docker Desktop's port forwarding, not by the services. A meaningful capacity test needs the load generator on separate hardware.
@@ -284,9 +303,8 @@ The browser E2E found that it initially never started for `next/link` clicks: Li
 ## Follow-ups (not done)
 
 - **Image enrichment:** search results now include images, so the storefront's per-result catalog lookup (`enrichSearchItems`) only runs for items without images. It can be removed once production data is confirmed complete.
-- **Malformed URLs:** answer 400 for malformed percent-encoding on `/products/` and `/merchants/`, as `/c/` does.
-- **Ratings on product cards:** add a reviews summary endpoint so cards can show ratings.
 - **Search images:** store `imageUrls` in the search index so the storefront stops filling them in with up to 24 catalog lookups per search page.
+- **Tracing gaps:** put a `traceparent` in outbox events so consumer spans nest under the producer, and instrument gRPC (`otelgrpc`) and SQL.
 - **Harness error reasons:** `tests/load` prints failure reasons only to stderr. Summarising them per status code in the report would have shortened bug 2's diagnosis.
 
 ## How to rerun
