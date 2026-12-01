@@ -1052,7 +1052,7 @@ func moderationTransitionAllowed(current, target string) bool {
 }
 
 func queueUnpublished(ctx context.Context, tx pgx.Tx, productID, correlationID, causationID string) error {
-	event := contracts.NewEvent(contracts.ProductUnpublished, "catalog", "product", productID,
+	event := contracts.NewEvent(ctx, contracts.ProductUnpublished, "catalog", "product", productID,
 		correlationID, causationID, contracts.ProductUnpublishedData{ProductID: productID}, time.Now().UTC())
 	payload, err := json.Marshal(event)
 	if err != nil {
@@ -1098,7 +1098,7 @@ func (c *catalog) approveListing(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 500, "could not read listing tax category")
 		return
 	}
-	event := contracts.NewEvent(contracts.ProductPublished, "catalog", "product", p.ID,
+	event := contracts.NewEvent(r.Context(), contracts.ProductPublished, "catalog", "product", p.ID,
 		httpx.CorrelationID(r), "", contracts.ProductPublishedData{
 			ProductID: p.ID, SKU: p.SKU, Name: p.Name, BrandName: p.BrandName, Description: p.Description,
 			Details: p.Details, SourceURL: p.SourceURL, Category: p.Category, ImageURLs: p.ImageURLs, PriceMinor: p.PriceMinor,

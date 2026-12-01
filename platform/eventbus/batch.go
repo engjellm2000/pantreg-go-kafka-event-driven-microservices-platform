@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/segmentio/kafka-go"
 	"github.com/shopclass/commerce/platform/observability"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 // Batched consumption: several messages from one partition share one
@@ -126,7 +127,7 @@ func consumeBatches(ctx context.Context, brokers []string, topic, group string, 
 		}
 
 		started := time.Now()
-		batchErr := runBatch(ctx, db, batch, handler)
+		batchErr := runBatch(ctx, db, topic, group, batch, handler)
 		elapsed := time.Since(started)
 		if batchErr == nil {
 			for _, message := range batch {
@@ -142,7 +143,9 @@ func consumeBatches(ctx context.Context, brokers []string, topic, group string, 
 			}
 			for _, message := range batch {
 				handlerStarted := time.Now()
-				attempts, handlerErr, waitErr := handleWithRetry(ctx, options, topic, message.Value, handler, sleepContext)
+				spanCtx, span := startConsumeSpan(ctx, topic, group, message)
+				attempts, handlerErr, waitErr := handleWithRetry(spanCtx, options, topic, message.Value, handler, sleepContext)
+				endConsumeSpan(span, attempts, handlerErr)
 				observability.RecordConsumed(group, handlerStarted.Sub(message.Time), time.Since(handlerStarted))
 				if waitErr != nil {
 					return waitErr
@@ -161,7 +164,8 @@ func consumeBatches(ctx context.Context, brokers []string, topic, group string, 
 }
 
 // runBatch applies every message in one transaction, or none of them.
-func runBatch(ctx context.Context, db *pgxpool.Pool, batch []kafka.Message, handler func(context.Context, []byte) error) error {
+func runBatch(ctx context.Context, db *pgxpool.Pool, topic, group string, batch []kafka.Message,
+	handler func(context.Context, []byte) error) error {
 	tx, err := db.Begin(ctx)
 	if err != nil {
 		return err
@@ -169,7 +173,11 @@ func runBatch(ctx context.Context, db *pgxpool.Pool, batch []kafka.Message, hand
 	defer tx.Rollback(ctx)
 	batchCtx := context.WithValue(ctx, batchTxKey{}, tx)
 	for _, message := range batch {
-		if err := handler(batchCtx, message.Value); err != nil {
+		spanCtx, span := startConsumeSpan(batchCtx, topic, group, message)
+		err := handler(spanCtx, message.Value)
+		span.SetAttributes(attribute.Bool("shopclass.batched", true))
+		span.End()
+		if err != nil {
 			return err
 		}
 	}

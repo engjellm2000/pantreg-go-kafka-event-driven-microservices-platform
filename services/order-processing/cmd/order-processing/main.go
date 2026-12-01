@@ -223,7 +223,7 @@ func (a *app) transition(ctx context.Context, eventID, correlationID, orderID, c
 	}
 	event := contracts.Event[contracts.OrderProcessingData]{
 		ID: ids.New(), Type: eventType, Version: 1, OccurredAt: time.Now().UTC(),
-		CorrelationID: correlationID, Key: orderID,
+		CorrelationID: correlationID, Traceparent: contracts.Traceparent(ctx), Key: orderID,
 		Data: contracts.OrderProcessingData{OrderID: orderID, CustomerID: customerID, Status: status, FailureReason: failureReason},
 	}
 	payload, _ := json.Marshal(event)

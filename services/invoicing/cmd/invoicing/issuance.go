@@ -268,7 +268,7 @@ func issueDocument(ctx context.Context, tx pgx.Tx, invoiceID, correlationID stri
 		doc.ID, doc.Number, issuedAt, pdf, hex.EncodeToString(digest[:]), doc.FiscalStatus); err != nil {
 		return doc, err
 	}
-	event := contracts.NewEvent(contracts.InvoiceIssued, "invoicing", "invoice", doc.ID, correlationID, "",
+	event := contracts.NewEvent(ctx, contracts.InvoiceIssued, "invoicing", "invoice", doc.ID, correlationID, "",
 		contracts.InvoiceIssuedData{InvoiceID: doc.ID, InvoiceNumber: doc.Number, OrderID: doc.OrderID,
 			CustomerID: doc.CustomerID, Recipient: doc.Recipient}, issuedAt)
 	return doc, queue(ctx, tx, "commerce.invoicing.v1", event.ID, event.Key, event, event.OccurredAt)
@@ -325,7 +325,7 @@ func queueEmail(ctx context.Context, tx pgx.Tx, recipient, correlationID, key, s
 	if publicURL == "" {
 		return errors.New("APP_PUBLIC_URL is required to send invoice email")
 	}
-	email := contracts.NewEvent(contracts.EmailRequested, "invoicing", "invoice", key, correlationID, "",
+	email := contracts.NewEvent(ctx, contracts.EmailRequested, "invoicing", "invoice", key, correlationID, "",
 		contracts.EmailRequestedData{Recipient: recipient, Subject: subject, Body: bodyPrefix + publicURL + "/account"}, time.Now().UTC())
 	return queue(ctx, tx, "commerce.notifications.v1", email.ID, email.Key, email, email.OccurredAt)
 }

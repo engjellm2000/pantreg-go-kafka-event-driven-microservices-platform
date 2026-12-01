@@ -3,10 +3,13 @@
 package contracts
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"time"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 const (
@@ -72,10 +75,23 @@ type Event[T any] struct {
 	AggregateID   string    `json:"aggregateId,omitempty"`
 	CorrelationID string    `json:"correlationId"`
 	CausationID   string    `json:"causationId,omitempty"`
+	// Traceparent is the W3C trace context of the span that produced the
+	// event, so the consumer's span nests under it in the order's trace.
+	Traceparent string `json:"traceparent,omitempty"`
 	// Key is retained as the Kafka partition key. AggregateID is preferred for
 	// new producers, but Key remains part of the wire contract for compatibility.
 	Key  string `json:"key"`
 	Data T      `json:"data"`
+}
+
+// Traceparent formats the span in ctx as a W3C traceparent header value, or
+// returns "" when ctx carries no valid span.
+func Traceparent(ctx context.Context) string {
+	span := trace.SpanContextFromContext(ctx)
+	if !span.IsValid() {
+		return ""
+	}
+	return "00-" + span.TraceID().String() + "-" + span.SpanID().String() + "-" + span.TraceFlags().String()
 }
 
 func (e Event[T]) Validate() error {
@@ -94,7 +110,9 @@ func (e Event[T]) Validate() error {
 // NewEvent creates a fully populated v1 envelope. Keeping construction in one
 // place prevents producers from accidentally omitting correlation or aggregate
 // metadata, while callers can still use Event literals for legacy messages.
-func NewEvent[T any](eventType, producer, aggregateType, aggregateID, correlationID, causationID string, data T, occurredAt time.Time) Event[T] {
+//
+// ctx supplies the producing span, recorded as the event's traceparent.
+func NewEvent[T any](ctx context.Context, eventType, producer, aggregateType, aggregateID, correlationID, causationID string, data T, occurredAt time.Time) Event[T] {
 	return Event[T]{
 		ID:            newEventID(),
 		Type:          eventType,
@@ -105,6 +123,7 @@ func NewEvent[T any](eventType, producer, aggregateType, aggregateID, correlatio
 		AggregateID:   aggregateID,
 		CorrelationID: correlationID,
 		CausationID:   causationID,
+		Traceparent:   Traceparent(ctx),
 		Key:           aggregateID,
 		Data:          data,
 	}

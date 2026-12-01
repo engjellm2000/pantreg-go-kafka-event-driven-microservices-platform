@@ -261,7 +261,7 @@ func (s *service) accrue(ctx context.Context, eventID, correlationID, orderID st
 		return err
 	}
 	for _, item := range accrued {
-		out := contracts.NewEvent(contracts.CommissionCalculated, "commissions", "order", orderID,
+		out := contracts.NewEvent(ctx, contracts.CommissionCalculated, "commissions", "order", orderID,
 			correlationID, eventID, contracts.CommissionData{
 				EntryID: item.ID, OrderID: orderID, SellerID: item.SellerID,
 				GrossMinor: item.GrossMinor, CommissionMinor: item.CommissionMinor, PayableMinor: item.PayableMinor,
@@ -346,7 +346,7 @@ func (s *service) reverseForRefund(ctx context.Context, event contracts.Event[co
 		if _, err := tx.Exec(ctx, `UPDATE commission_entries SET reversed_minor=reversed_minor+$2 WHERE id=$1`, item.id, amount); err != nil {
 			return err
 		}
-		out := contracts.NewEvent(contracts.CommissionReversed, "commissions", "order", data.OrderID,
+		out := contracts.NewEvent(ctx, contracts.CommissionReversed, "commissions", "order", data.OrderID,
 			event.CorrelationID, event.ID, contracts.CommissionReversalData{
 				ReversalID: ids.New(), EntryID: item.id, OrderID: data.OrderID, SellerID: item.sellerID,
 				AmountMinor: amount, Currency: item.currency, Reason: "payment_refunded",

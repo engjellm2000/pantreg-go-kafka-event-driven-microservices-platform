@@ -431,7 +431,7 @@ func (s *service) queueAvailableStockAlerts(ctx context.Context) (int, error) {
 	rows.Close()
 	for _, item := range recipients {
 		now := time.Now().UTC()
-		event := contracts.NewEvent(contracts.EmailRequested, "inventory", "stock-alert",
+		event := contracts.NewEvent(ctx, contracts.EmailRequested, "inventory", "stock-alert",
 			item.productID, ids.New(), "", contracts.EmailRequestedData{
 				Recipient: item.email,
 				Subject:   "Produkti yt është kthyer në stok | ShopClass",
@@ -493,7 +493,7 @@ func (s *service) reserveLinesForOrder(ctx context.Context, orderID string, line
 			return "", false, err
 		}
 		if err != nil || available < line.Quantity {
-			event := contracts.NewEvent(contracts.InventoryReservationFailed, "inventory", "order", orderID, correlationID, "", contracts.ReservationData{OrderID: orderID, ProductID: line.ProductID, Quantity: line.Quantity, Reason: "INSUFFICIENT_STOCK"}, time.Now().UTC())
+			event := contracts.NewEvent(ctx, contracts.InventoryReservationFailed, "inventory", "order", orderID, correlationID, "", contracts.ReservationData{OrderID: orderID, ProductID: line.ProductID, Quantity: line.Quantity, Reason: "INSUFFICIENT_STOCK"}, time.Now().UTC())
 			payload, _ := json.Marshal(event)
 			if _, err = tx.Exec(ctx, `INSERT INTO outbox(id,topic,event_key,payload,occurred_at) VALUES($1,$2,$3,$4,$5)`, event.ID, "commerce.inventory.v1", event.Key, payload, event.OccurredAt); err != nil {
 				return "", false, err
@@ -515,7 +515,7 @@ func (s *service) reserveLinesForOrder(ctx context.Context, orderID string, line
 		}
 	}
 	first := lines[0]
-	event := contracts.NewEvent(contracts.InventoryReservationMade, "inventory", "order", orderID, correlationID, "", contracts.ReservationData{ReservationID: id, OrderID: orderID, ProductID: first.ProductID, Quantity: first.Quantity}, time.Now().UTC())
+	event := contracts.NewEvent(ctx, contracts.InventoryReservationMade, "inventory", "order", orderID, correlationID, "", contracts.ReservationData{ReservationID: id, OrderID: orderID, ProductID: first.ProductID, Quantity: first.Quantity}, time.Now().UTC())
 	payload, _ := json.Marshal(event)
 	if _, err = tx.Exec(ctx, `INSERT INTO outbox(id,topic,event_key,payload,occurred_at) VALUES($1,$2,$3,$4,$5)`, event.ID, "commerce.inventory.v1", event.Key, payload, event.OccurredAt); err != nil {
 		return "", false, err
@@ -694,7 +694,7 @@ func consumePaymentCaptured(ctx context.Context, s *service, brokers []string) {
 }
 
 func enqueueReservationEvent(ctx context.Context, tx pgx.Tx, eventType, orderID, correlationID string, data contracts.ReservationData) error {
-	event := contracts.NewEvent(eventType, "inventory", "order", orderID, correlationID, "", data, time.Now().UTC())
+	event := contracts.NewEvent(ctx, eventType, "inventory", "order", orderID, correlationID, "", data, time.Now().UTC())
 	payload, err := json.Marshal(event)
 	if err != nil {
 		return err

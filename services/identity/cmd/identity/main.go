@@ -284,7 +284,7 @@ func (a *app) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	publicURL := strings.TrimRight(required("APP_PUBLIC_URL"), "/")
-	emailEvent := contracts.Event[contracts.EmailRequestedData]{ID: ids.New(), Type: contracts.EmailRequested, Version: 1, OccurredAt: time.Now().UTC(), CorrelationID: r.Header.Get("X-Correlation-ID"), Key: id, Data: contracts.EmailRequestedData{Recipient: email, Subject: "Verifiko emailin tënd në ShopClass", Body: "Mirë se erdhe në ShopClass. Verifiko emailin: " + publicURL + "/verify?token=" + token}}
+	emailEvent := contracts.Event[contracts.EmailRequestedData]{ID: ids.New(), Type: contracts.EmailRequested, Version: 1, OccurredAt: time.Now().UTC(), CorrelationID: r.Header.Get("X-Correlation-ID"), Traceparent: contracts.Traceparent(r.Context()), Key: id, Data: contracts.EmailRequestedData{Recipient: email, Subject: "Verifiko emailin tënd në ShopClass", Body: "Mirë se erdhe në ShopClass. Verifiko emailin: " + publicURL + "/verify?token=" + token}}
 	payload, _ := json.Marshal(emailEvent)
 	if _, err = tx.Exec(r.Context(), "INSERT INTO outbox(id,topic,event_key,payload,occurred_at) VALUES($1,$2,$3,$4,$5)", emailEvent.ID, "commerce.notifications.v1", id, payload, emailEvent.OccurredAt); err != nil {
 		httpx.Error(w, 500, "could not queue verification email")

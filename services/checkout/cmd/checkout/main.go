@@ -366,7 +366,7 @@ func (a *app) start(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 500, "could not start checkout")
 		return
 	}
-	event := contracts.NewEvent(contracts.CheckoutStarted, "checkout", "checkout", existing.ID, httpx.CorrelationID(r), "", contracts.CheckoutStartedData{CheckoutID: existing.ID, CustomerID: q.CustomerID, PaymentMethod: q.PaymentMethod, ProductID: productID, Quantity: quantity, TotalMinor: immutableQuote.TotalMinor, Currency: currency, QuoteID: q.QuoteID, Lines: lines, Contact: q.Contact, Delivery: q.Delivery, Breakdown: &breakdown}, time.Now().UTC())
+	event := contracts.NewEvent(r.Context(), contracts.CheckoutStarted, "checkout", "checkout", existing.ID, httpx.CorrelationID(r), "", contracts.CheckoutStartedData{CheckoutID: existing.ID, CustomerID: q.CustomerID, PaymentMethod: q.PaymentMethod, ProductID: productID, Quantity: quantity, TotalMinor: immutableQuote.TotalMinor, Currency: currency, QuoteID: q.QuoteID, Lines: lines, Contact: q.Contact, Delivery: q.Delivery, Breakdown: &breakdown}, time.Now().UTC())
 	payload, _ := json.Marshal(event)
 	if _, err = tx.Exec(r.Context(), "INSERT INTO outbox(id,topic,event_key,payload,occurred_at) VALUES($1,$2,$3,$4,$5)",
 		event.ID, "commerce.checkout.v1", event.Key, payload, event.OccurredAt); err != nil {

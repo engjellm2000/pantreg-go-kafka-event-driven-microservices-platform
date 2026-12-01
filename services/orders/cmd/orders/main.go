@@ -310,7 +310,7 @@ func (a *app) cancel(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 500, "could not cancel order")
 		return
 	}
-	event := contracts.NewEvent(contracts.OrderCancelled, "orders", "order", o.ID, httpx.CorrelationID(r), "", contracts.OrderCancelledData{OrderID: o.ID, CustomerID: o.CustomerID, Reason: "customer_cancelled"}, time.Now().UTC())
+	event := contracts.NewEvent(r.Context(), contracts.OrderCancelled, "orders", "order", o.ID, httpx.CorrelationID(r), "", contracts.OrderCancelledData{OrderID: o.ID, CustomerID: o.CustomerID, Reason: "customer_cancelled"}, time.Now().UTC())
 	payload, _ := json.Marshal(event)
 	if _, err = tx.Exec(r.Context(), "INSERT INTO outbox(id,topic,event_key,payload,occurred_at) VALUES($1,$2,$3,$4,$5)", event.ID, "commerce.orders.v1", o.ID, payload, event.OccurredAt); err != nil {
 		httpx.Error(w, 500, "could not queue cancellation")
@@ -442,7 +442,7 @@ func (a *app) handleReservation(ctx context.Context, raw []byte) error {
 					event.Data.OrderID); err != nil {
 					return err
 				}
-				compensation := contracts.NewEvent(contracts.OrderPaymentCompensationRequired, "orders", "order",
+				compensation := contracts.NewEvent(ctx, contracts.OrderPaymentCompensationRequired, "orders", "order",
 					event.Data.OrderID, event.CorrelationID, event.ID,
 					contracts.OrderPaymentCompensationRequiredData{
 						OrderID: event.Data.OrderID, PaymentID: paymentID,
@@ -456,7 +456,7 @@ func (a *app) handleReservation(ctx context.Context, raw []byte) error {
 					event.Data.OrderID); err != nil {
 					return err
 				}
-				failed := contracts.NewEvent(contracts.OrderFailed, "orders", "order",
+				failed := contracts.NewEvent(ctx, contracts.OrderFailed, "orders", "order",
 					event.Data.OrderID, event.CorrelationID, event.ID,
 					contracts.OrderFailedData{
 						OrderID: event.Data.OrderID, CustomerID: customerID,
@@ -572,7 +572,7 @@ func activateOrderPayment(ctx context.Context, tx pgx.Tx, orderID, correlationID
 		return err
 	}
 	lineRows.Close()
-	event := contracts.NewEvent(contracts.PaymentRequested, "orders", "order", orderID,
+	event := contracts.NewEvent(ctx, contracts.PaymentRequested, "orders", "order", orderID,
 		correlationID, causationID, contracts.PaymentRequestedData{
 			OrderID: orderID, CheckoutID: checkoutID, CustomerID: customerID,
 			PaymentMethod: paymentMethod, TotalMinor: totalMinor, Currency: currency,
@@ -659,7 +659,7 @@ func (a *app) applyFraudAssessment(ctx context.Context, event contracts.Event[co
 			WHERE id=$1`, assessment.OrderID); err != nil {
 			return err
 		}
-		failed := contracts.NewEvent(contracts.OrderFailed, "orders", "order", assessment.OrderID,
+		failed := contracts.NewEvent(ctx, contracts.OrderFailed, "orders", "order", assessment.OrderID,
 			event.CorrelationID, event.ID, contracts.OrderFailedData{
 				OrderID: assessment.OrderID, CustomerID: customerID, Reason: "fraud_review_declined",
 			}, time.Now().UTC())
@@ -706,7 +706,7 @@ func markOrderPaid(ctx context.Context, tx pgx.Tx, orderID, customerID, paymentI
 	if tag.RowsAffected() == 0 {
 		return nil
 	}
-	event := contracts.NewEvent(contracts.OrderPaid, "orders", "order", orderID, correlationID, causationID,
+	event := contracts.NewEvent(ctx, contracts.OrderPaid, "orders", "order", orderID, correlationID, causationID,
 		contracts.OrderPaidData{OrderID: orderID, CustomerID: customerID, PaymentID: paymentID,
 			ProviderReference: providerReference}, time.Now().UTC())
 	return queueOrderEvent(ctx, tx, event)
@@ -724,7 +724,7 @@ func confirmOrder(ctx context.Context, tx pgx.Tx, orderID, correlationID, causat
 	if err != nil {
 		return err
 	}
-	event := contracts.NewEvent(contracts.OrderConfirmed, "orders", "order", orderID, correlationID, causationID,
+	event := contracts.NewEvent(ctx, contracts.OrderConfirmed, "orders", "order", orderID, correlationID, causationID,
 		contracts.OrderConfirmedData{OrderID: orderID, CustomerID: customerID, PaymentMethod: paymentMethod}, time.Now().UTC())
 	return queueOrderEvent(ctx, tx, event)
 }
@@ -836,7 +836,7 @@ func consumePayments(ctx context.Context, a *app, brokers []string) {
 			captured.Data.OrderID, captured.Data.PaymentID, captured.Data.ProviderReference); err != nil {
 			return err
 		}
-		compensation := contracts.NewEvent(contracts.OrderPaymentCompensationRequired, "orders", "order",
+		compensation := contracts.NewEvent(ctx, contracts.OrderPaymentCompensationRequired, "orders", "order",
 			captured.Data.OrderID, captured.CorrelationID, captured.ID,
 			contracts.OrderPaymentCompensationRequiredData{
 				OrderID: captured.Data.OrderID, PaymentID: captured.Data.PaymentID,
@@ -980,7 +980,7 @@ func consumeCheckouts(ctx context.Context, a *app, brokers []string) {
 				return err
 			}
 		}
-		orderEvent := contracts.NewEvent(contracts.OrderPlaced, "orders", "order", orderID, event.CorrelationID, event.ID, contracts.OrderPlacedData{OrderID: orderID, CheckoutID: event.Data.CheckoutID, CustomerID: event.Data.CustomerID, ProductID: event.Data.ProductID, Quantity: event.Data.Quantity, TotalMinor: event.Data.TotalMinor, Currency: event.Data.Currency, Lines: lines, Contact: event.Data.Contact, Delivery: event.Data.Delivery, Breakdown: event.Data.Breakdown}, time.Now().UTC())
+		orderEvent := contracts.NewEvent(ctx, contracts.OrderPlaced, "orders", "order", orderID, event.CorrelationID, event.ID, contracts.OrderPlacedData{OrderID: orderID, CheckoutID: event.Data.CheckoutID, CustomerID: event.Data.CustomerID, ProductID: event.Data.ProductID, Quantity: event.Data.Quantity, TotalMinor: event.Data.TotalMinor, Currency: event.Data.Currency, Lines: lines, Contact: event.Data.Contact, Delivery: event.Data.Delivery, Breakdown: event.Data.Breakdown}, time.Now().UTC())
 		payload, _ := json.Marshal(orderEvent)
 		if _, err = tx.Exec(ctx, "INSERT INTO outbox(id,topic,event_key,payload,occurred_at) VALUES($1,$2,$3,$4,$5)",
 			orderEvent.ID, "commerce.orders.v1", orderID, payload, orderEvent.OccurredAt); err != nil {

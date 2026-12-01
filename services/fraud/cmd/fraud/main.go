@@ -182,7 +182,7 @@ func (a *app) resolveCase(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "could not save fraud review decision")
 		return
 	}
-	event := contracts.NewEvent(contracts.FraudAssessmentCompleted, "fraud", "order", item.OrderID,
+	event := contracts.NewEvent(r.Context(), contracts.FraudAssessmentCompleted, "fraud", "order", item.OrderID,
 		httpx.CorrelationID(r), "", contracts.FraudAssessmentData{
 			OrderID: item.OrderID, Decision: body.Decision, Score: item.Score,
 			ReasonCodes: item.ReasonCodes, PolicyVersion: item.PolicyVersion,
@@ -353,7 +353,7 @@ func (a *app) assessOrder(ctx context.Context, event contracts.Event[contracts.O
 	if tag.RowsAffected() == 0 {
 		return tx.Commit(ctx)
 	}
-	result := contracts.NewEvent(contracts.FraudAssessmentCompleted, "fraud", "order", data.OrderID,
+	result := contracts.NewEvent(ctx, contracts.FraudAssessmentCompleted, "fraud", "order", data.OrderID,
 		event.CorrelationID, event.ID, contracts.FraudAssessmentData{
 			OrderID: data.OrderID, Decision: decision, Score: score,
 			ReasonCodes: reasons, PolicyVersion: policyVersion,

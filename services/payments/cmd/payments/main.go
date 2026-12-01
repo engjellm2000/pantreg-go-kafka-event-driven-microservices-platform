@@ -222,7 +222,7 @@ func consume(c context.Context, a *app, b []string) {
 			return e
 		}
 		if method == "COD" && inserted.RowsAffected() == 1 {
-			authorized := contracts.NewEvent(contracts.PaymentAuthorized, "payments", "order", ev.Data.OrderID,
+			authorized := contracts.NewEvent(c, contracts.PaymentAuthorized, "payments", "order", ev.Data.OrderID,
 				ev.CorrelationID, ev.ID, contracts.PaymentAuthorizedData{
 					OrderID: ev.Data.OrderID, PaymentID: paymentID, PaymentMethod: method,
 					AmountMinor: ev.Data.TotalMinor, Currency: ev.Data.Currency,
@@ -411,7 +411,7 @@ func (a *app) captureCashOnDelivery(ctx context.Context, event contracts.Event[c
 		WHERE id=$1`, paymentID, reference); err != nil {
 		return err
 	}
-	captured := contracts.NewEvent(contracts.PaymentCaptured, "payments", "order", event.Data.OrderID,
+	captured := contracts.NewEvent(ctx, contracts.PaymentCaptured, "payments", "order", event.Data.OrderID,
 		event.CorrelationID, event.ID, contracts.PaymentCapturedData{
 			OrderID: event.Data.OrderID, PaymentID: paymentID, ProviderReference: reference,
 			AmountMinor: amountMinor, Currency: currency,
@@ -536,7 +536,7 @@ func (a *app) capturePayment(w http.ResponseWriter, r *http.Request, orderID, pr
 		httpx.Error(w, 500, "could not update payment")
 		return
 	}
-	ev := contracts.NewEvent(contracts.PaymentCaptured, "payments", "order", orderID, httpx.CorrelationID(r), "", contracts.PaymentCapturedData{OrderID: orderID, PaymentID: paymentID, ProviderReference: providerReference,
+	ev := contracts.NewEvent(r.Context(), contracts.PaymentCaptured, "payments", "order", orderID, httpx.CorrelationID(r), "", contracts.PaymentCapturedData{OrderID: orderID, PaymentID: paymentID, ProviderReference: providerReference,
 		AmountMinor: amountMinor, Currency: currency}, time.Now().UTC())
 	raw, _ := json.Marshal(ev)
 	if _, err = tx.Exec(r.Context(), "INSERT INTO outbox(id,topic,event_key,payload,occurred_at) VALUES($1,$2,$3,$4,$5)", ev.ID, "commerce.payments.v1", ev.Key, raw, ev.OccurredAt); err != nil {
@@ -743,7 +743,7 @@ func (a *app) completeRefund(requestCtx context.Context, orderID, paymentID, ref
 		paymentID, nextStatus, newRefundedMinor, refundReference); err != nil {
 		return
 	}
-	event := contracts.NewEvent(contracts.PaymentRefunded, "payments", "payment", paymentID, refundID, refundID, contracts.PaymentRefundedData{
+	event := contracts.NewEvent(ctx, contracts.PaymentRefunded, "payments", "payment", paymentID, refundID, refundID, contracts.PaymentRefundedData{
 		OrderID: orderID, PaymentID: paymentID, AmountMinor: amountMinor, Currency: currency,
 		RefundReference: refundReference, RemainingMinor: capturedMinor - newRefundedMinor,
 	}, time.Now().UTC())

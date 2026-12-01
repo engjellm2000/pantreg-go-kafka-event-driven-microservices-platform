@@ -280,7 +280,7 @@ func (s *service) submit(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 409, "a review already exists for this product")
 		return
 	}
-	event := contracts.NewEvent(contracts.ReviewSubmitted, "reviews", "review", id,
+	event := contracts.NewEvent(r.Context(), contracts.ReviewSubmitted, "reviews", "review", id,
 		httpx.CorrelationID(r), "", contracts.ReviewData{
 			ReviewID: id, ProductID: req.ProductID, CustomerID: customerID,
 			Rating: req.Rating, Status: "PENDING",
@@ -329,7 +329,7 @@ func (s *service) moderate(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 404, "review not found")
 		return
 	}
-	event := contracts.NewEvent(contracts.ReviewModerated, "reviews", "review", result.ID,
+	event := contracts.NewEvent(r.Context(), contracts.ReviewModerated, "reviews", "review", result.ID,
 		httpx.CorrelationID(r), "", contracts.ReviewData{
 			ReviewID: result.ID, ProductID: result.ProductID, CustomerID: "",
 			Rating: result.Rating, Status: result.Status,

@@ -229,7 +229,7 @@ func (s *service) createBatch(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 500, "could not record payout")
 		return
 	}
-	event := contracts.NewEvent(contracts.SettlementCreated, "settlements", "payout", id,
+	event := contracts.NewEvent(r.Context(), contracts.SettlementCreated, "settlements", "payout", id,
 		httpx.CorrelationID(r), "", contracts.SettlementData{
 			BatchID: id, SellerID: req.SellerID, AmountMinor: req.AmountMinor,
 			Currency: currency, Status: "CREATED",

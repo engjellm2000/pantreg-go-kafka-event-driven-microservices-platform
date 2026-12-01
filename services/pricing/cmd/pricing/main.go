@@ -318,7 +318,7 @@ func (a *pricingApp) setPrice(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 500, "could not save price")
 		return
 	}
-	event := contracts.NewEvent(contracts.PricePublished, "pricing", "product", req.ProductID, httpx.CorrelationID(r), "", contracts.PricePublishedData{ProductID: req.ProductID, Currency: req.Currency, PriceMinor: req.PriceMinor}, time.Now().UTC())
+	event := contracts.NewEvent(r.Context(), contracts.PricePublished, "pricing", "product", req.ProductID, httpx.CorrelationID(r), "", contracts.PricePublishedData{ProductID: req.ProductID, Currency: req.Currency, PriceMinor: req.PriceMinor}, time.Now().UTC())
 	payload, _ := json.Marshal(event)
 	if _, err = tx.Exec(r.Context(), "INSERT INTO outbox(id,topic,event_key,payload,occurred_at) VALUES($1,$2,$3,$4,$5)", event.ID, "commerce.pricing.v1", event.Key, payload, event.OccurredAt); err != nil {
 		httpx.Error(w, 500, "could not queue price event")
@@ -564,7 +564,7 @@ func (a *pricingApp) createQuote(w http.ResponseWriter, r *http.Request) {
 	for _, line := range lines {
 		eventLines = append(eventLines, contracts.QuoteLineData{ProductID: line.ProductID, Quantity: line.Quantity, UnitMinor: line.UnitMinor, LineMinor: line.LineMinor, MerchantID: line.MerchantID, MerchantName: line.MerchantName, MerchantType: line.MerchantType})
 	}
-	event := contracts.NewEvent(contracts.QuoteCreated, "pricing", "quote", q.ID, httpx.CorrelationID(r), "", contracts.QuoteCreatedData{QuoteID: q.ID, CartID: q.CartID, CustomerID: q.CustomerID, Currency: q.Currency, TotalMinor: q.TotalMinor, ExpiresAt: q.ExpiresAt.Format(time.RFC3339), Lines: eventLines}, time.Now().UTC())
+	event := contracts.NewEvent(r.Context(), contracts.QuoteCreated, "pricing", "quote", q.ID, httpx.CorrelationID(r), "", contracts.QuoteCreatedData{QuoteID: q.ID, CartID: q.CartID, CustomerID: q.CustomerID, Currency: q.Currency, TotalMinor: q.TotalMinor, ExpiresAt: q.ExpiresAt.Format(time.RFC3339), Lines: eventLines}, time.Now().UTC())
 	payload, _ := json.Marshal(event)
 	if _, err = tx.Exec(r.Context(), "INSERT INTO outbox(id,topic,event_key,payload,occurred_at) VALUES($1,$2,$3,$4,$5)", event.ID, "commerce.pricing.v1", event.Key, payload, event.OccurredAt); err != nil {
 		httpx.Error(w, 500, "could not queue quote event")

@@ -198,7 +198,7 @@ func (a *cartApp) upsertLine(w http.ResponseWriter, r *http.Request) {
 		lines = append(lines, item)
 	}
 	rows.Close()
-	event := contracts.NewEvent(contracts.CartUpdated, "cart", "cart", cartID, httpx.CorrelationID(r), "", contracts.CartUpdatedData{CartID: cartID, CustomerID: customer, Lines: lines, Currency: currency}, time.Now().UTC())
+	event := contracts.NewEvent(r.Context(), contracts.CartUpdated, "cart", "cart", cartID, httpx.CorrelationID(r), "", contracts.CartUpdatedData{CartID: cartID, CustomerID: customer, Lines: lines, Currency: currency}, time.Now().UTC())
 	payload, _ := json.Marshal(event)
 	if _, err = tx.Exec(r.Context(), "INSERT INTO outbox(id,topic,event_key,payload,occurred_at) VALUES($1,$2,$3,$4,$5)", event.ID, "commerce.cart.v1", event.Key, payload, event.OccurredAt); err != nil {
 		httpx.Error(w, 500, "could not queue cart event")

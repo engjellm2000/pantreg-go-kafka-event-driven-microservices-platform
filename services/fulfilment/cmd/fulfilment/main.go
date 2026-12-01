@@ -516,7 +516,7 @@ func (s *service) transition(ctx context.Context, tx pgx.Tx, row shipmentRow, re
 	}
 	row.Status, row.Courier, row.TrackingNumber = req.Status, courier, tracking
 	row.UpdatedAt = updated.UTC().Format(time.RFC3339)
-	event := contracts.NewEvent(contracts.FulfilmentUpdated, "fulfilment", "order", row.OrderID, correlationID, "",
+	event := contracts.NewEvent(ctx, contracts.FulfilmentUpdated, "fulfilment", "order", row.OrderID, correlationID, "",
 		fulfilmentData(row), time.Now().UTC())
 	if err := queue(ctx, tx, event.ID, event.Key, event, event.OccurredAt); err != nil {
 		return row.sellerShipment, http.StatusServiceUnavailable, "could not queue fulfilment event"
@@ -542,7 +542,7 @@ func emitDeliveredIfComplete(ctx context.Context, tx pgx.Tx, orderID, customerID
 	if err != nil || tag.RowsAffected() == 0 {
 		return err
 	}
-	event := contracts.NewEvent(contracts.OrderDelivered, "fulfilment", "order", orderID, correlationID, "",
+	event := contracts.NewEvent(ctx, contracts.OrderDelivered, "fulfilment", "order", orderID, correlationID, "",
 		contracts.OrderDeliveredData{OrderID: orderID, CustomerID: customerID}, time.Now().UTC())
 	return queue(ctx, tx, event.ID, event.Key, event, event.OccurredAt)
 }
@@ -834,7 +834,7 @@ func (s *service) receiveReturn(w http.ResponseWriter, r *http.Request) {
 	for _, row := range delivered {
 		lines = append(lines, row.Lines...)
 	}
-	event := contracts.NewEvent(contracts.ReturnReceived, "fulfilment", "order", result.OrderID, httpx.CorrelationID(r), "",
+	event := contracts.NewEvent(r.Context(), contracts.ReturnReceived, "fulfilment", "order", result.OrderID, httpx.CorrelationID(r), "",
 		contracts.ReturnReceivedData{ReturnID: result.ID, OrderID: result.OrderID, CustomerID: result.CustomerID,
 			Restock: request.Restock, Lines: lines}, time.Now().UTC())
 	if err := queue(r.Context(), tx, event.ID, event.Key, event, event.OccurredAt); err != nil {
@@ -1007,7 +1007,7 @@ func (s *service) create(ctx context.Context, event contracts.Event[contracts.Or
 		row := shipmentRow{sellerShipment: sellerShipment{ID: id, OrderID: data.OrderID, SellerID: group.SellerID,
 			SellerName: group.SellerName, Status: "AWAITING_PAYMENT", Courier: "ShopClass", TrackingNumber: tracking,
 			Lines: group.Lines}, customerID: data.CustomerID, city: delivery.City}
-		out := contracts.NewEvent(contracts.FulfilmentCreated, "fulfilment", "order", data.OrderID,
+		out := contracts.NewEvent(ctx, contracts.FulfilmentCreated, "fulfilment", "order", data.OrderID,
 			event.CorrelationID, event.ID, fulfilmentData(row), time.Now().UTC())
 		if err := queue(ctx, tx, out.ID, out.Key, out, out.OccurredAt); err != nil {
 			return err
@@ -1049,7 +1049,7 @@ func (s *service) moveAll(ctx context.Context, eventID, correlationID, orderID s
 		return err
 	}
 	for _, row := range moved {
-		out := contracts.NewEvent(contracts.FulfilmentUpdated, "fulfilment", "order", orderID, correlationID, eventID,
+		out := contracts.NewEvent(ctx, contracts.FulfilmentUpdated, "fulfilment", "order", orderID, correlationID, eventID,
 			fulfilmentData(row), time.Now().UTC())
 		if err := queue(ctx, tx, out.ID, out.Key, out, out.OccurredAt); err != nil {
 			return err

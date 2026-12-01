@@ -18,7 +18,7 @@ import (
 
 // queueEmail writes a transactional email request to the outbox.
 func (a *app) queueEmail(ctx context.Context, tx pgx.Tx, key, recipient, subject, body string) error {
-	event := contracts.NewEvent(contracts.EmailRequested, "identity", "user", key, ids.New(), "",
+	event := contracts.NewEvent(ctx, contracts.EmailRequested, "identity", "user", key, ids.New(), "",
 		contracts.EmailRequestedData{Recipient: recipient, Subject: subject, Body: body}, time.Now().UTC())
 	payload, err := json.Marshal(event)
 	if err != nil {

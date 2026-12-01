@@ -37,13 +37,13 @@ func TestRunBatchIsAllOrNothing(t *testing.T) {
 		return n
 	}
 
-	if err := runBatch(ctx, db, []kafka.Message{{Value: []byte("a")}, {Value: []byte("b")}, {Value: []byte("boom")}}, handler); err == nil {
+	if err := runBatch(ctx, db, "t", "g", []kafka.Message{{Value: []byte("a")}, {Value: []byte("b")}, {Value: []byte("boom")}}, handler); err == nil {
 		t.Fatal("batch with a failing message reported success")
 	}
 	if n := count(); n != 0 {
 		t.Fatalf("failed batch left %d rows; want 0 (all or nothing)", n)
 	}
-	if err := runBatch(ctx, db, []kafka.Message{{Value: []byte("a")}, {Value: []byte("b")}}, handler); err != nil {
+	if err := runBatch(ctx, db, "t", "g", []kafka.Message{{Value: []byte("a")}, {Value: []byte("b")}}, handler); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(); n != 2 {
@@ -57,7 +57,7 @@ func TestRunBatchIsAllOrNothing(t *testing.T) {
 		t.Fatalf("rows after standalone handler = %d; want 3", n)
 	}
 	// A duplicate inside a batch aborts the transaction; the whole batch fails.
-	if err := runBatch(ctx, db, []kafka.Message{{Value: []byte("d")}, {Value: []byte("a")}}, handler); err == nil {
+	if err := runBatch(ctx, db, "t", "g", []kafka.Message{{Value: []byte("d")}, {Value: []byte("a")}}, handler); err == nil {
 		t.Fatal("batch with a constraint violation reported success")
 	}
 	if n := count(); n != 3 {

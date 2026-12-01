@@ -467,7 +467,7 @@ Consumer handling uses `eventbus.Consume`, bounded 5-attempt exponential retry, 
 | `marketplace.sellers.v1` | Sellers | Catalog |
 | `commerce.fraud.v1` | Fraud | Orders |
 
-The source of truth for payload shape is `contracts/events.go` and `contracts/cart_pricing.go`. Every event is `contracts.Event[T]`-style JSON with `id`, `type`, `version`, `occurredAt`, `producer`, aggregate metadata, `correlationId`, `causationId`, Kafka `key`, and `data`.
+The source of truth for payload shape is `contracts/events.go` and `contracts/cart_pricing.go`. Every event is `contracts.Event[T]`-style JSON with `id`, `type`, `version`, `occurredAt`, `producer`, aggregate metadata, `correlationId`, `causationId`, an optional W3C `traceparent` (the producing span, so consumer spans nest under it in Jaeger), Kafka `key`, and `data`.
 
 ### Authentication between services
 

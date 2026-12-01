@@ -368,7 +368,7 @@ func rollbackSellerTransaction(tx pgx.Tx) {
 }
 
 func queue(ctx context.Context, tx pgx.Tx, typ string, s seller, key, correlation string) error {
-	e := contracts.Event[contracts.SellerData]{ID: ids.New(), Type: typ, Version: 1, OccurredAt: time.Now().UTC(), CorrelationID: correlation, Key: key, Data: contracts.SellerData{SellerID: s.ID, Name: s.StoreName, LegalName: s.LegalName,
+	e := contracts.Event[contracts.SellerData]{ID: ids.New(), Type: typ, Version: 1, OccurredAt: time.Now().UTC(), CorrelationID: correlation, Traceparent: contracts.Traceparent(ctx), Key: key, Data: contracts.SellerData{SellerID: s.ID, Name: s.StoreName, LegalName: s.LegalName,
 		TaxNumber: s.TaxNumber, BusinessAddress: s.BusinessAddress, ContactEmail: s.ContactEmail}}
 	payload, err := json.Marshal(e)
 	if err != nil {

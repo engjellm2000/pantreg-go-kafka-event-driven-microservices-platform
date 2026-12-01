@@ -284,16 +284,16 @@ OpenTelemetry tracing across the gateway, the 20 Go services and the Kafka consu
 - **Opt-in export.** Export runs only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (Compose sets it to `http://jaeger:4318`). Tests and runs without a collector export nothing.
 - **Not traced:** health and metrics endpoints.
 - **Not instrumented yet:** the gRPC checkout→pricing call and SQL queries.
-- **Consumer spans have no parent:** consumer spans are roots inside the order's trace, because outbox events carry the correlation ID but no parent span ID. They share the trace but do not nest under the producer.
+- **Consumer spans nest under their producer.** Every event carries a W3C `traceparent` field: `contracts.NewEvent` takes the producing context. The consumer span becomes a child of the span that produced the event. When the producer ran in a different trace from the event's correlation ID, the consumer stays in the correlation's trace and links to the producer, so searching by correlation ID still finds every step. Events from older producers, without the field, start a root span in the correlation's trace. The batched consumer mode now creates spans too.
 
 Verified against the Compose stack:
 
 | Check | Result |
 | --- | --- |
 | Services reporting to Jaeger | 18 (all that handled traffic during the run) |
-| COD order placed by the browser E2E | 1 trace, 65 spans across 14 services: gateway, checkout, pricing, orders, inventory, fraud, payments, order-processing, fulfilment, invoicing, commissions, notifications, reviews, analytics |
+| COD order placed by the browser E2E | 1 trace, 65 spans across 14 services, 2 roots (the quote and checkout requests) nested up to 11 levels deep; before `traceparent` there were 61 roots: gateway, checkout, pricing, orders, inventory, fraud, payments, order-processing, fulfilment, invoicing, commissions, notifications, reviews, analytics |
 | Errors in that trace | 0; quote to last consumer in about 500 ms |
-| `TestTraceIDFromCorrelation`, `TestRootSpansJoinTheCorrelationTrace` | pass |
+| `TestTraceIDFromCorrelation`, `TestRootSpansJoinTheCorrelationTrace`, `TestConsumeSpanNestsUnderProducer` | pass |
 
 ## Open items
 
@@ -304,7 +304,7 @@ Verified against the Compose stack:
 
 - **Image enrichment:** search results now include images, so the storefront's per-result catalog lookup (`enrichSearchItems`) only runs for items without images. It can be removed once production data is confirmed complete.
 - **Search images:** store `imageUrls` in the search index so the storefront stops filling them in with up to 24 catalog lookups per search page.
-- **Tracing gaps:** put a `traceparent` in outbox events so consumer spans nest under the producer, and instrument gRPC (`otelgrpc`) and SQL.
+- **Tracing gaps:** instrument gRPC (`otelgrpc`) and SQL.
 - **Harness error reasons:** `tests/load` prints failure reasons only to stderr. Summarising them per status code in the report would have shortened bug 2's diagnosis.
 
 ## How to rerun

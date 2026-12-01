@@ -1,6 +1,7 @@
 package contracts
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -17,7 +18,7 @@ func TestEventValidation(t *testing.T) {
 }
 
 func TestNewEventPopulatesKafkaMetadata(t *testing.T) {
-	event := NewEvent(ProductPublished, "catalog", "product", "p1", "c1", "", ProductPublishedData{ProductID: "p1"}, time.Now())
+	event := NewEvent(context.Background(), ProductPublished, "catalog", "product", "p1", "c1", "", ProductPublishedData{ProductID: "p1"}, time.Now())
 	if event.ID == "" || event.Key != "p1" || event.AggregateID != "p1" || event.Producer != "catalog" {
 		t.Fatalf("event metadata not populated: %+v", event)
 	}
@@ -34,7 +35,7 @@ func TestEventRejectsMismatchedAggregateKey(t *testing.T) {
 }
 
 func TestOrderPlacedRetainsFulfilmentSnapshot(t *testing.T) {
-	event := NewEvent(OrderPlaced, "orders", "order", "order-1", "c1", "", OrderPlacedData{
+	event := NewEvent(context.Background(), OrderPlaced, "orders", "order", "order-1", "c1", "", OrderPlacedData{
 		OrderID:    "order-1",
 		CustomerID: "customer-1",
 		Delivery: DeliveryAddressData{
