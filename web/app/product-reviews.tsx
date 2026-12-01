@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { MessageSquareText } from "lucide-react";
 import { Alert, Skeleton } from "@/components/ui/primitives";
 import { RatingStars } from "@/components/ui/rating";
+import { useRatingSummary } from "./rating-summaries";
 
 type Review = {
   id: string;
@@ -56,24 +57,29 @@ function countLabel(count: number) {
 
 /** Compact stars + count next to the product title; links to the reviews section. */
 export function RatingSummary({ productId }: { productId: string }) {
-  const { reviews, loading } = useProductReviews(productId);
-  if (loading) return <Skeleton className="h-5 w-40" />;
-  if (!reviews.length) {
+  // Exact average and count across all approved reviews (the list below
+  // loads only the most recent 50).
+  const summary = useRatingSummary(productId);
+  if (summary === undefined) return <Skeleton className="h-5 w-40" />;
+  if (!summary || summary.count === 0) {
     return <a href="#product-reviews-title" className="text-[13px] text-muted hover:text-brand-700 hover:underline">Ende pa vlerësime</a>;
   }
-  const average = averageOf(reviews);
   return (
     <a href="#product-reviews-title" className="inline-flex items-center gap-2 text-[13.5px] hover:underline">
-      <RatingStars value={average} size={16} />
-      <span className="tabular font-semibold text-ink">{average.toFixed(1)}</span>
-      <span className="text-brand-700">({countLabel(reviews.length)})</span>
+      <RatingStars value={summary.average} size={16} />
+      <span className="tabular font-semibold text-ink">{summary.average.toFixed(1)}</span>
+      <span className="text-brand-700">({countLabel(summary.count)})</span>
     </a>
   );
 }
 
 export default function ProductReviews({ productId }: { productId: string }) {
   const { reviews, loading, error } = useProductReviews(productId);
-  const average = averageOf(reviews);
+  const summary = useRatingSummary(productId);
+  // Average and count cover every approved review; the bars describe the
+  // most recent reviews loaded below.
+  const average = summary?.average ?? averageOf(reviews);
+  const totalCount = summary?.count ?? reviews.length;
   const distribution = [5, 4, 3, 2, 1].map((stars) => ({
     stars,
     count: reviews.filter((review) => Math.round(review.rating) === stars).length,
@@ -90,11 +96,11 @@ export default function ProductReviews({ productId }: { productId: string }) {
           ) : (
             <>
               <div className="flex items-end gap-2">
-                <span className="tabular text-4xl font-extrabold text-ink">{reviews.length ? average.toFixed(1) : "–"}</span>
+                <span className="tabular text-4xl font-extrabold text-ink">{totalCount ? average.toFixed(1) : "–"}</span>
                 <span className="pb-1.5 text-[13px] text-muted">nga 5</span>
               </div>
               <RatingStars value={average} size={18} className="mt-1" />
-              <p className="mt-1 text-[13px] text-muted">{countLabel(reviews.length)}</p>
+              <p className="mt-1 text-[13px] text-muted">{countLabel(totalCount)}</p>
               <ul className="mt-4 space-y-1.5" aria-label="Shpërndarja e vlerësimeve">
                 {distribution.map(({ stars, count }) => (
                   <li key={stars} className="flex items-center gap-2 text-[12.5px] text-ink-soft">

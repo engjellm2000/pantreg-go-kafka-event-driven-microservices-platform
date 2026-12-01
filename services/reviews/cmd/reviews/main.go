@@ -4,8 +4,10 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"fmt"
 	"log"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"strings"
@@ -71,6 +73,7 @@ func main() {
 	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, r *http.Request) { httpx.JSON(w, 200, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("GET /readyz", s.health)
 	mux.HandleFunc("GET /v1/reviews/product/{productId}", s.list)
+	mux.HandleFunc("GET /v1/reviews/summary", s.summary)
 	mux.HandleFunc("GET /v1/reviews/mine", s.listMine)
 	mux.HandleFunc("POST /v1/reviews", s.submit)
 	mux.HandleFunc("PATCH /v1/admin/reviews/{id}", s.moderate)
@@ -130,6 +133,75 @@ func (s *service) list(w http.ResponseWriter, r *http.Request) {
 		results = append(results, result)
 	}
 	httpx.JSON(w, 200, map[string]any{"items": results, "count": len(results)})
+}
+
+type ratingSummary struct {
+	ProductID string  `json:"productId"`
+	Average   float64 `json:"average"`
+	Count     int64   `json:"count"`
+}
+
+const maxSummaryProducts = 100
+
+// summaryProductIDs parses ?productIds=a,b,c (or repeated productIds params),
+// dropping blanks and duplicates. It rejects oversized requests.
+func summaryProductIDs(values []string) ([]string, error) {
+	seen := map[string]bool{}
+	ids := []string{}
+	for _, value := range values {
+		for _, id := range strings.Split(value, ",") {
+			id = strings.TrimSpace(id)
+			if id == "" || seen[id] {
+				continue
+			}
+			if len(id) > 160 {
+				return nil, fmt.Errorf("product IDs cannot exceed 160 characters")
+			}
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) > maxSummaryProducts {
+		return nil, fmt.Errorf("at most %d product IDs per request", maxSummaryProducts)
+	}
+	return ids, nil
+}
+
+// summary returns the average rating and number of approved reviews for each
+// requested product in one query, so listing pages can show stars on every
+// card. Products without approved reviews are omitted.
+func (s *service) summary(w http.ResponseWriter, r *http.Request) {
+	ids, err := summaryProductIDs(r.URL.Query()["productIds"])
+	if err != nil {
+		httpx.Error(w, 400, err.Error())
+		return
+	}
+	results := []ratingSummary{}
+	if len(ids) > 0 {
+		rows, err := s.db.Query(r.Context(),
+			`SELECT product_id, AVG(rating)::float8, COUNT(*) FROM reviews
+			 WHERE status='APPROVED' AND product_id = ANY($1)
+			 GROUP BY product_id ORDER BY product_id`, ids)
+		if err != nil {
+			httpx.Error(w, 503, "could not read review summaries")
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var result ratingSummary
+			if err := rows.Scan(&result.ProductID, &result.Average, &result.Count); err != nil {
+				httpx.Error(w, 500, "could not decode review summary")
+				return
+			}
+			result.Average = math.Round(result.Average*10) / 10
+			results = append(results, result)
+		}
+		if err := rows.Err(); err != nil {
+			httpx.Error(w, 503, "could not read review summaries")
+			return
+		}
+	}
+	httpx.JSON(w, 200, map[string]any{"items": results})
 }
 
 func (s *service) listMine(w http.ResponseWriter, r *http.Request) {

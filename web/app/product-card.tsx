@@ -7,6 +7,7 @@ import type { StoreProduct } from "./cart-provider";
 import FavoriteButton from "./favorite-button";
 import { formatPrice } from "./format-price";
 import ProductArtwork from "./product-artwork";
+import CardRating from "./card-rating";
 import { clientProduct } from "./client-product";
 
 export function discountPercent(product: Pick<StoreProduct, "priceMinor" | "compareAtPriceMinor">) {
@@ -84,6 +85,7 @@ export default function ProductCard({
             {product.name}
           </Link>
         </h3>
+        <CardRating productId={product.id} />
         <ProductPriceLine product={product} />
         <p className="text-[12px] text-muted">TVSH e përfshirë</p>
         <div className="mt-auto space-y-1 pt-1 text-[12.5px]">
