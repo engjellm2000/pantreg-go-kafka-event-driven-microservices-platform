@@ -36,6 +36,48 @@ type order struct {
 	Currency      string                        `json:"currency"`
 	Breakdown     *contracts.PriceBreakdownData `json:"breakdown,omitempty"`
 	CreatedAt     time.Time                     `json:"createdAt"`
+	Lines         []orderLine                   `json:"lines"`
+}
+
+// orderLine is what the customer bought, as recorded when the order was
+// placed (name and price are snapshots, not the current catalogue values).
+type orderLine struct {
+	ProductID      string `json:"productId"`
+	Name           string `json:"name"`
+	Quantity       int    `json:"quantity"`
+	UnitPriceMinor int64  `json:"unitPriceMinor"`
+	MerchantName   string `json:"merchantName,omitempty"`
+}
+
+// attachLines loads the lines of all given orders in one query.
+func (a *app) attachLines(ctx context.Context, orders []order) error {
+	if len(orders) == 0 {
+		return nil
+	}
+	ids := make([]string, len(orders))
+	index := make(map[string]int, len(orders))
+	for i := range orders {
+		ids[i] = orders[i].ID
+		index[orders[i].ID] = i
+		orders[i].Lines = []orderLine{}
+	}
+	rows, err := a.db.Query(ctx, `SELECT order_id,product_id,product_name,quantity,unit_price_minor,COALESCE(merchant_name,'')
+		FROM order_lines WHERE order_id = ANY($1) ORDER BY order_id, product_name, product_id`, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var orderID string
+		var line orderLine
+		if err := rows.Scan(&orderID, &line.ProductID, &line.Name, &line.Quantity, &line.UnitPriceMinor, &line.MerchantName); err != nil {
+			return err
+		}
+		if i, ok := index[orderID]; ok {
+			orders[i].Lines = append(orders[i].Lines, line)
+		}
+	}
+	return rows.Err()
 }
 
 const orderColumns = "id,COALESCE(checkout_id,''),customer_id,payment_method,status,total_minor,currency,breakdown,created_at"
@@ -129,7 +171,12 @@ func (a *app) get(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 404, "order not found")
 		return
 	}
-	httpx.JSON(w, 200, o)
+	single := []order{o}
+	if err := a.attachLines(r.Context(), single); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "database unavailable")
+		return
+	}
+	httpx.JSON(w, 200, single[0])
 }
 
 func orderLookupError(err error) (int, string) {
@@ -190,6 +237,10 @@ func (a *app) list(w http.ResponseWriter, r *http.Request) {
 		last := orders[49]
 		orders = orders[:50]
 		w.Header().Set("X-Next-Cursor", encodeOrderCursor(last.CreatedAt, last.ID))
+	}
+	if err := a.attachLines(r.Context(), orders); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "database unavailable")
+		return
 	}
 	httpx.JSON(w, 200, orders)
 }

@@ -12,6 +12,7 @@ import ProductIdentity from "../product-identity";
 import ProductPrice from "../product-price";
 import type { StoreProduct } from "../cart-provider";
 import { SecurityPanel } from "./security-panel";
+import { OrderLineThumbnail, orderDate, type AccountOrder } from "../order-lines";
 import {
   BellRing, ChevronRight, FileText, Heart, KeyRound, LifeBuoy, MapPin, Package, RotateCcw, ShieldCheck, Star, Store, UserRound,
   type LucideIcon,
@@ -61,7 +62,7 @@ const hashTabs = new Map(Object.entries(tabHashes).map(([tab, hash]) => [hash, t
 export default function AccountPage() {
   const [tab, setTab] = useState<Tab>("orders");
   const [user, setUser] = useState<{ id: string; email: string; displayName: string } | null>(null);
-  const [orders, setOrders] = useState<{ id: string; status: string; paymentMethod?: string }[]>([]);
+  const [orders, setOrders] = useState<AccountOrder[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [returnRequests, setReturnRequests] = useState<ReturnRequest[]>([]);
   const [fulfilments, setFulfilments] = useState<Record<string, Fulfilment>>({});
@@ -114,7 +115,7 @@ export default function AccountPage() {
             fetch("/api/returns", { cache: "no-store" }),
           ]);
           const orderList = ordersResponse.ok
-            ? await ordersResponse.json() as { id: string; status: string; paymentMethod?: string }[]
+            ? await ordersResponse.json() as AccountOrder[]
             : [];
           if (!active) return;
           setOrders(orderList);
@@ -232,17 +233,51 @@ export default function AccountPage() {
 type Invoice = { id: string; orderId: string; status: "DRAFT" | "ISSUED" | "VOID"; totalMinor: number; currency: string; number?: string; issuedAt?: string; documentType?: "INVOICE" | "CREDIT_NOTE"; issuerName?: string };
 type Fulfilment = { id: string; orderId: string; status: string; courier: string; trackingNumber?: string; city?: string; updatedAt?: string };
 
-function Orders({ orders, onCancel, onSupport, fulfilments, cancelingId }: { orders: { id: string; status: string; paymentMethod?: string }[]; onCancel: (id: string) => void; onSupport: () => void; fulfilments: Record<string, Fulfilment>; cancelingId: string }) { return <>
-  <div className="panel-title"><h2>Porositë</h2><Link className="outline-button" href="/search">Fillo blerjet</Link></div>
-  {!orders.length ? <div className="empty-panel"><span><Package className="size-6" aria-hidden="true" /></span><h3>Nuk ke porosi ende</h3><p>Kur të bësh blerjen e parë, do t’i shohësh këtu përditësimet, dokumentet dhe opsionet e ndihmës.</p></div> : orders.map((order) => {
-    const fulfilment = fulfilments[order.id];
-    const canCancel = order.status === "PENDING_INVENTORY" ||
-      order.status === "PENDING_FRAUD_REVIEW" ||
-      order.status === "PENDING_FINANCE_APPROVAL" ||
-      (order.status === "PENDING_PAYMENT" && order.paymentMethod !== "RAIFFEISEN");
-    return <article className="order-card" key={order.id}><div className="order-card-top"><div><span className="order-number">#{order.id.slice(0, 8).toUpperCase()}</span><strong>{orderLabel(order.status)}</strong></div></div><div className="order-product"><div className="mini-art"><Package className="size-5" aria-hidden="true" /></div><div><h3>Porosia jote</h3><p>{fulfilment ? `${fulfilmentLabel(fulfilment.status)} · ${fulfilment.courier}${fulfilment.trackingNumber ? ` · ${fulfilment.trackingNumber}` : ""}` : "Statusi përditësohet sapo të kalojë në hapin tjetër."}</p></div><span className="status-track"><i className="done" /><i className={order.status === "PENDING_INVENTORY" ? "" : "done"} /><i /><i /></span></div><div className="order-actions"><Link className="outline-button" href={`/account/orders/${encodeURIComponent(order.id)}`}>Shiko detajet</Link>{canCancel ? <button className="text-button" type="button" disabled={cancelingId === order.id} onClick={() => onCancel(order.id)}>{cancelingId === order.id ? "Po anulohet…" : "Anulo porosinë"}</button> : <button className="text-button" type="button" onClick={onSupport}>Kërko ndihmë</button>}</div></article>;
-  })}
-</> }
+function Orders({ orders, onCancel, onSupport, fulfilments, cancelingId }: { orders: AccountOrder[]; onCancel: (id: string) => void; onSupport: () => void; fulfilments: Record<string, Fulfilment>; cancelingId: string }) {
+  return <>
+    <div className="panel-title"><h2>Porositë</h2><Link className="outline-button" href="/search">Fillo blerjet</Link></div>
+    {!orders.length ? <div className="empty-panel"><span><Package className="size-6" aria-hidden="true" /></span><h3>Nuk ke porosi ende</h3><p>Kur të bësh blerjen e parë, do t’i shohësh këtu përditësimet, dokumentet dhe opsionet e ndihmës.</p></div> : <ul className="space-y-3">{orders.map((order) => {
+      const fulfilment = fulfilments[order.id];
+      const lines = order.lines ?? [];
+      const itemCount = lines.reduce((sum, line) => sum + line.quantity, 0);
+      const canCancel = order.status === "PENDING_INVENTORY" ||
+        order.status === "PENDING_FRAUD_REVIEW" ||
+        order.status === "PENDING_FINANCE_APPROVAL" ||
+        (order.status === "PENDING_PAYMENT" && order.paymentMethod !== "RAIFFEISEN");
+      const ended = order.status === "CANCELLED" || order.status === "FAILED";
+      return <li key={order.id} className="overflow-hidden rounded-lg border border-line bg-surface">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-line bg-canvas px-4 py-2.5 text-[12.5px] text-muted">
+          <span className="flex flex-wrap gap-x-5 gap-y-1">
+            {order.createdAt && <span>Porositur më <b className="font-semibold text-ink">{orderDate(order.createdAt)}</b></span>}
+            {typeof order.totalMinor === "number" && <span>Totali <b className="tabular font-semibold text-ink">{formatPrice(order.totalMinor, order.currency ?? "EUR")}</b></span>}
+            <span className="font-mono">#{order.id.slice(0, 8).toUpperCase()}</span>
+          </span>
+          <span className={`inline-flex items-center rounded-xs px-1.5 py-0.5 text-[11.5px] font-semibold ${ended ? "bg-danger-50 text-danger-700" : order.status === "CONFIRMED" || order.status === "PAID" ? "bg-success-50 text-success-700" : "bg-warning-50 text-warning-600"}`}>{orderLabel(order.status)}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-4 px-4 py-4">
+          <div className="flex -space-x-2">
+            {lines.slice(0, 4).map((line) => <span key={line.productId} className="rounded-md ring-2 ring-surface"><OrderLineThumbnail productId={line.productId} /></span>)}
+            {lines.length > 4 && <span className="grid size-14 place-items-center rounded-md border border-line bg-canvas text-[13px] font-semibold text-ink-soft ring-2 ring-surface">+{lines.length - 4}</span>}
+            {lines.length === 0 && <span className="grid size-14 place-items-center rounded-md bg-canvas text-brand-700"><Package className="size-5" aria-hidden="true" /></span>}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="line-clamp-1 text-[14.5px] font-semibold text-ink">
+              {lines[0]?.name || "Porosia jote"}{lines.length > 1 ? ` dhe ${lines.length - 1} ${lines.length === 2 ? "produkt tjetër" : "produkte të tjera"}` : ""}
+            </p>
+            <p className="text-[13px] text-muted">
+              {itemCount > 0 && `${itemCount} ${itemCount === 1 ? "artikull" : "artikuj"} · `}
+              {fulfilment ? `${fulfilmentLabel(fulfilment.status)}${fulfilment.courier ? ` · ${fulfilment.courier}` : ""}${fulfilment.trackingNumber ? ` · ${fulfilment.trackingNumber}` : ""}` : "Statusi përditësohet sapo të kalojë në hapin tjetër."}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link className="outline-button" href={`/account/orders/${encodeURIComponent(order.id)}`}>Shiko detajet</Link>
+            {canCancel ? <button className="text-button" type="button" disabled={cancelingId === order.id} onClick={() => onCancel(order.id)}>{cancelingId === order.id ? "Po anulohet…" : "Anulo porosinë"}</button> : <button className="text-button" type="button" onClick={onSupport}>Kërko ndihmë</button>}
+          </div>
+        </div>
+      </li>;
+    })}</ul>}
+  </>;
+}
 
 function orderLabel(status: string) { return ({ PENDING_INVENTORY: "Po konfirmohet", PENDING_FRAUD_REVIEW: "Porosia po verifikohet", PENDING_PAYMENT: "Në pritje të pagesës", PENDING_FINANCE_APPROVAL: "Në pritje të aprovimit për këste", CONFIRMED: "E konfirmuar — paguhet në dorëzim", PAID: "U pagua", REFUNDED: "U rimbursua", CANCELLED: "U anulua", FAILED: "Nuk u përfundua" } as Record<string, string>)[status] ?? status; }
 function fulfilmentLabel(status: string) { return ({ AWAITING_PAYMENT: "Po pret pagesën", READY: "Gati për nisje", DISPATCHED: "U nis", IN_TRANSIT: "Në rrugë", DELIVERED: "U dorëzua", CANCELLED: "U anulua" } as Record<string, string>)[status] ?? status; }

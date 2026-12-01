@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -165,5 +166,50 @@ func TestReservationBeforeFraudAssessmentIsNotAReview(t *testing.T) {
 	status, outbox := orderState(t, a.db, "o5")
 	if status != "PENDING_PAYMENT" || outbox[contracts.PaymentRequested] != 1 {
 		t.Fatalf("status=%s outbox=%v; want PENDING_PAYMENT with one PaymentRequested", status, outbox)
+	}
+}
+
+// The account page shows what each order contained; the list and detail
+// endpoints return the recorded line snapshots (one query per page).
+func TestOrderListAndDetailIncludeLines(t *testing.T) {
+	a := &app{db: testdb.New(t, migrations, "migrations")}
+	seedOrder(t, a.db, "order-a", "CONFIRMED", "ALLOW", true, true)
+	seedOrder(t, a.db, "order-b", "CONFIRMED", "ALLOW", true, true)
+	if _, err := a.db.Exec(context.Background(), `DELETE FROM order_lines`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.db.Exec(context.Background(), `INSERT INTO order_lines
+		(order_id,product_id,quantity,unit_price_minor,merchant_name,product_name)
+		VALUES ('order-a','tv',1,32900,'ShopClass','Samsung TV'),('order-a','buds',2,19900,'ShopClass','Galaxy Buds')`); err != nil {
+		t.Fatal(err)
+	}
+
+	list := httptest.NewRecorder()
+	request := httptest.NewRequest("GET", "/v1/orders", nil)
+	request.Header.Set("X-Customer-ID", "customer-1")
+	a.list(list, request)
+	var orders []order
+	if err := json.Unmarshal(list.Body.Bytes(), &orders); err != nil || list.Code != 200 {
+		t.Fatalf("list: %d %s", list.Code, list.Body.String())
+	}
+	byID := map[string]order{}
+	for _, o := range orders {
+		byID[o.ID] = o
+	}
+	if got := byID["order-a"].Lines; len(got) != 2 || got[0].Name != "Galaxy Buds" || got[0].Quantity != 2 || got[1].UnitPriceMinor != 32900 {
+		t.Fatalf("order-a lines = %+v", got)
+	}
+	if got := byID["order-b"].Lines; got == nil || len(got) != 0 {
+		t.Fatalf("order without lines should return [], got %#v", got)
+	}
+
+	detail := httptest.NewRecorder()
+	request = httptest.NewRequest("GET", "/v1/orders/order-a", nil)
+	request.SetPathValue("id", "order-a")
+	request.Header.Set("X-Customer-ID", "customer-1")
+	a.get(detail, request)
+	var one order
+	if err := json.Unmarshal(detail.Body.Bytes(), &one); err != nil || len(one.Lines) != 2 {
+		t.Fatalf("detail: %d %s", detail.Code, detail.Body.String())
 	}
 }
