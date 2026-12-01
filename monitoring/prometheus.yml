@@ -1,0 +1,48 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: shopclass-services
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /tmp/metrics-token
+    static_configs:
+      - targets: ["gateway:8080"]
+      - targets: ["catalog:8081"]
+      - targets: ["inventory:8082"]
+      - targets: ["orders:8083"]
+      - targets: ["payments:8084"]
+      - targets: ["checkout:8085"]
+      - targets: ["order-processing:8086"]
+      - targets: ["analytics:8087"]
+      - targets: ["cart:8088"]
+      - targets: ["pricing:8089"]
+      - targets: ["identity:8090"]
+      - targets: ["notifications:8091"]
+      - targets: ["invoicing:8092"]
+      - targets: ["sellers:8093"]
+      - targets: ["fulfilment:8094"]
+      - targets: ["search:8095"]
+      - targets: ["reviews:8096"]
+      - targets: ["commissions:8097"]
+      - targets: ["settlements:8098"]
+      - targets: ["fraud:8099"]
+    relabel_configs:
+      - source_labels: [__address__]
+        regex: "([^:]+):[0-9]+"
+        target_label: service
+        replacement: "$1"
+  - job_name: shopclass-kafka
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["kafka-exporter:9308"]

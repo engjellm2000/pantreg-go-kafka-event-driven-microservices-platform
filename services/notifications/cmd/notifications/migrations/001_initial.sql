@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS delivered_events (event_id TEXT PRIMARY KEY, delivered_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS email_deliveries (event_id TEXT PRIMARY KEY, recipient TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', status TEXT NOT NULL CONSTRAINT email_deliveries_status_check CHECK (status IN ('QUEUED','SENDING','SENT','FAILED','DEAD')), provider_message_id TEXT, attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(), lease_until TIMESTAMPTZ, last_error TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
+ALTER TABLE email_deliveries ADD COLUMN IF NOT EXISTS body TEXT NOT NULL DEFAULT '';
+ALTER TABLE email_deliveries ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE email_deliveries ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now();
+ALTER TABLE email_deliveries ADD COLUMN IF NOT EXISTS last_error TEXT;
+ALTER TABLE email_deliveries ADD COLUMN IF NOT EXISTS lease_until TIMESTAMPTZ;
+ALTER TABLE email_deliveries DROP CONSTRAINT IF EXISTS email_deliveries_status_check;
+ALTER TABLE email_deliveries ADD CONSTRAINT email_deliveries_status_check CHECK (status IN ('QUEUED','SENDING','SENT','FAILED','DEAD'));
+CREATE INDEX IF NOT EXISTS email_deliveries_ready_idx ON email_deliveries(next_attempt_at) WHERE status IN ('QUEUED','FAILED');

@@ -1,0 +1,142 @@
+groups:
+  - name: shopclass-reliability
+    rules:
+      - alert: ShopClassServiceUnavailable
+        expr: up{job="shopclass-services"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ShopClass service {{ $labels.service }} is unavailable"
+          description: "Prometheus has failed to scrape {{ $labels.instance }} for 2 minutes."
+
+      - alert: ShopClassKafkaExporterUnavailable
+        expr: up{job="shopclass-kafka"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ShopClass Kafka metrics are unavailable"
+          description: "Prometheus has failed to scrape the Kafka exporter for 2 minutes."
+
+      - alert: ShopClassHighHTTPErrorRate
+        expr: |
+          (
+            sum by (service) (rate(http_server_requests_total{job="shopclass-services",status=~"5..",route!="/readyz"}[5m]))
+            /
+            sum by (service) (rate(http_server_requests_total{job="shopclass-services",route!="/readyz"}[5m]))
+          ) > 0.05
+          and
+          sum by (service) (rate(http_server_requests_total{job="shopclass-services",route!="/readyz"}[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ShopClass {{ $labels.service }} has an elevated HTTP error rate"
+          description: "More than 5% of non-health-check requests have returned 5xx responses for 5 minutes."
+
+      - alert: ShopClassHighHTTPLatency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (service, le) (
+              rate(http_server_request_duration_seconds_bucket{
+                job="shopclass-services",
+                route!~".*(livez|readyz|healthz).*"
+              }[5m])
+            )
+          ) > 1.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ShopClass {{ $labels.service }} has elevated HTTP latency"
+          description: "The 95th-percentile non-health-check request latency exceeded 1.5 seconds for 5 minutes."
+
+      - alert: ShopClassDatabasePoolWaiting
+        expr: |
+          sum by (service) (
+            increase(db_pool_empty_acquire_count_total{job="shopclass-services"}[5m])
+          ) > 5
+          and
+          max by (service) (
+            db_pool_acquired_conns{job="shopclass-services"}
+            / db_pool_max_conns{job="shopclass-services"}
+          ) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ShopClass {{ $labels.service }} is waiting for database connections"
+          description: "More than five pool waits occurred in 5 minutes while database connection utilization stayed above 80% for 5 minutes."
+
+      - alert: ShopClassKafkaConsumerLag
+        expr: sum by (consumergroup, topic) (kafka_consumergroup_lag) > 1000
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ShopClass Kafka consumer {{ $labels.consumergroup }} is behind"
+          description: "The {{ $labels.topic }} consumer group lag exceeded 1000 messages for 10 minutes."
+
+      - alert: ShopClassOutboxStalled
+        expr: outbox_oldest_pending_seconds{job="shopclass-services"} > 300
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ShopClass {{ $labels.service }} outbox is stalled"
+          description: "The oldest unpublished event has been pending for more than 5 minutes."
+
+      - alert: ShopClassDeadLetterPublished
+        expr: increase(eventbus_dlq_messages_published_total{job="shopclass-services"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ShopClass {{ $labels.service }} published a dead-letter message"
+          description: "Inspect the service logs and replay the message after resolving its cause."
+      - alert: ShopClassConsumerRetrying
+        expr: increase(eventbus_consumer_retries_total{job="shopclass-services"}[10m]) > 30
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.instance }} keeps retrying an event (dependency outage or stuck message)"
+          description: "Transient handler failures are retried until they succeed; the partition is blocked meanwhile. Check service logs and consumer lag."
+      - alert: ShopClassOrdersStuck
+        expr: orders_oldest_in_progress_seconds > 3600
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "An order has been in progress for over an hour"
+          description: "Check inventory, fraud and payment consumers and their lag."
+      - alert: ShopClassOrderFailureSpike
+        expr: orders_failed_last_hour > 10 and orders_failed_last_hour > 0.3 * orders_created_last_hour
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "More than 30% of recent orders failed"
+      - alert: ShopClassFraudReviewBacklog
+        expr: fraud_review_oldest_seconds > 4 * 3600
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "A fraud review has waited more than 4 hours (stock hold is 24 hours)"
+      - alert: ShopClassRefundsOwed
+        expr: payments_refund_required > 0
+        for: 24h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Customers have been waiting more than a day for a refund"
+      - alert: ShopClassDoubleCharge
+        expr: payments_duplicate_captures_open > 0
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "A customer was charged twice; refund the duplicate capture"

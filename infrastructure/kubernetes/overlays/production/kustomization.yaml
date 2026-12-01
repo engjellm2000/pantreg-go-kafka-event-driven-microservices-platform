@@ -1,0 +1,30 @@
+# Production overlay. Replace the registry and pin every image to an immutable
+# digest (or release tag) produced by CI before applying.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: shopclass
+resources:
+  - namespace.yaml
+  - ../../base
+images:
+  - { name: shopclass/web, newName: registry.example.com/shopclass/web, newTag: "1.0.0" }
+  - { name: shopclass/gateway, newName: registry.example.com/shopclass/gateway, newTag: "1.0.0" }
+  - { name: shopclass/identity, newName: registry.example.com/shopclass/identity, newTag: "1.0.0" }
+  - { name: shopclass/catalog, newName: registry.example.com/shopclass/catalog, newTag: "1.0.0" }
+  - { name: shopclass/sellers, newName: registry.example.com/shopclass/sellers, newTag: "1.0.0" }
+  - { name: shopclass/pricing, newName: registry.example.com/shopclass/pricing, newTag: "1.0.0" }
+  - { name: shopclass/search, newName: registry.example.com/shopclass/search, newTag: "1.0.0" }
+  - { name: shopclass/inventory, newName: registry.example.com/shopclass/inventory, newTag: "1.0.0" }
+  - { name: shopclass/cart, newName: registry.example.com/shopclass/cart, newTag: "1.0.0" }
+  - { name: shopclass/checkout, newName: registry.example.com/shopclass/checkout, newTag: "1.0.0" }
+  - { name: shopclass/orders, newName: registry.example.com/shopclass/orders, newTag: "1.0.0" }
+  - { name: shopclass/fraud, newName: registry.example.com/shopclass/fraud, newTag: "1.0.0" }
+  - { name: shopclass/payments, newName: registry.example.com/shopclass/payments, newTag: "1.0.0" }
+  - { name: shopclass/order-processing, newName: registry.example.com/shopclass/order-processing, newTag: "1.0.0" }
+  - { name: shopclass/fulfilment, newName: registry.example.com/shopclass/fulfilment, newTag: "1.0.0" }
+  - { name: shopclass/invoicing, newName: registry.example.com/shopclass/invoicing, newTag: "1.0.0" }
+  - { name: shopclass/notifications, newName: registry.example.com/shopclass/notifications, newTag: "1.0.0" }
+  - { name: shopclass/reviews, newName: registry.example.com/shopclass/reviews, newTag: "1.0.0" }
+  - { name: shopclass/commissions, newName: registry.example.com/shopclass/commissions, newTag: "1.0.0" }
+  - { name: shopclass/settlements, newName: registry.example.com/shopclass/settlements, newTag: "1.0.0" }
+  - { name: shopclass/analytics, newName: registry.example.com/shopclass/analytics, newTag: "1.0.0" }

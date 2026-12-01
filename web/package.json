@@ -1,0 +1,28 @@
+{
+  "name": "shopclass-storefront",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "test": "node --test app/api/seller/listing-id.test.mts app/api/correlation.test.mts app/api/request-limits.test.mts app/category-tree.test.mts app/format-price.test.mts security-headers.test.mts"
+  },
+  "dependencies": {
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.4.6",
+    "typescript": "6.0.3"
+  },
+  "overrides": {
+    "postcss": "^8.5.23"
+  }
+}

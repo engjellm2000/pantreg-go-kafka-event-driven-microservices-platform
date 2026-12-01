@@ -1,0 +1,11 @@
+.env
+node_modules/
+.next/
+coverage/
+bin/
+tmp/
+.playwright-mcp/
+*.exe
+*.tsbuildinfo
+.impeccable/hook.cache.json
+web/.impeccable/hook.cache.json

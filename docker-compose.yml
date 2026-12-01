@@ -1,0 +1,844 @@
+x-metrics-env: &metrics-env
+  METRICS_TOKEN: ${METRICS_TOKEN:-local-metrics-token}
+  # Public half of the gateway principal key; services trust identity only
+  # from tokens signed with the matching private key.
+  PRINCIPAL_VERIFY_KEY: ${PRINCIPAL_VERIFY_KEY:?copy .env.example to .env}
+  DB_POOL_MAX_CONNS: ${DB_POOL_MAX_CONNS:-20}
+  DB_POOL_MIN_CONNS: ${DB_POOL_MIN_CONNS:-0}
+  DB_CONNECT_TIMEOUT_SECONDS: ${DB_CONNECT_TIMEOUT_SECONDS:-5}
+  DB_PING_TIMEOUT_SECONDS: ${DB_PING_TIMEOUT_SECONDS:-2}
+  DB_HEALTH_CHECK_SECONDS: ${DB_HEALTH_CHECK_SECONDS:-30}
+  DB_STATEMENT_TIMEOUT_SECONDS: ${DB_STATEMENT_TIMEOUT_SECONDS:-30}
+
+x-restart-policy: &restart-policy
+  restart: unless-stopped
+  stop_grace_period: 30s
+
+services:
+  kafka:
+    <<: *restart-policy
+    image: apache/kafka:4.4.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes: ["kafka-data:/var/lib/kafka/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  kafka-init:
+    image: apache/kafka:4.4.0
+    depends_on:
+      kafka: { condition: service_healthy }
+    environment:
+      KAFKA_TOPIC_PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-6}
+      KAFKA_TOPIC_REPLICATION_FACTOR: ${KAFKA_TOPIC_REPLICATION_FACTOR:-1}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        create_topic() {
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
+            --topic "$$1" --partitions "$${KAFKA_TOPIC_PARTITIONS:-6}" --replication-factor "$${KAFKA_TOPIC_REPLICATION_FACTOR:-1}"
+          /opt/kafka/bin/kafka-configs.sh --bootstrap-server kafka:9092 --entity-type topics \
+            --entity-name "$$1" --alter --add-config "retention.ms=$$2"
+        }
+        create_topic commerce.catalog.v1 2592000000
+        create_topic commerce.inventory.v1 2592000000
+        create_topic commerce.orders.v1 7776000000
+        create_topic commerce.checkout.v1 2592000000
+        create_topic commerce.payments.v1 7776000000
+        create_topic commerce.order-processing.v1 7776000000
+        create_topic commerce.fulfilment.v1 31536000000
+        create_topic commerce.cart.v1 2592000000
+        create_topic commerce.pricing.v1 2592000000
+        create_topic commerce.notifications.v1 2592000000
+        create_topic commerce.invoicing.v1 31536000000
+        create_topic commerce.reviews.v1 7776000000
+        create_topic commerce.commissions.v1 7776000000
+        create_topic commerce.settlements.v1 31536000000
+        create_topic commerce.fraud.v1 7776000000
+        create_topic marketplace.sellers.v1 7776000000
+    restart: "no"
+  kafka-exporter:
+    <<: *restart-policy
+    image: danielqsj/kafka-exporter:v1.9.0
+    command:
+      - --kafka.server=kafka:9092
+      - --web.listen-address=:9308
+    depends_on:
+      kafka: { condition: service_healthy }
+    ports: ["127.0.0.1:9308:9308"]
+  redis:
+    <<: *restart-policy
+    image: redis:8.10-alpine
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-local-redis-password}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-local-redis-password}
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  catalog-db:
+    <<: *restart-policy
+    image: postgres:17-alpine
+    # Query statistics for performance analysis (pg_stat_statements).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "max_connections=200"]
+    volumes: ["catalog-db-data:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: catalog
+      POSTGRES_USER: catalog
+      POSTGRES_PASSWORD: "${CATALOG_DB_PASSWORD:-${POSTGRES_PASSWORD:?copy .env.example to .env}}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U catalog -d catalog"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  inventory-db:
+    <<: *restart-policy
+    image: postgres:17-alpine
+    # Query statistics for performance analysis (pg_stat_statements).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "max_connections=200"]
+    volumes: ["inventory-db-data:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: inventory
+      POSTGRES_USER: inventory
+      POSTGRES_PASSWORD: "${INVENTORY_DB_PASSWORD:-${POSTGRES_PASSWORD:?copy .env.example to .env}}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inventory -d inventory"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  orders-db:
+    <<: *restart-policy
+    image: postgres:17-alpine
+    # Query statistics for performance analysis (pg_stat_statements).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "max_connections=200"]
+    volumes: ["orders-db-data:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: "${ORDERS_DB_PASSWORD:-${POSTGRES_PASSWORD:?copy .env.example to .env}}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orders -d orders"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  payments-db:
+    <<: *restart-policy
+    image: postgres:17-alpine
+    # Query statistics for performance analysis (pg_stat_statements).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "max_connections=200"]
+    volumes: ["payments-db-data:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: payments
+      POSTGRES_USER: payments
+      POSTGRES_PASSWORD: "${PAYMENTS_DB_PASSWORD:-${POSTGRES_PASSWORD:?copy .env.example to .env}}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payments -d payments"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  checkout-db:
+    <<: *restart-policy
+    image: postgres:17-alpine
+    # Query statistics for performance analysis (pg_stat_statements).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "max_connections=200"]
+    volumes: ["checkout-db-data:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: checkout
+      POSTGRES_USER: checkout
+      POSTGRES_PASSWORD: "${CHECKOUT_DB_PASSWORD:-${POSTGRES_PASSWORD:?copy .env.example to .env}}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U checkout -d checkout"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  order-processing-db:
+    <<: *restart-policy
+    image: postgres:17-alpine
+    # Query statistics for performance analysis (pg_stat_statements).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "max_connections=200"]
+    volumes: ["order-processing-db-data:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: order_processing
+      POSTGRES_USER: order_processing
+      POSTGRES_PASSWORD: "${ORDER_PROCESSING_DB_PASSWORD:-${POSTGRES_PASSWORD:?copy .env.example to .env}}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U order_processing -d order_processing"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  analytics-db:
+    <<: *restart-policy
+    image: postgres:17-alpine
+    # Query statistics for performance analysis (pg_stat_statements).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "max_connections=200"]
+    volumes: ["analytics-db-data:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: analytics
+      POSTGRES_USER: analytics
+      POSTGRES_PASSWORD: "${ANALYTICS_DB_PASSWORD:-${POSTGRES_PASSWORD:?copy .env.example to .env}}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U analytics -d analytics"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  cart-db:
+    <<: *restart-policy
+    image: postgres:17-alpine
+    # Query statistics for performance analysis (pg_stat_statements).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "max_connections=200"]
+    volumes: ["cart-db-data:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: cart
+      POSTGRES_USER: cart
+      POSTGRES_PASSWORD: "${CART_DB_PASSWORD:-${POSTGRES_PASSWORD:?copy .env.example to .env}}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cart -d cart"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  pricing-db:
+    <<: *restart-policy
+    image: postgres:17-alpine
+    # Query statistics for performance analysis (pg_stat_statements).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "max_connections=200"]
+    volumes: ["pricing-db-data:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: pricing
+      POSTGRES_USER: pricing
+      POSTGRES_PASSWORD: "${PRICING_DB_PASSWORD:-${POSTGRES_PASSWORD:?copy .env.example to .env}}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pricing -d pricing"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  identity-db:
+    <<: *restart-policy
+    image: postgres:17-alpine
+    # Query statistics for performance analysis (pg_stat_statements).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "max_connections=200"]
+    volumes: ["identity-db-data:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: identity
+      POSTGRES_USER: identity
+      POSTGRES_PASSWORD: "${IDENTITY_DB_PASSWORD:-${POSTGRES_PASSWORD:?copy .env.example to .env}}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U identity -d identity"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  notifications-db:
+    <<: *restart-policy
+    image: postgres:17-alpine
+    # Query statistics for performance analysis (pg_stat_statements).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "max_connections=200"]
+    volumes: ["notifications-db-data:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: notifications
+      POSTGRES_USER: notifications
+      POSTGRES_PASSWORD: "${NOTIFICATIONS_DB_PASSWORD:-${POSTGRES_PASSWORD:?copy .env.example to .env}}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U notifications -d notifications"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  invoicing-db:
+    <<: *restart-policy
+    image: postgres:17-alpine
+    # Query statistics for performance analysis (pg_stat_statements).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "max_connections=200"]
+    volumes: ["invoicing-db-data:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: invoicing
+      POSTGRES_USER: invoicing
+      POSTGRES_PASSWORD: "${INVOICING_DB_PASSWORD:-${POSTGRES_PASSWORD:?copy .env.example to .env}}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U invoicing -d invoicing"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  sellers-db:
+    <<: *restart-policy
+    image: postgres:17-alpine
+    # Query statistics for performance analysis (pg_stat_statements).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "max_connections=200"]
+    volumes: ["sellers-db-data:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: sellers
+      POSTGRES_USER: sellers
+      POSTGRES_PASSWORD: "${SELLERS_DB_PASSWORD:-${POSTGRES_PASSWORD:?copy .env.example to .env}}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sellers -d sellers"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  fulfilment-db:
+    <<: *restart-policy
+    image: postgres:17-alpine
+    # Query statistics for performance analysis (pg_stat_statements).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "max_connections=200"]
+    volumes: ["fulfilment-db-data:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: fulfilment
+      POSTGRES_USER: fulfilment
+      POSTGRES_PASSWORD: "${FULFILMENT_DB_PASSWORD:-${POSTGRES_PASSWORD:?copy .env.example to .env}}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fulfilment -d fulfilment"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  search-db:
+    <<: *restart-policy
+    image: postgres:17-alpine
+    # Query statistics for performance analysis (pg_stat_statements).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "max_connections=200"]
+    volumes: ["search-db-data:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: search
+      POSTGRES_USER: search
+      POSTGRES_PASSWORD: "${SEARCH_DB_PASSWORD:-${POSTGRES_PASSWORD:?copy .env.example to .env}}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U search -d search"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  reviews-db:
+    <<: *restart-policy
+    image: postgres:17-alpine
+    # Query statistics for performance analysis (pg_stat_statements).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "max_connections=200"]
+    volumes: ["reviews-db-data:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: reviews
+      POSTGRES_USER: reviews
+      POSTGRES_PASSWORD: "${REVIEWS_DB_PASSWORD:-${POSTGRES_PASSWORD:?copy .env.example to .env}}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reviews -d reviews"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  commissions-db:
+    <<: *restart-policy
+    image: postgres:17-alpine
+    # Query statistics for performance analysis (pg_stat_statements).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "max_connections=200"]
+    volumes: ["commissions-db-data:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: commissions
+      POSTGRES_USER: commissions
+      POSTGRES_PASSWORD: "${COMMISSIONS_DB_PASSWORD:-${POSTGRES_PASSWORD:?copy .env.example to .env}}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U commissions -d commissions"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  settlements-db:
+    <<: *restart-policy
+    image: postgres:17-alpine
+    # Query statistics for performance analysis (pg_stat_statements).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "max_connections=200"]
+    volumes: ["settlements-db-data:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: settlements
+      POSTGRES_USER: settlements
+      POSTGRES_PASSWORD: "${SETTLEMENTS_DB_PASSWORD:-${POSTGRES_PASSWORD:?copy .env.example to .env}}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U settlements -d settlements"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  fraud-db:
+    <<: *restart-policy
+    image: postgres:17-alpine
+    # Query statistics for performance analysis (pg_stat_statements).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "max_connections=200"]
+    volumes: ["fraud-db-data:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: fraud
+      POSTGRES_USER: fraud
+      POSTGRES_PASSWORD: "${FRAUD_DB_PASSWORD:-${POSTGRES_PASSWORD:?copy .env.example to .env}}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fraud -d fraud"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  catalog:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/catalog/Dockerfile }
+    depends_on:
+      catalog-db: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+      sellers: { condition: service_healthy }
+    environment:
+      <<: *metrics-env
+      DATABASE_URL: postgres://catalog:${CATALOG_DB_PASSWORD:-${POSTGRES_PASSWORD}}@catalog-db:5432/catalog?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      CATALOG_SEED_DEMO_DATA: ${CATALOG_SEED_DEMO_DATA:-true}
+      SELLERS_URL: http://sellers:8093
+      AUTH_GATEWAY_SECRET: ${AUTH_GATEWAY_SECRET:?copy .env.example to .env}
+      INVENTORY_URL: http://inventory:8082
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  inventory:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/inventory/Dockerfile }
+    depends_on:
+      inventory-db: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      <<: *metrics-env
+      DATABASE_URL: postgres://inventory:${INVENTORY_DB_PASSWORD:-${POSTGRES_PASSWORD}}@inventory-db:5432/inventory?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      AUTH_GATEWAY_SECRET: ${AUTH_GATEWAY_SECRET:?copy .env.example to .env}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8082/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  orders:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/orders/Dockerfile }
+    depends_on:
+      orders-db: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      # Orders joins every saga step: one reader per partition (6).
+      KAFKA_CONSUMER_WORKERS: ${ORDERS_CONSUMER_WORKERS:-6}
+      # Events from one partition applied per transaction (1 disables batching).
+      KAFKA_CONSUMER_BATCH_SIZE: ${ORDERS_CONSUMER_BATCH_SIZE:-1}
+      <<: *metrics-env
+      DB_POOL_MAX_CONNS: ${ORDERS_DB_POOL_MAX_CONNS:-40}
+      DATABASE_URL: postgres://orders:${ORDERS_DB_PASSWORD:-${POSTGRES_PASSWORD}}@orders-db:5432/orders?sslmode=disable&pool_max_conns=${ORDERS_DB_POOL_MAX_CONNS:-40}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8083/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  payments:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/payments/Dockerfile }
+    depends_on:
+      payments-db: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      <<: *metrics-env
+      DATABASE_URL: postgres://payments:${PAYMENTS_DB_PASSWORD:-${POSTGRES_PASSWORD}}@payments-db:5432/payments?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?copy .env.example to .env}
+      # Local smoke tests only; never set in a deployed environment.
+      PAYMENTS_DEV_WEBHOOK: ${PAYMENTS_DEV_WEBHOOK:-true}
+      RAIACCEPT_USERNAME: ${RAIACCEPT_USERNAME:-}
+      RAIACCEPT_PASSWORD: ${RAIACCEPT_PASSWORD:-}
+      RAIACCEPT_RETURN_URL: ${RAIACCEPT_RETURN_URL:-}
+      RAIACCEPT_NOTIFICATION_URL: ${RAIACCEPT_NOTIFICATION_URL:-}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8084/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  checkout:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/checkout/Dockerfile }
+    depends_on:
+      checkout-db: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+      pricing: { condition: service_healthy }
+    environment:
+      <<: *metrics-env
+      DATABASE_URL: postgres://checkout:${CHECKOUT_DB_PASSWORD:-${POSTGRES_PASSWORD}}@checkout-db:5432/checkout?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      PRICING_URL: http://pricing:8089
+      PRICING_GRPC_URL: pricing:9089
+      CHECKOUT_INSTALLMENTS_ENABLED: ${CHECKOUT_INSTALLMENTS_ENABLED:-false}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8085/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  order-processing:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/order-processing/Dockerfile }
+    depends_on:
+      order-processing-db: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      <<: *metrics-env
+      DATABASE_URL: postgres://order_processing:${ORDER_PROCESSING_DB_PASSWORD:-${POSTGRES_PASSWORD}}@order-processing-db:5432/order_processing?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8086/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  analytics:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/analytics/Dockerfile }
+    depends_on:
+      analytics-db: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      <<: *metrics-env
+      DATABASE_URL: postgres://analytics:${ANALYTICS_DB_PASSWORD:-${POSTGRES_PASSWORD}}@analytics-db:5432/analytics?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8087/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  cart:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/cart/Dockerfile }
+    depends_on:
+      cart-db: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      <<: *metrics-env
+      DATABASE_URL: postgres://cart:${CART_DB_PASSWORD:-${POSTGRES_PASSWORD}}@cart-db:5432/cart?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8088/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  pricing:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/pricing/Dockerfile }
+    depends_on:
+      pricing-db: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      <<: *metrics-env
+      DATABASE_URL: postgres://pricing:${PRICING_DB_PASSWORD:-${POSTGRES_PASSWORD}}@pricing-db:5432/pricing?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      PRICING_GRPC_ADDR: :9089
+      # Per-seller delivery fee (VAT-inclusive, minor units) and the seller
+      # merchandise total above which delivery is free (0 = never free).
+      PRICING_SHIPPING_FEE_MINOR: ${PRICING_SHIPPING_FEE_MINOR:-300}
+      PRICING_FREE_SHIPPING_THRESHOLD_MINOR: ${PRICING_FREE_SHIPPING_THRESHOLD_MINOR:-500000}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8089/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  identity:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/identity/Dockerfile }
+    depends_on:
+      identity-db: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      <<: *metrics-env
+      DATABASE_URL: postgres://identity:${IDENTITY_DB_PASSWORD:-${POSTGRES_PASSWORD}}@identity-db:5432/identity?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      IDENTITY_PASSWORD_PEPPER: ${IDENTITY_PASSWORD_PEPPER:?copy .env.example to .env}
+      AUTH_GATEWAY_SECRET: ${AUTH_GATEWAY_SECRET:?copy .env.example to .env}
+      COOKIE_SECURE: "${COOKIE_SECURE:-false}"
+      IDENTITY_DEV_EXPOSE_TOKENS: "${IDENTITY_DEV_EXPOSE_TOKENS:-false}"
+      # Require TOTP MFA before an account can act with ADMIN/SUPER_ADMIN rights.
+      IDENTITY_REQUIRE_ADMIN_MFA: "${IDENTITY_REQUIRE_ADMIN_MFA:-false}"
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      APP_PUBLIC_URL: "${APP_PUBLIC_URL:-http://localhost:3000}"
+      GOOGLE_OAUTH_CLIENT_ID: "${GOOGLE_OAUTH_CLIENT_ID:-}"
+      GOOGLE_OAUTH_CLIENT_SECRET: "${GOOGLE_OAUTH_CLIENT_SECRET:-}"
+      APPLE_SERVICE_ID: "${APPLE_SERVICE_ID:-}"
+      APPLE_TEAM_ID: "${APPLE_TEAM_ID:-}"
+      APPLE_KEY_ID: "${APPLE_KEY_ID:-}"
+      APPLE_PRIVATE_KEY_BASE64: "${APPLE_PRIVATE_KEY_BASE64:-}"
+      FACEBOOK_APP_ID: "${FACEBOOK_APP_ID:-}"
+      FACEBOOK_APP_SECRET: "${FACEBOOK_APP_SECRET:-}"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8090/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  notifications:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/notifications/Dockerfile }
+    depends_on:
+      notifications-db: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      <<: *metrics-env
+      DATABASE_URL: postgres://notifications:${NOTIFICATIONS_DB_PASSWORD:-${POSTGRES_PASSWORD}}@notifications-db:5432/notifications?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      SMTP_REQUIRE_TLS: ${SMTP_REQUIRE_TLS:-true}
+      SMTP_TIMEOUT_SECONDS: ${SMTP_TIMEOUT_SECONDS:-15}
+      APP_PUBLIC_URL: "${APP_PUBLIC_URL:-http://localhost:3000}"
+      ADMIN_ALERT_EMAIL: ${ADMIN_ALERT_EMAIL:-}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8091/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  invoicing:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/invoicing/Dockerfile }
+    depends_on:
+      invoicing-db: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      <<: *metrics-env
+      DATABASE_URL: postgres://invoicing:${INVOICING_DB_PASSWORD:-${POSTGRES_PASSWORD}}@invoicing-db:5432/invoicing?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      INVOICE_PLATFORM_LEGAL_NAME: ${INVOICE_PLATFORM_LEGAL_NAME:-ShopClass}
+      INVOICE_PLATFORM_TAX_NUMBER: ${INVOICE_PLATFORM_TAX_NUMBER:-}
+      INVOICE_PLATFORM_ADDRESS: ${INVOICE_PLATFORM_ADDRESS:-}
+      APP_PUBLIC_URL: "${APP_PUBLIC_URL:-http://localhost:3000}"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8092/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  sellers:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/sellers/Dockerfile }
+    depends_on:
+      sellers-db: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      <<: *metrics-env
+      DATABASE_URL: postgres://sellers:${SELLERS_DB_PASSWORD:-${POSTGRES_PASSWORD}}@sellers-db:5432/sellers?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      AUTH_GATEWAY_SECRET: ${AUTH_GATEWAY_SECRET:?copy .env.example to .env}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8093/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  fulfilment:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/fulfilment/Dockerfile }
+    depends_on:
+      fulfilment-db: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      <<: *metrics-env
+      DATABASE_URL: postgres://fulfilment:${FULFILMENT_DB_PASSWORD:-${POSTGRES_PASSWORD}}@fulfilment-db:5432/fulfilment?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SELLERS_URL: http://sellers:8093
+      AUTH_GATEWAY_SECRET: ${AUTH_GATEWAY_SECRET:?copy .env.example to .env}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8094/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  search:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/search/Dockerfile }
+    depends_on:
+      search-db: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      <<: *metrics-env
+      DATABASE_URL: postgres://search:${SEARCH_DB_PASSWORD:-${POSTGRES_PASSWORD}}@search-db:5432/search?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8095/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  reviews:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/reviews/Dockerfile }
+    depends_on:
+      reviews-db: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      <<: *metrics-env
+      DATABASE_URL: postgres://reviews:${REVIEWS_DB_PASSWORD:-${POSTGRES_PASSWORD}}@reviews-db:5432/reviews?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8096/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  commissions:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/commissions/Dockerfile }
+    depends_on:
+      commissions-db: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      <<: *metrics-env
+      DATABASE_URL: postgres://commissions:${COMMISSIONS_DB_PASSWORD:-${POSTGRES_PASSWORD}}@commissions-db:5432/commissions?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8097/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  settlements:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/settlements/Dockerfile }
+    depends_on:
+      settlements-db: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      <<: *metrics-env
+      DATABASE_URL: postgres://settlements:${SETTLEMENTS_DB_PASSWORD:-${POSTGRES_PASSWORD}}@settlements-db:5432/settlements?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SELLERS_URL: http://sellers:8093
+      AUTH_GATEWAY_SECRET: ${AUTH_GATEWAY_SECRET:?copy .env.example to .env}
+      SETTLEMENT_HOLD_DAYS: ${SETTLEMENT_HOLD_DAYS:-14}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8098/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  fraud:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/fraud/Dockerfile }
+    depends_on:
+      fraud-db: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      <<: *metrics-env
+      DATABASE_URL: postgres://fraud:${FRAUD_DB_PASSWORD:-${POSTGRES_PASSWORD}}@fraud-db:5432/fraud?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8099/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  gateway:
+    <<: *restart-policy
+    build: { context: ., dockerfile: services/gateway/Dockerfile }
+    depends_on:
+      redis: { condition: service_healthy }
+      catalog: { condition: service_healthy }
+      inventory: { condition: service_healthy }
+      orders: { condition: service_healthy }
+      payments: { condition: service_healthy }
+      checkout: { condition: service_healthy }
+      order-processing: { condition: service_healthy }
+      analytics: { condition: service_healthy }
+      cart: { condition: service_healthy }
+      pricing: { condition: service_healthy }
+      identity: { condition: service_healthy }
+      notifications: { condition: service_healthy }
+      invoicing: { condition: service_healthy }
+      sellers: { condition: service_healthy }
+      fulfilment: { condition: service_healthy }
+      search: { condition: service_healthy }
+      reviews: { condition: service_healthy }
+      commissions: { condition: service_healthy }
+      settlements: { condition: service_healthy }
+      fraud: { condition: service_healthy }
+    environment:
+      <<: *metrics-env
+      IDENTITY_URL: http://identity:8090
+      AUTH_GATEWAY_SECRET: ${AUTH_GATEWAY_SECRET:?copy .env.example to .env}
+      PRINCIPAL_SIGNING_KEY: ${PRINCIPAL_SIGNING_KEY:?copy .env.example to .env}
+      GATEWAY_REDIS_URL: ${GATEWAY_REDIS_URL:-redis://:${REDIS_PASSWORD:-local-redis-password}@redis:6379/0}
+      GATEWAY_AUTH_LIMIT: ${GATEWAY_AUTH_LIMIT:-10}
+      GATEWAY_CHECKOUT_LIMIT: ${GATEWAY_CHECKOUT_LIMIT:-20}
+      GATEWAY_SEARCH_LIMIT: ${GATEWAY_SEARCH_LIMIT:-120}
+      # Only the storefront server may supply X-Forwarded-For. The Compose
+      # network is private; in Kubernetes set this to the web pod CIDR.
+      GATEWAY_TRUSTED_PROXY_CIDRS: ${GATEWAY_TRUSTED_PROXY_CIDRS:-172.16.0.0/12}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:3000}
+    ports: ["127.0.0.1:8080:8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  prometheus:
+    <<: *restart-policy
+    image: prom/prometheus:v3.5.0
+    command:
+      - |
+        printf "%s" "$$METRICS_TOKEN" > /tmp/metrics-token
+        exec /bin/prometheus --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --storage.tsdb.retention.time=7d
+    entrypoint: ["/bin/sh", "-ec"]
+    environment:
+      <<: *metrics-env
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    depends_on:
+      gateway: { condition: service_healthy }
+    ports: ["127.0.0.1:9090:9090"]
+  alertmanager:
+    <<: *restart-policy
+    image: prom/alertmanager:v0.28.1
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        printf "%s" "$${ALERT_WEBHOOK_URL:-http://127.0.0.1:9/unconfigured}" > /tmp/webhook-url
+        sed 's#/etc/alertmanager/webhook-url#/tmp/webhook-url#' /etc/alertmanager/alertmanager.yml > /tmp/alertmanager.yml
+        exec /bin/alertmanager --config.file=/tmp/alertmanager.yml --storage.path=/alertmanager
+    environment:
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports: ["127.0.0.1:9093:9093"]
+  web:
+    <<: *restart-policy
+    build: { context: ./web, dockerfile: Dockerfile }
+    environment:
+      CATALOG_URL: http://gateway:8080/v1/products
+      ANALYTICS_URL: http://gateway:8080/v1/analytics
+      COMMERCE_GATEWAY_URL: http://gateway:8080
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:3000}
+      # Reverse proxies in front of the storefront that append X-Forwarded-For.
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
+    stdin_open: true
+    tty: true
+    depends_on:
+      gateway: { condition: service_healthy }
+    ports: ["127.0.0.1:3000:3000"]
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  prometheus-data:
+  kafka-data:
+  catalog-db-data:
+  inventory-db-data:
+  orders-db-data:
+  payments-db-data:
+  checkout-db-data:
+  order-processing-db-data:
+  analytics-db-data:
+  cart-db-data:
+  pricing-db-data:
+  identity-db-data:
+  notifications-db-data:
+  invoicing-db-data:
+  sellers-db-data:
+  fulfilment-db-data:
+  search-db-data:
+  reviews-db-data:
+  commissions-db-data:
+  settlements-db-data:
+  fraud-db-data:

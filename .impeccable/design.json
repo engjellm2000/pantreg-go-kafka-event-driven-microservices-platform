@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-24T18:41:54+01:00",
+  "title": "Design System: ShopClass",
+  "extensions": {
+    "colorMeta": {
+      "primary": { "role": "primary", "displayName": "Espresso", "canonical": "#37271f", "tonalRamp": ["#201712", "#2b1e18", "#37271f", "#4b382e", "#665443", "#89755f", "#b4a487", "#d8caba"] },
+      "primary-deep": { "role": "primary", "displayName": "Espresso Shade", "canonical": "#261a15", "tonalRamp": ["#120d0a", "#1b120e", "#261a15", "#3a2922", "#584239", "#7b6257", "#aa9383", "#d9c8b8"] },
+      "ink-soft": { "role": "neutral", "displayName": "Espresso Soft", "canonical": "#5b483b", "tonalRamp": ["#2c2119", "#3f3026", "#5b483b", "#705a49", "#8c745f", "#ad967f", "#ccbaa5", "#eadfd0"] },
+      "saddle": { "role": "secondary", "displayName": "Saddle Leather", "canonical": "#795237", "tonalRamp": ["#382414", "#503421", "#795237", "#8d6548", "#a37d5d", "#bd9a78", "#d6baa0", "#ead9c6"] },
+      "saddle-light": { "role": "secondary", "displayName": "Saddle Light", "canonical": "#b58b61", "tonalRamp": ["#5c4127", "#795837", "#967142", "#b58b61", "#c39d78", "#d2b393", "#e2ceb2", "#f1e6d4"] },
+      "saddle-pale": { "role": "neutral", "displayName": "Saddle Pale", "canonical": "#e8dac7", "tonalRamp": ["#6d604d", "#8b7b63", "#aa987d", "#c5b394", "#d5c7ae", "#dfd2bf", "#e4dac9", "#eee7da"] },
+      "olive": { "role": "secondary", "displayName": "Olive", "canonical": "#62684c", "tonalRamp": ["#30341f", "#42472f", "#62684c", "#747c5b", "#89906c", "#a2a783", "#c1c3ab", "#e5e5d7"] },
+      "olive-deep": { "role": "secondary", "displayName": "Olive Deep", "canonical": "#424833", "tonalRamp": ["#202319", "#303426", "#424833", "#59604a", "#747b61", "#92977b", "#b4b79f", "#dddcca"] },
+      "olive-light": { "role": "secondary", "displayName": "Olive Light", "canonical": "#9da180", "tonalRamp": ["#51533e", "#687057", "#7f8666", "#9da180", "#afb194", "#bfc1a9", "#d1d2be", "#e9e9dd"] },
+      "olive-pale": { "role": "neutral", "displayName": "Olive Pale", "canonical": "#e6e5d7", "tonalRamp": ["#64654f", "#85866c", "#a3a58d", "#bdbea9", "#cfd0be", "#dcddd0", "#e2e2d7", "#edecdf"] },
+      "oxblood": { "role": "secondary", "displayName": "Oxblood", "canonical": "#743941", "tonalRamp": ["#35191e", "#51252d", "#743941", "#8d5158", "#a86e72", "#c18f89", "#dcb7ae", "#efddd7"] },
+      "oxblood-light": { "role": "secondary", "displayName": "Oxblood Light", "canonical": "#d7b6ac", "tonalRamp": ["#705149", "#91695e", "#ad8175", "#c49b8f", "#d7b6ac", "#e1c7bf", "#e9d8d1", "#f4e9e4"] },
+      "oxblood-pale": { "role": "neutral", "displayName": "Oxblood Pale", "canonical": "#f0dfda", "tonalRamp": ["#7a625c", "#98786f", "#b39188", "#ccb0a7", "#ddc6be", "#e7d4ce", "#eedfda", "#f5eee9"] },
+      "parchment": { "role": "neutral", "displayName": "Parchment", "canonical": "#f3eddf", "tonalRamp": ["#817862", "#9e947d", "#b5ab93", "#cbc2ae", "#ddd5c4", "#e9e1d2", "#f0eadf", "#f7f3ea"] },
+      "parchment-muted": { "role": "neutral", "displayName": "Parchment Muted", "canonical": "#dbcbb5", "tonalRamp": ["#76674f", "#94805f", "#ae9972", "#c8b38f", "#dac9ae", "#e5d8c5", "#eee5d7", "#f6f1e7"] },
+      "linen": { "role": "neutral", "displayName": "Linen", "canonical": "#e9dfd0", "tonalRamp": ["#746b5a", "#918876", "#aea48f", "#c8bea8", "#ddd3c1", "#e7decf", "#ede6da", "#f5f1e8"] },
+      "leather-light": { "role": "neutral", "displayName": "Light Leather", "canonical": "#dcc9b0", "tonalRamp": ["#746249", "#917858", "#ac936f", "#c6b18f", "#d5c1a4", "#e0cfb7", "#ebdfcd", "#f5efe3"] },
+      "warm-white": { "role": "neutral", "displayName": "Warm White", "canonical": "#fffaf1", "tonalRamp": ["#8b826f", "#aaa18d", "#c2baa6", "#dad3c2", "#ebe4d5", "#f5eee1", "#fcf7ec", "#fffaf1"] },
+      "aged-brass": { "role": "accent", "displayName": "Aged Brass", "canonical": "#a7834e", "tonalRamp": ["#4f401f", "#6d592b", "#8c7139", "#a7834e", "#b89560", "#caaa75", "#dcc08f", "#eddaa9"] },
+      "brass-light": { "role": "accent", "displayName": "Brass Light", "canonical": "#e0cb9f", "tonalRamp": ["#716343", "#8c7d55", "#aa986a", "#c1ad7e", "#d3bf91", "#e0cb9f", "#e9dab0", "#f4ecd2"] },
+      "brass-pale": { "role": "accent", "displayName": "Brass Pale", "canonical": "#eadfc5", "tonalRamp": ["#776b52", "#978a69", "#b2a580", "#c7ba99", "#dcceac", "#eadfc5", "#f1e8d5", "#f7f2e6"] },
+      "line": { "role": "neutral", "displayName": "Divider Leather", "canonical": "#d8caba", "tonalRamp": ["#706757", "#8c8171", "#a79b8a", "#c1b7a6", "#d0c7b8", "#ddd5c8", "#eae5dc", "#f5f2ec"] },
+      "muted": { "role": "neutral", "displayName": "Muted Leather", "canonical": "#6a594b", "tonalRamp": ["#33291f", "#4a3e32", "#6a594b", "#806b5b", "#9b866f", "#bba892", "#d3c7b5", "#eee7dd"] },
+      "danger": { "role": "danger", "displayName": "Deep Red", "canonical": "#842f36", "tonalRamp": ["#3a1217", "#561d23", "#842f36", "#9a4047", "#b65a60", "#ce7c78", "#dfa59e", "#efcfca"] },
+      "field-outline": { "role": "neutral", "displayName": "Field Outline", "canonical": "#aa9680", "tonalRamp": ["#524638", "#6f604c", "#8b7a64", "#aa9680", "#bba88f", "#cdbda7", "#dfd3c2", "#f1ebdf"] },
+      "notice-line": { "role": "accent", "displayName": "Notice Line", "canonical": "#d4c199", "tonalRamp": ["#6c6045", "#8a7b58", "#a69570", "#c1b387", "#d4c199", "#dfcfae", "#ebdfc4", "#f5eedf"] },
+      "notice-surface": { "role": "neutral", "displayName": "Notice Surface", "canonical": "#f2e8d8", "tonalRamp": ["#817462", "#a08f76", "#baa890", "#d1c2aa", "#e6dac6", "#efe5d5", "#f3ecdf", "#f7f3e9"] },
+      "notice-ink": { "role": "neutral", "displayName": "Notice Ink", "canonical": "#624c32", "tonalRamp": ["#302718", "#473723", "#624c32", "#7a6142", "#947950", "#b09670", "#cdb793", "#ecdec4"] },
+      "success-surface": { "role": "success", "displayName": "Success Surface", "canonical": "#e4e6d9", "tonalRamp": ["#666951", "#84876b", "#a3a78a", "#bec1a8", "#d2d4c0", "#e1e3d4", "#e9eadf", "#f3f3eb"] },
+      "success-ink": { "role": "success", "displayName": "Success Ink", "canonical": "#4d5940", "tonalRamp": ["#24291d", "#38402f", "#4d5940", "#657155", "#7e896d", "#9da88d", "#bdc3af", "#e1e3da"] },
+      "error-surface": { "role": "danger", "displayName": "Error Surface", "canonical": "#f0dfda", "tonalRamp": ["#79675f", "#987f76", "#b99e93", "#d1b7ad", "#e3ccc4", "#edddd7", "#f3e8e3", "#f7f1ed"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Homepage hero headline." },
+      "headline": { "displayName": "Headline", "purpose": "Major storefront section headings." },
+      "title": { "displayName": "Title", "purpose": "Product, summary, and task-section titles." },
+      "body": { "displayName": "Body", "purpose": "Explanatory and form copy." },
+      "label": { "displayName": "Label", "purpose": "Compact metadata and utility copy." }
+    },
+    "shadows": [
+      { "name": "ambient-soft", "value": "0 18px 44px rgb(55 39 31 / 12%)", "purpose": "Hero product cards, open mobile navigation, search suggestions, and authentication cards." }
+    ],
+    "motion": [
+      { "name": "ease-standard", "value": "cubic-bezier(0.2, 0.8, 0.2, 1)", "purpose": "State changes, hover movement, and restrained shelf or suggestion entry." },
+      { "name": "duration-standard", "value": "0.18s", "purpose": "Links and compact state transitions." },
+      { "name": "reduced-motion", "value": "animation-duration: .01ms; animation-iteration-count: 1; transition-duration: .01ms", "purpose": "Preserve the reduced-motion preference." }
+    ],
+    "breakpoints": [
+      { "name": "md", "value": "900px" },
+      { "name": "sm", "value": "640px" },
+      { "name": "xs", "value": "420px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The Espresso primary action used for catalog, cart, checkout, and strong task completion.",
+      "html": "<button class=\"ds-btn-primary\">Shfleto katalogun <span aria-hidden=\"true\">→</span></button>",
+      "css": ".ds-btn-primary { min-height:48px; display:inline-flex; align-items:center; justify-content:center; gap:12px; padding:0 18px; border:1px solid transparent; border-radius:4px 15px 4px 15px; background:#37271f; color:#fffaf1; cursor:pointer; font:750 13px 'Segoe UI', Aptos, Arial, sans-serif; transition:background .2s ease, transform .2s ease; } .ds-btn-primary:hover { background:#261a15; transform:translateY(-2px); } .ds-btn-primary:focus-visible { outline:3px solid #a7834e; outline-offset:3px; } .ds-btn-primary:active { background:#261a15; transform:translateY(0); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "A Warm White secondary action with a leather border; it does not imitate the primary fill.",
+      "html": "<button class=\"ds-btn-secondary\">Shiko katalogun</button>",
+      "css": ".ds-btn-secondary { min-height:48px; display:inline-flex; align-items:center; justify-content:center; padding:0 18px; border:1px solid #d8caba; border-radius:4px 15px 4px 15px; background:#fffaf1; color:#37271f; cursor:pointer; font:750 13px 'Segoe UI', Aptos, Arial, sans-serif; transition:background .18s ease, color .18s ease, border-color .18s ease; } .ds-btn-secondary:hover { border-color:#37271f; background:#37271f; color:#fffaf1; } .ds-btn-secondary:focus-visible { outline:3px solid #a7834e; outline-offset:3px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "A Warm White text field with a leather outline and an alternating 4px / 11px corner silhouette.",
+      "html": "<label class=\"ds-field\"><span>Emri</span><input type=\"text\" placeholder=\"Shkruaj emrin\"></label>",
+      "css": ".ds-field { display:grid; gap:8px; color:#37271f; font:700 12px 'Segoe UI', Aptos, Arial, sans-serif; } .ds-field input { width:100%; min-height:48px; padding:11px 13px; border:1px solid #aa9680; border-radius:4px 11px 4px 11px; background:#fffaf1; color:#37271f; font:400 14px 'Segoe UI', Aptos, Arial, sans-serif; } .ds-field input::placeholder { color:#6a594b; } .ds-field input:focus { border-color:#37271f; outline:3px solid #a7834e; outline-offset:3px; }"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "refersTo": "navigation",
+      "description": "A quiet parchment sticky header with Espresso Soft links and an Espresso cart action.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Navigimi\"><a href=\"#\">Katalogu</a><a href=\"#\">Porositë</a><a class=\"ds-nav-cart\" href=\"#\">Shporta <span>2</span></a></nav>",
+      "css": ".ds-nav { min-height:82px; display:flex; align-items:center; justify-content:center; gap:36px; padding:0 28px; border-bottom:1px solid #d8caba; background:#f3eddf; } .ds-nav a { color:#5b483b; font:650 13px 'Segoe UI', Aptos, Arial, sans-serif; text-decoration:none; } .ds-nav a:hover { color:#743941; } .ds-nav a:focus-visible { outline:3px solid #a7834e; outline-offset:3px; } .ds-nav .ds-nav-cart { min-height:44px; display:inline-flex; align-items:center; gap:10px; padding:0 15px; border-radius:4px 14px 4px 14px; background:#37271f; color:#fffaf1; } .ds-nav-cart span { min-width:22px; height:22px; display:inline-grid; place-items:center; border-radius:50%; background:#e0cb9f; color:#37271f; }"
+    },
+    {
+      "name": "Selected Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "A compact asymmetric catalog filter, selected in Espresso with Warm White text.",
+      "html": "<button class=\"ds-chip ds-chip-selected\" aria-pressed=\"true\">Të gjitha</button>",
+      "css": ".ds-chip { min-height:42px; padding:8px 13px; border:1px solid #d8caba; border-radius:3px 12px 3px 12px; background:transparent; color:#5b483b; cursor:pointer; font:650 12px 'Segoe UI', Aptos, Arial, sans-serif; } .ds-chip:hover { border-color:#37271f; background:#37271f; color:#fffaf1; } .ds-chip-selected { border-color:#37271f; background:#37271f; color:#fffaf1; } .ds-chip:focus-visible { outline:3px solid #a7834e; outline-offset:3px; }"
+    },
+    {
+      "name": "Product Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "An open product surface with tonal category artwork and compact factual seller and price metadata.",
+      "html": "<article class=\"ds-card\"><div class=\"ds-card-art\"><span>SHOPCLASS · Teknologji</span></div><strong>Produkt nga katalogu</strong><small>Kategoria · Shitësi · Çmimi</small></article>",
+      "css": ".ds-card { min-width:0; display:grid; gap:7px; color:#37271f; font-family:'Segoe UI', Aptos, Arial, sans-serif; } .ds-card-art { height:258px; display:grid; place-items:center; background:#e6e5d7; color:#424833; font-size:9px; font-weight:800; letter-spacing:.11em; } .ds-card strong { margin-top:8px; font-size:17px; letter-spacing:-.025em; } .ds-card small { color:#6a594b; font-size:11px; }"
+    },
+    {
+      "name": "Notice",
+      "kind": "card",
+      "refersTo": "notice",
+      "description": "A guidance or preview notice using the implemented Notice Line, Surface, and Ink roles.",
+      "html": "<aside class=\"ds-notice\"><strong>Parashikim katalogu</strong><p>Këto të dhëna janë një shembull i identifikuar derisa katalogu të jetë i disponueshëm.</p></aside>",
+      "css": ".ds-notice { margin:0; padding:13px 15px; border:1px solid #d4c199; background:#f2e8d8; color:#624c32; font:400 13px/1.5 'Segoe UI', Aptos, Arial, sans-serif; } .ds-notice strong { display:block; margin-bottom:4px; } .ds-notice p { margin:0; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Leather Ledger",
+    "overview": "ShopClass is a clear Albanian marketplace with the warmth and restraint of well-kept leather goods, not a generic mint commerce template. Parchment, saddle leather, espresso, olive, oxblood, and aged brass carry across every storefront and account surface.\n\nCustomers browse verified listings and see seller and price, while the same calm hierarchy supports checkout, order tracking, sellers, and administrators. The first viewport is a quiet parchment header with an espresso-and-oxblood headline and catalog action at left, beside two live listings on a tonal leather stage at right.\n\nUse the same visual language across customer, seller, and administrator tasks; let hierarchy and density change with the task rather than introducing a separate brand. Product information remains grounded in catalog data. Existing abstract category artwork is illustrative, not product photography.",
+    "keyCharacteristics": [
+      "Parchment, leather, espresso, olive, oxblood, and aged-brass surfaces.",
+      "Asymmetric corners and open, lightly framed product surfaces.",
+      "Albanian-first copy, clear payment states, and visible keyboard focus."
+    ],
+    "rules": [
+      { "name": "The Leather-World Rule", "body": "Espresso carries primary action and brand authority; oxblood is editorial emphasis, never a competing fill.", "section": "colors" },
+      { "name": "The Shared-Role Rule", "body": "The same parchment, espresso, olive, oxblood, brass, and status roles apply to storefront, account, seller, and administration surfaces.", "section": "colors" },
+      { "name": "The Tight-Headline Rule", "body": "Keep display headings compact and strongly weighted; use relaxed body copy for explanations.", "section": "typography" },
+      { "name": "The Surface-First Rule", "body": "Separate content with background tone, spacing, and hairline borders before adding elevation.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do use the light leather palette and reserve Espresso for strong actions and brand anchors.",
+      "Do preserve the aged-brass `:focus-visible` outline and reduced-motion behavior.",
+      "Do keep product cards and cart rows minimal, with category, seller, and price presented as clear factual metadata.",
+      "Do use the existing abstract product artwork only as an illustration when no product image is available."
+    ],
+    "donts": [
+      "Don't invent product photography, descriptions, reviews, guarantees, or seller claims.",
+      "Don't use a large shadow on every card or turn the product grid into a wall of boxed panels.",
+      "Don't state a fixed delivery threshold in a currency that differs from the cart's displayed currency.",
+      "Don't use oxblood or brass as a second primary-action color."
+    ]
+  }
+}

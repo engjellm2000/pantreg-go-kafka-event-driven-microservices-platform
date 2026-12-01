@@ -1,0 +1,302 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"embed"
+	"encoding/json"
+	"errors"
+	"log"
+	"mime"
+	"mime/quotedprintable"
+	"net"
+	"net/http"
+	"net/mail"
+	"net/smtp"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/shopclass/commerce/contracts"
+	"github.com/shopclass/commerce/platform/dbx"
+	"github.com/shopclass/commerce/platform/eventbus"
+	"github.com/shopclass/commerce/platform/httpx"
+	"github.com/shopclass/commerce/platform/migrate"
+	"github.com/shopclass/commerce/platform/principal"
+)
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+type smtpConfig struct {
+	host, port, user, password, from string
+	requireTLS                       bool
+	timeout                          time.Duration
+}
+type app struct {
+	db   *pgxpool.Pool
+	smtp smtpConfig
+}
+
+func main() {
+	ctx, stop := httpx.NewSignalContext()
+	defer stop()
+	db, err := dbx.NewPool(ctx, required("DATABASE_URL"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+	if err = dbx.Ping(ctx, db); err != nil {
+		log.Fatal(err)
+	}
+	if err := migrate.Apply(ctx, db, migrations, "migrations"); err != nil {
+		log.Fatal(err)
+	}
+	a := &app{db: db, smtp: loadSMTP()}
+	brokers := strings.Split(required("KAFKA_BOOTSTRAP_SERVERS"), ",")
+	go consume(ctx, a, brokers)
+	go consumeOrderLifecycle(ctx, a, brokers)
+	go consumeFulfilmentLifecycle(ctx, a, brokers)
+	go consumePaymentLifecycle(ctx, a, brokers)
+	go consumeSellerContacts(ctx, a, brokers)
+	go consumeFraudAlerts(ctx, a, brokers)
+	if a.smtp.enabled() {
+		go a.deliver(ctx)
+	} else {
+		log.Print("SMTP is not configured; email deliveries will remain queued")
+	}
+	m := http.NewServeMux()
+	m.HandleFunc("GET /healthz", a.health)
+	m.HandleFunc("GET /livez", httpx.Liveness)
+	m.HandleFunc("GET /readyz", a.health)
+	if err := httpx.Serve(ctx, httpx.NewServer(":8091", httpx.Correlation(principal.Protect(httpx.WithPoolMetrics(m, os.Getenv("METRICS_TOKEN"), db))))); err != nil {
+		log.Fatal(err)
+	}
+}
+func loadSMTP() smtpConfig {
+	port := os.Getenv("SMTP_PORT")
+	if port == "" {
+		port = "587"
+	}
+	timeout := 15 * time.Second
+	if raw := os.Getenv("SMTP_TIMEOUT_SECONDS"); raw != "" {
+		if seconds, err := strconv.Atoi(raw); err == nil && seconds > 0 && seconds <= 120 {
+			timeout = time.Duration(seconds) * time.Second
+		}
+	}
+	return smtpConfig{host: os.Getenv("SMTP_HOST"), port: port, user: os.Getenv("SMTP_USER"), password: os.Getenv("SMTP_PASSWORD"), from: os.Getenv("EMAIL_FROM"), requireTLS: os.Getenv("SMTP_REQUIRE_TLS") != "false", timeout: timeout}
+}
+func (s smtpConfig) enabled() bool {
+	return s.host != "" && s.port != "" && validAddress(s.from)
+}
+func required(key string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	log.Fatalf("%s is required", key)
+	return ""
+}
+func (a *app) health(w http.ResponseWriter, r *http.Request) {
+	if dbx.Ping(r.Context(), a.db) != nil {
+		httpx.Error(w, 503, "database unavailable")
+		return
+	}
+	httpx.JSON(w, 200, map[string]string{"status": "ok"})
+}
+func consume(ctx context.Context, a *app, brokers []string) {
+	err := eventbus.Consume(ctx, brokers, "commerce.notifications.v1", "notifications-email-v1", func(ctx context.Context, raw []byte) error {
+		var event contracts.Event[contracts.EmailRequestedData]
+		if err := json.Unmarshal(raw, &event); err != nil {
+			return err
+		}
+		if event.Type != contracts.EmailRequested {
+			return nil
+		}
+		tx, err := a.db.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback(ctx)
+		tag, err := tx.Exec(ctx, "INSERT INTO delivered_events(event_id) VALUES($1) ON CONFLICT DO NOTHING", event.ID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return tx.Commit(ctx)
+		}
+		_, err = tx.Exec(ctx, "INSERT INTO email_deliveries(event_id,recipient,subject,body,status) VALUES($1,$2,$3,$4,'QUEUED')", event.ID, event.Data.Recipient, event.Data.Subject, event.Data.Body)
+		if err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
+	})
+	if err != nil {
+		log.Printf("notification consumer stopped: %v", err)
+	}
+}
+
+func (a *app) deliver(ctx context.Context) {
+	ticker := time.NewTicker(3 * time.Second)
+	defer ticker.Stop()
+	for range ticker.C {
+		if err := a.deliverBatch(ctx); err != nil {
+			log.Printf("email delivery batch failed: %v", err)
+		}
+	}
+}
+
+func (a *app) deliverBatch(ctx context.Context) error {
+	tx, err := a.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, "UPDATE email_deliveries SET status='FAILED',lease_until=NULL,next_attempt_at=now(),updated_at=now(),last_error='delivery lease expired' WHERE status='SENDING' AND lease_until<now()"); err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, "SELECT event_id,recipient,subject,body,attempts FROM email_deliveries WHERE status IN ('QUEUED','FAILED') AND next_attempt_at<=now() AND attempts<5 ORDER BY next_attempt_at FOR UPDATE SKIP LOCKED LIMIT 20")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type delivery struct {
+		id, to, subject, body string
+		attempts              int
+	}
+	batch := []delivery{}
+	for rows.Next() {
+		var d delivery
+		if err := rows.Scan(&d.id, &d.to, &d.subject, &d.body, &d.attempts); err != nil {
+			return err
+		}
+		batch = append(batch, d)
+	}
+	for _, d := range batch {
+		// A durable SENDING state stops another worker from attempting the same
+		// message while SMTP I/O is in progress. An expired lease is recovered
+		// at the start of the next batch after a process crash.
+		if _, err := tx.Exec(ctx, "UPDATE email_deliveries SET status='SENDING',attempts=attempts+1,lease_until=now()+interval '2 minutes',updated_at=now() WHERE event_id=$1", d.id); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	for _, d := range batch {
+		err := a.send(ctx, d.id, d.to, d.subject, d.body)
+		if err == nil {
+			_, err = a.db.Exec(ctx, "UPDATE email_deliveries SET status='SENT',lease_until=NULL,last_error=NULL,updated_at=now() WHERE event_id=$1 AND status='SENDING'", d.id)
+		} else {
+			nextAttempt := d.attempts + 1
+			status := "FAILED"
+			delay := time.Duration(1<<min(nextAttempt, 4)) * time.Minute
+			if nextAttempt >= 5 {
+				status = "DEAD"
+			}
+			_, err = a.db.Exec(ctx, "UPDATE email_deliveries SET status=$2,lease_until=NULL,last_error=$3,next_attempt_at=now()+$4::interval,updated_at=now() WHERE event_id=$1 AND status='SENDING'", d.id, status, truncate(err.Error(), 500), strconv.Itoa(int(delay.Minutes()))+" minutes")
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func (a *app) send(ctx context.Context, eventID, to, subject, body string) error {
+	if !validAddress(a.smtp.from) || !validAddress(to) || !validHeader(subject) || strings.TrimSpace(eventID) == "" {
+		return errors.New("invalid email envelope")
+	}
+	connection, err := (&net.Dialer{Timeout: a.smtp.timeout}).DialContext(ctx, "tcp", net.JoinHostPort(a.smtp.host, a.smtp.port))
+	if err != nil {
+		return err
+	}
+	defer connection.Close()
+	_ = connection.SetDeadline(time.Now().Add(a.smtp.timeout))
+	client, err := smtp.NewClient(connection, a.smtp.host)
+	if err != nil {
+		return err
+	}
+	defer client.Quit()
+	if supported, _ := client.Extension("STARTTLS"); supported {
+		if err = client.StartTLS(&tls.Config{ServerName: a.smtp.host, MinVersion: tls.VersionTLS12}); err != nil {
+			return err
+		}
+	} else if a.smtp.requireTLS {
+		return errors.New("SMTP server does not support required STARTTLS")
+	}
+	var auth smtp.Auth
+	if a.smtp.user != "" {
+		auth = smtp.PlainAuth("", a.smtp.user, a.smtp.password, a.smtp.host)
+		if err := client.Auth(auth); err != nil {
+			return err
+		}
+	}
+	if err = client.Mail(a.smtp.from); err != nil {
+		return err
+	}
+	if err = client.Rcpt(to); err != nil {
+		return err
+	}
+	writer, err := client.Data()
+	if err != nil {
+		return err
+	}
+	message := buildMessage(a.smtp.from, to, subject, body, eventID, time.Now())
+	if _, err = writer.Write(message); err != nil {
+		_ = writer.Close()
+		return err
+	}
+	return writer.Close()
+}
+
+// buildMessage renders an RFC 5322 message. Non-ASCII subjects are encoded
+// per RFC 2047 and the UTF-8 body is quoted-printable, so Albanian text
+// survives every mail transfer agent.
+func buildMessage(from, to, subject, body, eventID string, now time.Time) []byte {
+	var encodedBody bytes.Buffer
+	qp := quotedprintable.NewWriter(&encodedBody)
+	_, _ = qp.Write([]byte(strings.ReplaceAll(body, "\n", "\r\n")))
+	_ = qp.Close()
+	domain := "shopclass.local"
+	if at := strings.LastIndex(from, "@"); at >= 0 {
+		domain = from[at+1:]
+	}
+	headers := "From: " + from + "\r\nTo: " + to +
+		"\r\nSubject: " + mime.QEncoding.Encode("utf-8", subject) +
+		"\r\nMessage-ID: <" + messageIDPart(eventID) + "@" + domain + ">" +
+		"\r\nDate: " + now.Format(time.RFC1123Z) +
+		"\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n"
+	return append([]byte(headers), encodedBody.Bytes()...)
+}
+
+// messageIDPart keeps only characters valid in a Message-ID local part.
+func messageIDPart(value string) string {
+	return strings.Map(func(r rune) rune {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '.' {
+			return r
+		}
+		return '.'
+	}, value)
+}
+
+func validAddress(value string) bool {
+	parsed, err := mail.ParseAddress(strings.TrimSpace(value))
+	return err == nil && parsed.Address == strings.TrimSpace(value) && !strings.ContainsAny(value, "\r\n")
+}
+func validHeader(value string) bool {
+	return strings.TrimSpace(value) != "" && len(value) <= 200 && !strings.ContainsAny(value, "\r\n")
+}
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+func truncate(value string, limit int) string {
+	if len(value) <= limit {
+		return value
+	}
+	return value[:limit]
+}

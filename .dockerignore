@@ -1,0 +1,9 @@
+.git
+.github
+.env
+.env.*
+web
+web/node_modules
+web/.next
+web/out
+web/coverage

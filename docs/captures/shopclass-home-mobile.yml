@@ -1,0 +1,203 @@
+- generic [active] [ref=e1] [box=0,0,375,4818]:
+  - link "Kalo te përmbajtja" [ref=e2] [cursor=pointer] [box=10,-64,173,46]:
+    - /url: "#main-content"
+  - generic [ref=e3] [box=0,0,375,32]:
+    - text: Dërgesa llogaritet në shportë
+    - generic [aria-hidden] [ref=e4] [box=182,9,3,14]: ·
+    - text: Zbulo ShopClass dhe partnerët
+  - banner [ref=e5] [box=0,32,375,68]:
+    - link "ShopClass, faqja kryesore" [ref=e6] [cursor=pointer] [box=16,51,110,29]:
+      - /url: /
+      - generic [aria-hidden] [ref=e7] [box=15,50,31,31]: S
+      - generic [ref=e8] [box=53,54,73,24]: ShopClass
+    - generic [ref=e14] [box=139,44,220,44]:
+      - search [ref=e15] [box=139,44,42,44]:
+        - generic [ref=e16] [box=138,43,1,1]: Kërko produkte
+        - combobox "Kërko produkte" [ref=e17] [cursor=pointer] [box=139,44,42,44]
+        - button "Shfaq rezultatet e kërkimit" [ref=e18] [cursor=pointer] [box=137,44,44,44]
+      - link "Shiko shportën, 0 artikuj" [ref=e23] [cursor=pointer] [box=189,45,95,42]:
+        - /url: /cart
+        - text: Shporta
+        - generic [aria-hidden] [ref=e24] [box=251,55,22,22]: "0"
+      - group [ref=e245] [box=292,44,67,44]:
+        - generic "Hap navigimin" [ref=e246] [cursor=pointer] [box=292,44,67,44]: Meny +
+  - main [ref=e26] [box=0,100,375,4580]:
+    - region "Gjej tënden. Blej me besim." [ref=e27] [box=16,100,343,749]:
+      - generic [ref=e28] [box=16,154,343,258]:
+        - heading "Gjej tënden. Blej me besim." [level=1] [ref=e29] [box=16,154,299,93]
+        - paragraph [ref=e30] [box=16,265,343,77]: Një vend për produktet e ShopClass dhe partnerëve të saj. Shfleto, krahaso ofertat dhe zgjidh çfarë të përshtatet.
+        - generic [ref=e31] [box=16,364,343,48]:
+          - link "Shfleto produktet" [ref=e32] [cursor=pointer] [box=16,364,174,48]:
+            - /url: "#produkte"
+            - text: Shfleto produktet
+            - generic [aria-hidden] [ref=e33] [box=155,379,16,18]: →
+          - link "Ke një dyqan? Bashkohu" [ref=e34] [cursor=pointer] [box=204,380,148,17]:
+            - /url: /seller
+      - group "Produkte nga ShopClass dhe partnerët" [ref=e35] [box=16,446,343,354]:
+        - article [ref=e36] [box=34,519,161,230]:
+          - link "Shiko produktin Stand për laptop" [ref=e37] [cursor=pointer] [box=46,531,137,206]:
+            - /url: /products/partner-04
+            - generic [aria-hidden] [ref=e38] [box=46,531,137,130]:
+              - generic [ref=e39] [box=55,541,113,10]: SHOPCLASS Teknologji
+              - generic [ref=e47] [box=153,640,17,10]: MK
+            - generic [ref=e48] [box=46,661,137,76]:
+              - generic [ref=e49] [box=49,673,131,14]: Teknologji · Tech Albania
+              - strong [ref=e50] [box=49,692,131,18]: Stand për laptop
+              - generic [ref=e51] [box=49,717,131,16]: 18,90 L
+        - article [ref=e52] [box=210,541,132,241]:
+          - link "Shiko produktin Set kujdesi për lëkurën" [ref=e53] [cursor=pointer] [box=222,553,108,217]:
+            - /url: /products/partner-03
+            - generic [aria-hidden] [ref=e54] [box=222,553,108,110]:
+              - generic [ref=e55] [box=231,563,99,29]: SHOPCLASS Bukuri & kujdes
+              - generic [ref=e63] [box=300,642,17,10]: MK
+            - generic [ref=e64] [box=222,663,108,107]:
+              - generic [ref=e65] [box=225,675,102,27]: Bukuri & kujdes · Beauty Albania
+              - strong [ref=e66] [box=225,707,102,35]: Set kujdesi për lëkurën
+              - generic [ref=e67] [box=225,751,102,16]: 28,90 L
+    - region "Nis me atë që po kërkon." [ref=e68] [box=0,849,375,420]:
+      - generic [ref=e69] [box=16,911,343,109]:
+        - heading "Nis me atë që po kërkon." [level=2] [ref=e70] [box=16,911,343,73]
+        - paragraph [ref=e71] [box=16,997,286,22]: Kategoritë kryesore të katalogut, në një vend.
+      - generic [ref=e72] [box=16,1041,343,165]:
+        - link [ref=e73] [cursor=pointer] [box=16,1042,172,82]:
+          - /url: "#produkte"
+          - strong [ref=e75] [box=27,1075,124,16]: Modë
+          - generic [aria-hidden] [ref=e76] [box=161,1070,16,25]: →
+        - link [ref=e77] [cursor=pointer] [box=188,1042,172,82]:
+          - /url: "#produkte"
+          - strong [ref=e79] [box=198,1075,125,16]: Shtëpi & stil
+          - generic [aria-hidden] [ref=e80] [box=332,1070,16,25]: →
+        - link [ref=e81] [cursor=pointer] [box=16,1124,172,82]:
+          - /url: "#produkte"
+          - strong [ref=e83] [box=27,1157,124,16]: Teknologji
+          - generic [aria-hidden] [ref=e84] [box=161,1152,16,25]: →
+        - link [ref=e85] [cursor=pointer] [box=188,1124,172,82]:
+          - /url: "#produkte"
+          - strong [ref=e87] [box=198,1157,125,16]: Bukuri & kujdes
+          - generic [aria-hidden] [ref=e88] [box=332,1152,16,25]: →
+    - region "Zbulo katalogun." [ref=e89] [box=16,1268,343,2952]:
+      - generic [ref=e90] [box=16,1330,343,95]:
+        - heading "Zbulo katalogun." [level=2] [ref=e91] [box=60,1330,254,37]
+        - paragraph [ref=e92] [box=36,1380,304,45]: Kontrollo çmimin dhe shitësin përpara se ta shtosh në shportë.
+      - generic [ref=e93] [box=16,1447,343,132]:
+        - generic [ref=e94] [box=16,1447,343,72]:
+          - generic [ref=e95] [box=16,1447,343,16]: Kërko produkte
+          - searchbox "Kërko produkte" [ref=e96] [box=16,1471,343,48]
+        - group "Filtro sipas shitësit" [ref=e97] [box=16,1539,343,40]:
+          - button "Të gjitha" [pressed] [ref=e98] [cursor=pointer] [box=16,1539,67,40]
+          - button "Nga ShopClass" [ref=e99] [cursor=pointer] [box=89,1539,101,40]
+          - button "Nga partnerët" [ref=e100] [cursor=pointer] [box=196,1539,98,40]
+      - paragraph [ref=e101] [box=16,1599,343,16]: 6 produkte
+      - generic [ref=e102] [box=16,1635,343,2523]:
+        - article [ref=e103] [box=16,1635,343,381]:
+          - link "Shiko Stand për laptop" [ref=e104] [cursor=pointer] [box=16,1635,343,250]:
+            - /url: /products/partner-04
+            - generic [aria-hidden] [ref=e105] [box=16,1635,343,250]:
+              - generic [ref=e106] [box=25,1645,113,10]: SHOPCLASS Teknologji
+              - generic [ref=e114] [box=330,1863,17,10]: MK
+            - generic [ref=e115] [box=309,1644,41,20]: Partner
+          - generic [ref=e116] [box=16,1896,343,10]: Teknologji
+          - heading [level=3] [ref=e117] [box=16,1911,343,18]:
+            - link "Stand për laptop" [ref=e118] [cursor=pointer] [box=16,1910,108,20]:
+              - /url: /products/partner-04
+          - paragraph [ref=e119] [box=16,1936,343,10]: Shitet nga Tech Albania
+          - generic [ref=e120] [box=16,1961,343,55]:
+            - strong [ref=e121] [box=16,1985,47,20]: 18,90 L
+            - button "Shto Stand për laptop në shportë" [ref=e123] [cursor=pointer] [box=224,1974,135,42]: Shto në shportë
+        - article [ref=e124] [box=16,2040,343,381]:
+          - link "Shiko Set kujdesi për lëkurën" [ref=e125] [cursor=pointer] [box=16,2040,343,250]:
+            - /url: /products/partner-03
+            - generic [aria-hidden] [ref=e126] [box=16,2040,343,250]:
+              - generic [ref=e127] [box=25,2050,135,10]: SHOPCLASS Bukuri & kujdes
+              - generic [ref=e135] [box=330,2268,17,10]: MK
+            - generic [ref=e136] [box=309,2049,41,20]: Partner
+          - generic [ref=e137] [box=16,2301,343,10]: Bukuri & kujdes
+          - heading [level=3] [ref=e138] [box=16,2316,343,18]:
+            - link "Set kujdesi për lëkurën" [ref=e139] [cursor=pointer] [box=16,2315,147,20]:
+              - /url: /products/partner-03
+          - paragraph [ref=e140] [box=16,2341,343,10]: Shitet nga Beauty Albania
+          - generic [ref=e141] [box=16,2366,343,55]:
+            - strong [ref=e142] [box=16,2390,47,20]: 28,90 L
+            - button "Shto Set kujdesi për lëkurën në shportë" [ref=e144] [cursor=pointer] [box=224,2379,135,42]: Shto në shportë
+        - article [ref=e145] [box=16,2445,343,381]:
+          - link "Shiko Kufje wireless" [ref=e146] [cursor=pointer] [box=16,2445,343,250]:
+            - /url: /products/partner-02
+            - generic [aria-hidden] [ref=e147] [box=16,2445,343,250]:
+              - generic [ref=e148] [box=25,2455,113,10]: SHOPCLASS Teknologji
+              - generic [ref=e156] [box=330,2673,17,10]: MK
+            - generic [ref=e157] [box=309,2454,41,20]: Partner
+          - generic [ref=e158] [box=16,2706,343,10]: Teknologji
+          - heading [level=3] [ref=e159] [box=16,2721,343,18]:
+            - link "Kufje wireless" [ref=e160] [cursor=pointer] [box=16,2720,89,20]:
+              - /url: /products/partner-02
+          - paragraph [ref=e161] [box=16,2746,343,10]: Shitet nga Tech Albania
+          - generic [ref=e162] [box=16,2771,343,55]:
+            - strong [ref=e163] [box=16,2795,47,20]: 42,90 L
+            - button "Shto Kufje wireless në shportë" [ref=e165] [cursor=pointer] [box=224,2784,135,42]: Shto në shportë
+        - article [ref=e166] [box=16,2850,343,420]:
+          - link "Shiko Atlete urbane" [ref=e167] [cursor=pointer] [box=16,2850,343,250]:
+            - /url: /products/partner-01
+            - generic [aria-hidden] [ref=e168] [box=16,2850,343,250]:
+              - generic [ref=e169] [box=25,2860,90,10]: SHOPCLASS Modë
+              - generic [ref=e177] [box=330,3078,17,10]: MK
+            - generic [ref=e178] [box=309,2859,41,20]: Partner
+          - generic [ref=e179] [box=16,3111,343,10]: Modë
+          - heading [level=3] [ref=e180] [box=16,3126,343,18]:
+            - link "Atlete urbane" [ref=e181] [cursor=pointer] [box=16,3125,89,20]:
+              - /url: /products/partner-01
+          - paragraph [ref=e182] [box=16,3151,343,10]: Shitet nga Urban Steps
+          - generic [ref=e183] [box=16,3176,343,55]:
+            - strong [ref=e184] [box=16,3200,47,20]: 59,90 L
+            - button "Shto Atlete urbane në shportë" [ref=e186] [cursor=pointer] [box=224,3189,135,42]: Shto në shportë
+        - article [ref=e187] [box=16,3294,343,420]:
+          - link "Shiko Pjatë me dizajn minimal" [ref=e188] [cursor=pointer] [box=16,3294,343,250]:
+            - /url: /products/own-02
+            - generic [aria-hidden] [ref=e189] [box=16,3294,343,250]:
+              - generic [ref=e190] [box=25,3304,121,10]: SHOPCLASS Shtëpi & stil
+              - generic [ref=e198] [box=335,3522,13,10]: SC
+            - generic [ref=e199] [box=299,3303,51,20]: ShopClass
+          - generic [ref=e200] [box=16,3555,343,10]: Shtëpi & stil
+          - heading [level=3] [ref=e201] [box=16,3570,343,18]:
+            - link "Pjatë me dizajn minimal" [ref=e202] [cursor=pointer] [box=16,3569,154,20]:
+              - /url: /products/own-02
+          - paragraph [ref=e203] [box=16,3595,343,10]: Shitet nga ShopClass
+          - generic [ref=e204] [box=16,3620,343,55]:
+            - strong [ref=e205] [box=16,3644,47,20]: 24,90 L
+            - button "Shto Pjatë me dizajn minimal në shportë" [ref=e207] [cursor=pointer] [box=224,3633,135,42]: Shto në shportë
+        - article [ref=e208] [box=16,3738,343,420]:
+          - link "Shiko Set qeramike për shtëpi" [ref=e209] [cursor=pointer] [box=16,3738,343,250]:
+            - /url: /products/own-01
+            - generic [aria-hidden] [ref=e210] [box=16,3738,343,250]:
+              - generic [ref=e211] [box=25,3748,121,10]: SHOPCLASS Shtëpi & stil
+              - generic [ref=e219] [box=335,3966,13,10]: SC
+            - generic [ref=e220] [box=299,3747,51,20]: ShopClass
+          - generic [ref=e221] [box=16,3999,343,10]: Shtëpi & stil
+          - heading [level=3] [ref=e222] [box=16,4014,343,18]:
+            - link "Set qeramike për shtëpi" [ref=e223] [cursor=pointer] [box=16,4013,153,20]:
+              - /url: /products/own-01
+          - paragraph [ref=e224] [box=16,4039,343,10]: Shitet nga ShopClass
+          - generic [ref=e225] [box=16,4064,343,55]:
+            - strong [ref=e226] [box=16,4088,47,20]: 34,90 L
+            - button "Shto Set qeramike për shtëpi në shportë" [ref=e228] [cursor=pointer] [box=224,4077,135,42]: Shto në shportë
+    - region "Një dyqan më shumë, në të njëjtin vend." [ref=e229] [box=0,4220,375,460]:
+      - generic [ref=e230] [box=20,4264,335,266]:
+        - heading "Një dyqan më shumë, në të njëjtin vend." [level=2] [ref=e231] [box=20,4264,280,102]
+        - paragraph [ref=e232] [box=20,4384,335,74]: Apliko për t’u bërë shitës në ShopClass. Pasi të verifikohet llogaria, mund të krijosh dhe të menaxhosh listimet e tua.
+        - link "Apliko si shitës" [ref=e233] [cursor=pointer] [box=20,4482,157,48]:
+          - /url: /seller
+          - text: Apliko si shitës
+          - generic [aria-hidden] [ref=e234] [box=142,4497,16,18]: →
+      - generic [ref=e235] [box=20,4554,270,82]: Aplikimet dhe listimet shqyrtohen nga ekipi i ShopClass.
+  - contentinfo [ref=e236] [box=16,4680,343,138]:
+    - link "ShopClass, faqja kryesore" [ref=e237] [cursor=pointer] [box=16,4705,110,29]:
+      - /url: /
+      - generic [aria-hidden] [ref=e238] [box=15,4704,31,31]: S
+      - generic [ref=e239] [box=53,4707,73,24]: ShopClass
+    - paragraph [ref=e240] [box=16,4748,343,16]: Bli me besim. Shit me mundësi.
+    - navigation "Lidhjet ndihmëse" [ref=e241] [box=16,4778,343,15]:
+      - link "Porositë" [ref=e242] [cursor=pointer] [box=16,4778,39,15]:
+        - /url: /account
+      - link "Bëhu shitës" [ref=e243] [cursor=pointer] [box=73,4778,56,15]:
+        - /url: /seller
+      - link "Na kontakto" [ref=e244] [cursor=pointer] [box=147,4778,61,15]:
+        - /url: mailto:support@shopclass.al

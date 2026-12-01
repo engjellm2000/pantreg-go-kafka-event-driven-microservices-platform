@@ -1,0 +1,9 @@
+# Opt-in profiling overlay (local only):
+#   docker compose -f docker-compose.yml -f docker-compose.profile.yml up -d orders
+#   go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=10
+services:
+  orders:
+    environment:
+      PPROF_ADDR: ":6060"
+    ports:
+      - "127.0.0.1:6060:6060"

@@ -1,0 +1,375 @@
+// Command load drives realistic traffic through the gateway and reports
+// latency percentiles per endpoint plus end-to-end order-saga latency
+// (checkout accepted -> order CONFIRMED).
+//
+// Local profile requirements: IDENTITY_DEV_EXPOSE_TOKENS=true and high
+// GATEWAY_*_LIMIT values (see .env), demo catalogue seeded. The harness makes
+// one admin (role granted via `docker compose exec identity-db psql`) to stock
+// products.
+//
+//	go run ./tests/load -scenario all -duration 60s -concurrency 32
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	mrand "math/rand/v2"
+	"net/http"
+	"net/http/cookiejar"
+	"os"
+	"os/exec"
+	"sort"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+var gateway string
+
+type stats struct {
+	mu        sync.Mutex
+	latencies map[string][]time.Duration
+	errors    map[string]int
+}
+
+func newStats() *stats {
+	return &stats{latencies: map[string][]time.Duration{}, errors: map[string]int{}}
+}
+
+func (s *stats) record(name string, d time.Duration, ok bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ok {
+		s.latencies[name] = append(s.latencies[name], d)
+	} else {
+		s.errors[name]++
+	}
+}
+
+func percentile(sorted []time.Duration, p float64) time.Duration {
+	if len(sorted) == 0 {
+		return 0
+	}
+	index := int(float64(len(sorted)-1) * p)
+	return sorted[index]
+}
+
+func (s *stats) report(elapsed time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	names := map[string]bool{}
+	for name := range s.latencies {
+		names[name] = true
+	}
+	for name := range s.errors {
+		names[name] = true
+	}
+	ordered := make([]string, 0, len(names))
+	for name := range names {
+		ordered = append(ordered, name)
+	}
+	sort.Strings(ordered)
+	fmt.Printf("%-22s %8s %8s %9s %9s %9s %7s\n", "endpoint", "ok", "rps", "p50", "p95", "p99", "errors")
+	for _, name := range ordered {
+		values := append([]time.Duration(nil), s.latencies[name]...)
+		sort.Slice(values, func(i, j int) bool { return values[i] < values[j] })
+		fmt.Printf("%-22s %8d %8.1f %9s %9s %9s %7d\n", name, len(values), float64(len(values))/elapsed.Seconds(),
+			percentile(values, .5).Round(time.Millisecond), percentile(values, .95).Round(time.Millisecond),
+			percentile(values, .99).Round(time.Millisecond), s.errors[name])
+	}
+}
+
+type client struct {
+	http *http.Client
+}
+
+func newClient() *client {
+	jar, _ := cookiejar.New(nil)
+	transport := &http.Transport{MaxIdleConns: 512, MaxIdleConnsPerHost: 512, IdleConnTimeout: 60 * time.Second}
+	return &client{http: &http.Client{Jar: jar, Transport: transport, Timeout: 30 * time.Second}}
+}
+
+func (c *client) do(method, path string, body any, headers map[string]string, out any) (int, error) {
+	var reader io.Reader
+	if body != nil {
+		raw, _ := json.Marshal(body)
+		reader = bytes.NewReader(raw)
+	}
+	request, err := http.NewRequest(method, gateway+path, reader)
+	if err != nil {
+		return 0, err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	for key, value := range headers {
+		request.Header.Set(key, value)
+	}
+	response, err := c.http.Do(request)
+	if err != nil {
+		return 0, err
+	}
+	defer response.Body.Close()
+	raw, _ := io.ReadAll(response.Body)
+	if out != nil && len(raw) > 0 {
+		_ = json.Unmarshal(raw, out)
+	}
+	if response.StatusCode >= 300 {
+		return response.StatusCode, fmt.Errorf("%s %s -> %d: %s", method, path, response.StatusCode, strings.TrimSpace(string(raw)))
+	}
+	return response.StatusCode, nil
+}
+
+func token() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func uuid() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	h := hex.EncodeToString(b)
+	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+}
+
+// account registers, verifies and signs in a fresh user.
+func account(email string) (*client, string, error) {
+	c := newClient()
+	password := "LoadTest!" + token()
+	var registered struct {
+		VerificationToken string `json:"verificationToken"`
+	}
+	if _, err := c.do("POST", "/v1/auth/register", map[string]string{"email": email, "password": password,
+		"firstName": "Load", "lastName": "Tester"}, nil, &registered); err != nil {
+		return nil, "", err
+	}
+	if registered.VerificationToken == "" {
+		return nil, "", fmt.Errorf("verification token not exposed; set IDENTITY_DEV_EXPOSE_TOKENS=true")
+	}
+	if _, err := c.do("POST", "/v1/auth/verify-email", map[string]string{"token": registered.VerificationToken}, nil, nil); err != nil {
+		return nil, "", err
+	}
+	if _, err := c.do("POST", "/v1/auth/login", map[string]string{"email": email, "password": password}, nil, nil); err != nil {
+		return nil, "", err
+	}
+	var me struct {
+		ID string `json:"id"`
+	}
+	_, err := c.do("GET", "/v1/auth/me", nil, nil, &me)
+	return c, me.ID, err
+}
+
+type product struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Currency string `json:"currency"`
+}
+
+func setup(customers int) ([]product, []*client, error) {
+	adminEmail := "admin-" + token() + "@load.test"
+	admin, _, err := account(adminEmail)
+	if err != nil {
+		return nil, nil, fmt.Errorf("admin account: %w", err)
+	}
+	grant := exec.Command("docker", "compose", "exec", "-T", "identity-db", "psql", "-U", "identity", "-d", "identity", "-c",
+		"INSERT INTO user_roles(user_id,role_name) SELECT id,'ADMIN' FROM users WHERE email='"+adminEmail+"' ON CONFLICT DO NOTHING")
+	if out, err := grant.CombinedOutput(); err != nil {
+		return nil, nil, fmt.Errorf("grant admin: %v %s", err, out)
+	}
+	var products []product
+	if _, err := admin.do("GET", "/v1/products?limit=100", nil, nil, &products); err != nil || len(products) == 0 {
+		return nil, nil, fmt.Errorf("no published products (seed the demo catalogue): %v", err)
+	}
+	usable := []product{}
+	for _, p := range products {
+		if p.Currency != "EUR" {
+			continue
+		}
+		if _, err := admin.do("PUT", "/v1/stock", map[string]any{"productId": p.ID, "onHandQuantity": 1_000_000}, nil, nil); err != nil {
+			return nil, nil, fmt.Errorf("stock %s: %w", p.ID, err)
+		}
+		usable = append(usable, p)
+	}
+	fmt.Printf("setup: %d stocked products\n", len(usable))
+	clients := make([]*client, customers)
+	var wg sync.WaitGroup
+	var failed atomic.Int32
+	sem := make(chan struct{}, 16)
+	for i := range clients {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(i int) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			c, _, err := account(fmt.Sprintf("customer-%d-%s@load.test", i, token()))
+			if err != nil {
+				failed.Add(1)
+				fmt.Fprintln(os.Stderr, "customer:", err)
+				return
+			}
+			clients[i] = c
+		}(i)
+	}
+	wg.Wait()
+	ready := []*client{}
+	for _, c := range clients {
+		if c != nil {
+			ready = append(ready, c)
+		}
+	}
+	fmt.Printf("setup: %d customers (%d failed)\n", len(ready), failed.Load())
+	return usable, ready, nil
+}
+
+var searchTerms = []string{"parfum", "telefon", "lattafa", "apple", "çantë", "iphone", "khamrah", "vanilje"}
+
+func browse(c *client, products []product, s *stats, deadline time.Time) {
+	for time.Now().Before(deadline) {
+		start := time.Now()
+		var name, path string
+		switch r := mrand.IntN(100); {
+		case r < 45:
+			name, path = "GET /v1/products", fmt.Sprintf("/v1/products?limit=24&offset=%d", mrand.IntN(4)*24)
+		case r < 70:
+			name, path = "GET /v1/products/{id}", "/v1/products/"+products[mrand.IntN(len(products))].ID
+		case r < 90:
+			name, path = "GET /v1/search", "/v1/search?q="+searchTerms[mrand.IntN(len(searchTerms))]+"&limit=24"
+		default:
+			name, path = "GET /v1/search/suggest", "/v1/search/suggestions?q="+searchTerms[mrand.IntN(len(searchTerms))][:3]
+		}
+		_, err := c.do("GET", path, nil, nil, nil)
+		s.record(name, time.Since(start), err == nil)
+	}
+}
+
+type pendingOrder struct {
+	checkoutID string
+	accepted   time.Time
+}
+
+// shopper places at most maxOrders orders and records saga latency.
+func shopper(c *client, products []product, s *stats, deadline time.Time, maxOrders int, sagaDone *sync.WaitGroup) {
+	pending := []pendingOrder{}
+	for placed := 0; placed < maxOrders && time.Now().Before(deadline); placed++ {
+		key := uuid()
+		lines := []map[string]any{{"productId": products[mrand.IntN(len(products))].ID, "quantity": 1}}
+		if mrand.IntN(2) == 0 {
+			second := products[mrand.IntN(len(products))].ID
+			if second != lines[0]["productId"] {
+				lines = append(lines, map[string]any{"productId": second, "quantity": 1})
+			}
+		}
+		start := time.Now()
+		var quote struct {
+			ID string `json:"id"`
+		}
+		_, err := c.do("POST", "/v1/quotes", map[string]any{"idempotencyKey": key, "currency": "EUR", "lines": lines},
+			map[string]string{"Idempotency-Key": key}, &quote)
+		s.record("POST /v1/quotes", time.Since(start), err == nil)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			continue
+		}
+		start = time.Now()
+		var checkout struct {
+			ID string `json:"id"`
+		}
+		_, err = c.do("POST", "/v1/checkouts", map[string]any{"quoteId": quote.ID, "paymentMethod": "COD",
+			"contact":  map[string]string{"name": "Load Tester", "email": "load@example.test", "phone": "+38344000000"},
+			"delivery": map[string]string{"address": "Rruga Load 1", "city": "Prishtine"}},
+			map[string]string{"Idempotency-Key": key}, &checkout)
+		s.record("POST /v1/checkouts", time.Since(start), err == nil)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			continue
+		}
+		pending = append(pending, pendingOrder{checkoutID: checkout.ID, accepted: time.Now()})
+	}
+	sagaDone.Add(1)
+	go func() {
+		defer sagaDone.Done()
+		timeout := time.Now().Add(3 * time.Minute)
+		for len(pending) > 0 && time.Now().Before(timeout) {
+			var orders []struct {
+				CheckoutID string `json:"checkoutId"`
+				Status     string `json:"status"`
+			}
+			if _, err := c.do("GET", "/v1/orders", nil, nil, &orders); err == nil {
+				byCheckout := map[string]string{}
+				for _, o := range orders {
+					byCheckout[o.CheckoutID] = o.Status
+				}
+				remaining := pending[:0]
+				for _, p := range pending {
+					switch byCheckout[p.checkoutID] {
+					case "CONFIRMED", "PAID":
+						s.record("saga checkout->CONFIRMED", time.Since(p.accepted), true)
+					case "FAILED", "CANCELLED", "PENDING_FRAUD_REVIEW":
+						fmt.Fprintf(os.Stderr, "saga ended in %s for checkout %s\n", byCheckout[p.checkoutID], p.checkoutID)
+						s.record("saga checkout->CONFIRMED", 0, false)
+					default:
+						remaining = append(remaining, p)
+					}
+				}
+				pending = remaining
+			}
+			time.Sleep(sagaPollInterval)
+		}
+		for _, p := range pending {
+			fmt.Fprintf(os.Stderr, "saga timed out for checkout %s\n", p.checkoutID)
+			s.record("saga checkout->CONFIRMED", 0, false)
+		}
+	}()
+}
+
+// sagaPollInterval is how often a shopper refreshes their order list.
+var sagaPollInterval = time.Second
+
+func main() {
+	flag.StringVar(&gateway, "gateway", "http://127.0.0.1:8080", "gateway base URL")
+	scenario := flag.String("scenario", "all", "browse | checkout | all")
+	duration := flag.Duration("duration", 60*time.Second, "test duration")
+	concurrency := flag.Int("concurrency", 32, "concurrent browse workers")
+	customers := flag.Int("customers", 120, "checkout customers (each places up to 3 orders)")
+	flag.DurationVar(&sagaPollInterval, "poll", time.Second, "how often each shopper polls GET /v1/orders while waiting for confirmation")
+	flag.Parse()
+
+	products, shoppers, err := setup(func() int {
+		if *scenario == "browse" {
+			return 0
+		}
+		return *customers
+	}())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	s := newStats()
+	deadline := time.Now().Add(*duration)
+	start := time.Now()
+	var workers, sagas sync.WaitGroup
+	if *scenario == "browse" || *scenario == "all" {
+		for i := 0; i < *concurrency; i++ {
+			workers.Add(1)
+			go func() { defer workers.Done(); browse(newClient(), products, s, deadline) }()
+		}
+	}
+	if *scenario == "checkout" || *scenario == "all" {
+		for _, c := range shoppers {
+			workers.Add(1)
+			go func(c *client) { defer workers.Done(); shopper(c, products, s, deadline, 3, &sagas) }(c)
+		}
+	}
+	workers.Wait()
+	elapsed := time.Since(start)
+	sagas.Wait()
+	fmt.Printf("\nscenario=%s duration=%s browse-concurrency=%d customers=%d\n", *scenario, elapsed.Round(time.Second), *concurrency, len(shoppers))
+	s.report(elapsed)
+}

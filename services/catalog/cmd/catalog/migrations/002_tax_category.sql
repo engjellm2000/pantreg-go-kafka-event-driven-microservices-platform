@@ -1,0 +1,3 @@
+-- VAT category of a listing: STANDARD 18%, REDUCED 8%, EXEMPT 0%.
+ALTER TABLE products ADD COLUMN IF NOT EXISTS tax_category TEXT NOT NULL DEFAULT 'STANDARD'
+  CHECK (tax_category IN ('STANDARD','REDUCED','EXEMPT'));
