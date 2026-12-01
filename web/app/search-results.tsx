@@ -159,6 +159,14 @@ export default function SearchResults({
     };
   }, [filters, initialFilters, initialQuery, retry]);
 
+  // Search sorts and filters prices within one currency. When every result
+  // shares a currency (the usual case: all EUR), use it implicitly rather
+  // than making the shopper pick it first.
+  function soleCurrency() {
+    const currencies = result?.facets?.currencies ?? [];
+    return currencies.length === 1 ? currencies[0].value : "";
+  }
+
   function applyPriceRange(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const minPrice = majorToMinor(minPriceDraft);
@@ -167,7 +175,8 @@ export default function SearchResults({
       setFilterError("Shkruaj një çmim të vlefshëm, zero ose më të madh.");
       return;
     }
-    if (!filters.currency && (minPrice || maxPrice)) {
+    const currency = filters.currency || soleCurrency();
+    if (!currency && (minPrice || maxPrice)) {
       setFilterError("Zgjidh monedhën përpara se të filtrosh sipas çmimit.");
       return;
     }
@@ -175,7 +184,7 @@ export default function SearchResults({
       setFilterError("Çmimi minimal nuk mund të jetë më i lartë se çmimi maksimal.");
       return;
     }
-    updateFilters({ minPrice, maxPrice });
+    updateFilters({ minPrice, maxPrice, ...(filters.currency || !(minPrice || maxPrice) ? {} : { currency }) });
   }
 
   function clearFilters() {
@@ -371,15 +380,8 @@ export default function SearchResults({
         <form className="border-t border-line pt-5" onSubmit={applyPriceRange} noValidate>
           <fieldset>
             <legend className={cn(legendClass, "float-left w-full")}>
-              Çmimi {filters.currency ? `(${filters.currency})` : ""}
+              Çmimi {filters.currency || soleCurrency() ? `(${filters.currency || soleCurrency()})` : ""}
             </legend>
-            {!filters.currency && (facets?.currencies.length ?? 0) === 1 ? (
-              <p className="clear-both mb-2 text-[12.5px] text-muted">
-                <button type="button" className="font-semibold text-brand-700 hover:underline" onClick={() => updateFilters({ currency: facets?.currencies[0]?.value ?? "" })}>
-                  Zgjidh {facets?.currencies[0]?.value}
-                </button>{" "}për të filtruar sipas çmimit.
-              </p>
-            ) : null}
             <div className="clear-both flex items-center gap-2">
               <label className="min-w-0 flex-1">
                 <span className="sr-only">Çmimi minimal</span>
@@ -506,12 +508,16 @@ export default function SearchResults({
                 id="search-sort"
                 className="h-10 w-auto min-w-0 text-[14px] font-medium"
                 value={filters.sort}
-                onChange={(event) => updateFilters({ sort: event.target.value as SortOrder })}
+                onChange={(event) => {
+                  const sort = event.target.value as SortOrder;
+                  const byPrice = sort === "price-asc" || sort === "price-desc";
+                  updateFilters({ sort, ...(byPrice && !filters.currency && soleCurrency() ? { currency: soleCurrency() } : {}) });
+                }}
               >
                 <option value="relevance">Më të përshtatshmet</option>
                 <option value="newest">Më të rejat</option>
-                <option value="price-asc" disabled={!filters.currency}>Çmimi: më i ulëti</option>
-                <option value="price-desc" disabled={!filters.currency}>Çmimi: më i larti</option>
+                <option value="price-asc" disabled={!filters.currency && !soleCurrency()}>Çmimi: më i ulëti</option>
+                <option value="price-desc" disabled={!filters.currency && !soleCurrency()}>Çmimi: më i larti</option>
                 <option value="name-asc">Emri: A–Z</option>
               </NativeSelect>
             </label>

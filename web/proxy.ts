@@ -12,6 +12,16 @@ function hex(size: number) {
 export function proxy(request: NextRequest) {
   // Old category links (/search?category=...) move to the cacheable path URL.
   // Only a bare category filter redirects; refined searches stay on /search.
+  // Next answers 500 when a dynamic segment has malformed percent-encoding.
+  if (request.nextUrl.pathname.startsWith("/products/") || request.nextUrl.pathname.startsWith("/merchants/")) {
+    try {
+      request.nextUrl.pathname.split("/").forEach((part) => decodeURIComponent(part));
+    } catch {
+      return new NextResponse("Bad Request", { status: 400 });
+    }
+    return NextResponse.next();
+  }
+
   // One URL (and one cache entry) per category: /c/Teknologji and
   // /c/fëmijë-bebe redirect to their lowercase, unaccented slugs.
   if (request.nextUrl.pathname.startsWith("/c/")) {
@@ -64,5 +74,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/api/:path*", "/search", "/c/:path*"],
+  matcher: ["/api/:path*", "/search", "/c/:path*", "/products/:path*", "/merchants/:path*"],
 };

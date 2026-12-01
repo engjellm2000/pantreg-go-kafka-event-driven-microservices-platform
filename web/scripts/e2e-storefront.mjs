@@ -198,6 +198,22 @@ async function journey(viewport) {
     });
   }
 
+  if (!viewport.mobile) {
+    await step("price sort works without choosing a currency first", async () => {
+      await go(`${base}/search?q=samsung`);
+      await sleep(1500);
+      const sortable = await evaluate(`!document.querySelector('#search-sort option[value="price-asc"]').disabled`);
+      assert(sortable, "price sort is disabled although all results share one currency");
+      await evaluate(`(() => { const select = document.querySelector("#search-sort");
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, "price-asc");
+        select.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+      await until(`location.search.includes("sort=price-asc") && location.search.includes("currency=EUR") && !document.querySelector("section[aria-busy='true']")`, "price-sorted results");
+      await sleep(800);
+      const prices = await evaluate(`[...document.querySelectorAll("main article")].map((a) => Number(a.querySelector(".tabular")?.textContent.replace(/[^0-9,]/g, "").replace(",", ".")))`);
+      assert(prices.length > 1 && prices.every((price, i) => i === 0 || prices[i - 1] <= price), `prices not ascending: ${prices.join(", ")}`);
+    });
+  }
+
   await step("product page shows VAT price, stock and adds to cart", async () => {
     await go(`${base}/products/${productId}`);
     await until(`document.body.innerText.includes("TVSH")`, "VAT note");

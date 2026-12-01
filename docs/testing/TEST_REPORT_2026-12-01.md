@@ -256,6 +256,17 @@ A 3 px bar at the top of the window shows while a client-side navigation is in f
 
 The browser E2E found that it initially never started for `next/link` clicks: Link calls `preventDefault()`, and the listener ran in the bubble phase. It now listens in the capture phase. The E2E clicks a real Link to the uncached search page and checks that the bar becomes active and then hides; 23/23 steps pass on three runs.
 
+## Customer features added
+
+| Feature | Change | Verified by |
+| --- | --- | --- |
+| Order history shows what was bought | `GET /v1/orders` and `/v1/orders/{id}` return `lines`: name, quantity, unit price and seller, recorded at order time, loaded in one query per page. The account cards show date, total, item thumbnails, item count and tracking; the order page lists items with the subtotal, shipping, discount, total and VAT breakdown. | `TestOrderListAndDetailIncludeLines` (Postgres), screenshots |
+| Ratings on product cards | New `GET /v1/reviews/summary?productIds=…` returns the exact average and count of approved reviews, up to 100 products per call. The storefront batches every card on a page into one cached `/api/reviews/summary` request. The product page now uses the exact numbers (before, they came from the latest 50 reviews only). | `TestSummaryAveragesOnlyApprovedReviews`, `TestSummaryProductIDs`, screenshots |
+| Price sorting | Price sort and the price range were disabled until a currency was chosen, although every result is in EUR. When results share one currency, the storefront now uses it automatically. | E2E: sorting "samsung" by price gives ascending prices |
+| Malformed URLs | `/products/…` and `/merchants/…` with broken percent-encoding return 400 instead of 500. | curl |
+
+**Kafka healthcheck follow-up:** with a 15 s timeout and 3 retries, three slow checks during image builds marked the broker unhealthy. That blocked `docker compose up` for its dependants and took the storefront down for a few minutes locally. The check now allows 30 s and 10 retries (about 10 minutes of tolerance); startup still probes every 3 s.
+
 ## Open items
 
 - **Load generator on the test host:** stress numbers past about 1,400 rps are limited by the shared 8-vCPU host and Docker Desktop's port forwarding, not by the services. A meaningful capacity test needs the load generator on separate hardware.
