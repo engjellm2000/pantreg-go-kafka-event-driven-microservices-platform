@@ -11,7 +11,9 @@ x-metrics-env: &metrics-env
   DB_STATEMENT_TIMEOUT_SECONDS: ${DB_STATEMENT_TIMEOUT_SECONDS:-30}
   # OpenTelemetry traces (platform/tracing). Set to an empty value to disable
   # export; any OTLP/HTTP collector works in place of the local Jaeger.
+  # TRACE_SAMPLE_RATIO keeps that fraction of orders (whole traces; 1 = all).
   OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT-http://jaeger:4318}
+  TRACE_SAMPLE_RATIO: ${TRACE_SAMPLE_RATIO-1}
 
 x-restart-policy: &restart-policy
   restart: unless-stopped

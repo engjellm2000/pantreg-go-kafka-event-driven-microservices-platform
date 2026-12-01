@@ -2,6 +2,7 @@ package tracing
 
 import (
 	"context"
+	"crypto/rand"
 	"testing"
 
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -51,4 +52,32 @@ func TestRootSpansJoinTheCorrelationTrace(t *testing.T) {
 	}
 	parent.End()
 	_ = trace.SpanFromContext(parentCtx)
+}
+
+// Every service makes the same decision for a trace ID, even when the
+// storefront proxy marked the incoming trace as sampled.
+func TestSamplerDecidesByTraceIDEverywhere(t *testing.T) {
+	sampler := Sampler(0.5)
+	kept := 0
+	for i := 0; i < 400; i++ {
+		var id trace.TraceID
+		_, _ = rand.Read(id[:])
+		remote := trace.ContextWithRemoteSpanContext(context.Background(), trace.NewSpanContext(trace.SpanContextConfig{
+			TraceID: id, SpanID: trace.SpanID{1}, TraceFlags: trace.FlagsSampled, Remote: true,
+		}))
+		fromProxy := sampler.ShouldSample(sdktrace.SamplingParameters{ParentContext: remote, TraceID: id}).Decision
+		asRoot := sampler.ShouldSample(sdktrace.SamplingParameters{ParentContext: context.Background(), TraceID: id}).Decision
+		if fromProxy != asRoot {
+			t.Fatalf("trace %s: decision differs between services", id)
+		}
+		if asRoot == sdktrace.RecordAndSample {
+			kept++
+		}
+	}
+	if kept < 100 || kept > 300 {
+		t.Fatalf("kept %d of 400 at ratio 0.5", kept)
+	}
+	if Sampler(1).ShouldSample(sdktrace.SamplingParameters{ParentContext: context.Background(), TraceID: trace.TraceID{1}}).Decision != sdktrace.RecordAndSample {
+		t.Fatal("ratio 1 dropped a trace")
+	}
 }

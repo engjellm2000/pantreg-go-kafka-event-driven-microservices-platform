@@ -3,8 +3,14 @@
 //
 // Export is opt-in: with OTEL_EXPORTER_OTLP_ENDPOINT unset (tests, local runs
 // without a collector) nothing is exported and spans cost almost nothing.
-// Standard OTEL_* variables (OTEL_TRACES_SAMPLER, OTEL_TRACES_SAMPLER_ARG,
-// OTEL_EXPORTER_OTLP_HEADERS, ...) are honoured by the SDK.
+// Standard OTEL_* variables (OTEL_EXPORTER_OTLP_HEADERS, ...) are honoured by
+// the SDK.
+//
+// Sampling: TRACE_SAMPLE_RATIO (0..1, default 1) keeps that fraction of
+// traces. The decision is a function of the trace ID, which every service
+// derives from the same correlation ID, so an order is traced in every
+// service or in none. Setting OTEL_TRACES_SAMPLER replaces this with the
+// SDK's standard samplers.
 //
 // An order travels through many services over Kafka, and its 32-hex
 // correlation ID travels with it in every event. Using that ID as the trace
@@ -18,6 +24,7 @@ import (
 	"encoding/hex"
 	"log/slog"
 	"os"
+	"strconv"
 	"sync"
 	"time"
 
@@ -49,14 +56,37 @@ func Init(serviceName string) {
 			return
 		}
 		res := resource.NewSchemaless(attribute.String("service.name", serviceName))
-		provider = sdktrace.NewTracerProvider(
+		options := []sdktrace.TracerProviderOption{
 			sdktrace.WithBatcher(exporter, sdktrace.WithBatchTimeout(2*time.Second)),
 			sdktrace.WithResource(res),
 			sdktrace.WithIDGenerator(correlationIDs{}),
-		)
+		}
+		ratio := sampleRatio()
+		if os.Getenv("OTEL_TRACES_SAMPLER") == "" {
+			options = append(options, sdktrace.WithSampler(Sampler(ratio)))
+		}
+		provider = sdktrace.NewTracerProvider(options...)
 		otel.SetTracerProvider(provider)
-		slog.Info("tracing enabled", "service", serviceName)
+		slog.Info("tracing enabled", "service", serviceName, "sample_ratio", ratio)
 	})
+}
+
+// Sampler keeps ratio of traces, decided by trace ID. A remote parent that
+// says "sampled" does not force sampling: the storefront proxy starts every
+// trace marked sampled without recording anything, so the decision is made
+// here, the same way in every service. A remote parent that was not sampled
+// stays unsampled, and local children follow their parent.
+func Sampler(ratio float64) sdktrace.Sampler {
+	byTraceID := sdktrace.TraceIDRatioBased(ratio)
+	return sdktrace.ParentBased(byTraceID, sdktrace.WithRemoteParentSampled(byTraceID))
+}
+
+func sampleRatio() float64 {
+	ratio, err := strconv.ParseFloat(os.Getenv("TRACE_SAMPLE_RATIO"), 64)
+	if err != nil || ratio < 0 || ratio > 1 {
+		return 1
+	}
+	return ratio
 }
 
 // Shutdown flushes buffered spans; call it when the process stops.
