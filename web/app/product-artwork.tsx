@@ -2,16 +2,15 @@
 
 import Image from "next/image";
 import { memo, useState } from "react";
+import { ImageOff } from "lucide-react";
 import type { StoreProduct } from "./cart-provider";
 import { safeProductImageUrls } from "./product-images";
 
-function categoryTone(category: string) {
-  const value = category.toLocaleLowerCase("sq");
-  if (value.includes("teknologji") || value.includes("technology")) return "olive";
-  if (value.includes("modë") || value.includes("mode") || value.includes("beauty") || value.includes("bukuri")) return "oxblood";
-  return "saddle";
-}
-
+/**
+ * Product image on a white tile (object-contain, so packshots are never cropped).
+ * Falls back to a neutral placeholder when the listing has no usable image.
+ * Callers size the wrapper; this fills it.
+ */
 function ProductArtwork({
   product,
   large = false,
@@ -27,10 +26,10 @@ function ProductArtwork({
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
 
   return (
-    <div className={`product-artwork art-${categoryTone(product.category)}${large ? " large" : ""}`} aria-hidden="true">
+    <div className="absolute inset-0 bg-white" aria-hidden="true">
       {imageUrl && failedImageUrl !== imageUrl ? (
         <Image
-          className="product-artwork-image"
+          className={large ? "object-contain p-4 sm:p-8" : "object-contain p-3"}
           src={imageUrl}
           alt=""
           fill
@@ -44,17 +43,10 @@ function ProductArtwork({
           }}
         />
       ) : (
-        <>
-          <span className="artwork-caption">SHOPCLASS <i /> {product.category}</span>
-          <svg viewBox="0 0 360 280" fill="none">
-            <circle className="artwork-ring" cx="188" cy="142" r="95" />
-            <circle className="artwork-disc" cx="188" cy="142" r="61" />
-            <path className="artwork-line" d="M37 200c51-43 92-64 151-58s97 31 137 3" />
-            <path className="artwork-line fine" d="M64 70c44 22 80 28 126 21 41-6 69-2 104 18" />
-            <path className="artwork-mark" d="M165 142h46m-23-23v46" />
-          </svg>
-          <span className="artwork-index">{product.merchantType === "OWN" ? "SC" : "MK"}</span>
-        </>
+        <div className="flex h-full flex-col items-center justify-center gap-2 bg-canvas text-line-strong">
+          <ImageOff className={large ? "size-12" : "size-8"} strokeWidth={1.5} />
+          {large && <span className="text-[13px] font-medium text-muted">Pa fotografi</span>}
+        </div>
       )}
     </div>
   );

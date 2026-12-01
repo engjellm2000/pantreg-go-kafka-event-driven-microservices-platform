@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ChevronLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 
@@ -39,9 +40,20 @@ function orderLabel(status: string) {
     PENDING_FINANCE_APPROVAL: "Në pritje të aprovimit për këste",
     CONFIRMED: "E konfirmuar — paguhet në dorëzim",
     PAID: "U pagua",
-    REFUNDED: "U rimbursoj",
+    REFUNDED: "U rimbursua",
     CANCELLED: "U anulua",
     FAILED: "Nuk u përfundua",
+  } as Record<string, string>)[status] ?? status;
+}
+
+function fulfilmentLabel(status: string) {
+  return ({
+    AWAITING_PAYMENT: "Po pret pagesën",
+    READY: "Gati për nisje",
+    DISPATCHED: "U nis",
+    IN_TRANSIT: "Në rrugë",
+    DELIVERED: "U dorëzua",
+    CANCELLED: "U anulua",
   } as Record<string, string>)[status] ?? status;
 }
 
@@ -205,6 +217,9 @@ export default function OrderDetailPage() {
   return (
     <main className="account-page">
       <section className="order-detail-shell">
+        <Link href="/account" className="mb-3 inline-flex items-center gap-1 text-[13.5px] font-semibold text-brand-700 hover:underline">
+          <ChevronLeft className="size-4" aria-hidden="true" /> Porositë e mia
+        </Link>
         <div className="panel-title">
           <h1>Porosia #{order.id.slice(0, 8).toUpperCase()}</h1>
           <div className="order-detail-heading-actions">
@@ -235,7 +250,7 @@ export default function OrderDetailPage() {
             {fulfilment ? (
               <div className="detail-card">
                 <dl>
-                  <div><dt>Statusi</dt><dd>{fulfilment.status}</dd></div>
+                  <div><dt>Statusi</dt><dd>{fulfilmentLabel(fulfilment.status)}</dd></div>
                   <div><dt>Kurier</dt><dd>{fulfilment.courier || "Po caktohet"}</dd></div>
                   {fulfilment.trackingNumber && <div><dt>Nr. gjurmimit</dt><dd className="tracking-copy">
                     <span>{fulfilment.trackingNumber}</span>

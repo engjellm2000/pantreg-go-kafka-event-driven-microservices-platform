@@ -1,0 +1,122 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "./components.css";
+
+/*
+ * ShopClass design tokens.
+ * Navy carries trust (links, primary actions, header), orange is reserved for
+ * "add to cart" and deals, green for stock and delivery. Neutrals are a cool
+ * slate so product photography stays the most colourful thing on the page.
+ */
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --color-ink: #0f172a;
+  --color-ink-soft: #334155;
+  --color-muted: #56667b;
+  --color-line: #e2e8f0;
+  --color-line-strong: #cbd5e1;
+  --color-canvas: #f6f7f9;
+  --color-surface: #ffffff;
+
+  --color-brand-50: #eef4fb;
+  --color-brand-100: #d8e6f6;
+  --color-brand-200: #b5d4f4;
+  --color-brand-500: #2563b0;
+  --color-brand-600: #185fa5;
+  --color-brand-700: #124c86;
+  --color-brand-800: #0c447c;
+  --color-brand-900: #042c53;
+
+  --color-cta-50: #fdf1ec;
+  --color-cta-500: #e0602f;
+  --color-cta-600: #c94f20;
+  --color-cta-700: #a8401a;
+
+  --color-success-50: #edf7e6;
+  --color-success-600: #3b6d11;
+  --color-success-700: #2e560d;
+  --color-warning-50: #fdf5e4;
+  --color-warning-600: #8a5a0b;
+  --color-danger-50: #fdeeee;
+  --color-danger-600: #b42323;
+  --color-danger-700: #911c1c;
+  --color-star: #e3a008;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.06), 0 1px 1px rgb(15 23 42 / 0.03);
+  --shadow-raised: 0 4px 16px rgb(15 23 42 / 0.08), 0 1px 3px rgb(15 23 42 / 0.06);
+  --shadow-popover: 0 12px 32px rgb(15 23 42 / 0.14), 0 2px 6px rgb(15 23 42 / 0.08);
+
+  --animate-fade-in: fade-in 160ms ease-out;
+  --animate-slide-in-right: slide-in-right 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-slide-in-left: slide-in-left 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-slide-up: slide-up 220ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes slide-in-right { from { transform: translateX(100%); } to { transform: translateX(0); } }
+  @keyframes slide-in-left { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+  @keyframes slide-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-canvas text-ink font-sans antialiased;
+    font-size: 15px;
+    line-height: 1.55;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-brand-100);
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  #main-content:focus {
+    outline: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 1ms !important;
+      transition-duration: 1ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@utility container-page {
+  width: 100%;
+  max-width: 1320px;
+  margin-inline: auto;
+  padding-inline: 1rem;
+  @media (width >= 640px) { padding-inline: 1.5rem; }
+  @media (width >= 1024px) { padding-inline: 2rem; }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}

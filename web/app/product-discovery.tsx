@@ -1,14 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import CartButton from "./cart-button";
 import type { StoreProduct } from "./cart-provider";
-import ProductArtwork from "./product-artwork";
 import { safeProductImageUrls } from "./product-images";
-import FavoriteButton from "./favorite-button";
-import ProductIdentity from "./product-identity";
-import ProductPrice from "./product-price";
+import ProductCard, { ProductGrid } from "./product-card";
+import { SectionHeading } from "./home-carousel";
 
 const recentProductsKey = "shopclass-recent-products";
 const maxRecentProducts = 8;
@@ -45,35 +41,13 @@ function readRecentProducts(): StoreProduct[] {
 
 function ProductCards({ products, previewMode = false }: { products: StoreProduct[]; previewMode?: boolean }) {
   return (
-    <div className="grid discovery-grid">
+    <ProductGrid className="xl:grid-cols-6 md:grid-cols-4">
       {products.map((product) => (
-        <article className="product-card" key={product.id}>
-          <Link
-            className="product-card-link"
-            href={`/products/${encodeURIComponent(product.id)}`}
-            aria-label={`Shiko ${product.name}`}
-          >
-            <ProductArtwork product={product} />
-            <span className={`merchant-badge ${product.merchantType === "OWN" ? "own" : ""}`}>
-              {product.merchantType === "OWN" ? "ShopClass" : "Partner"}
-            </span>
-          </Link>
-          <small className="product-category">{product.category}</small>
-          <h3><Link href={`/products/${encodeURIComponent(product.id)}`}>{product.name}</Link></h3>
-          <ProductIdentity product={product} compact />
-          <div className="buy">
-            <ProductPrice product={product} />
-            <div className="favorite-cart-actions">
-              <FavoriteButton product={product} compact />
-              <CartButton product={product} compact disabled={previewMode} />
-            </div>
-          </div>
-        </article>
+        <ProductCard key={product.id} product={product} previewMode={previewMode} />
       ))}
-    </div>
+    </ProductGrid>
   );
 }
-
 export default function ProductDiscovery({
   currentProduct,
   relatedProducts = [],
@@ -127,7 +101,7 @@ export default function ProductDiscovery({
   const recentProductIds = new Set(recentProducts.map((product) => product.id));
   const recommendations = relatedProducts
     .filter((product) => product.id !== currentProduct?.id && !recentProductIds.has(product.id))
-    .slice(0, 4);
+    .slice(0, 6);
 
   function clearRecentProducts() {
     try {
@@ -139,28 +113,32 @@ export default function ProductDiscovery({
   }
 
   return (
-    <>
+    <div className="space-y-10 empty:hidden">
       {recentProducts.length > 0 && (
-        <section className="product-discovery" aria-labelledby={`${idPrefix}-recent-title`}>
-          <div className="section-heading">
-            <h2 id={`${idPrefix}-recent-title`}>{recentTitle}</h2>
-            <p>{recentDescription}</p>
-            <button className="text-button recent-products-clear" type="button" onClick={clearRecentProducts}>
-              Pastro historikun
-            </button>
-          </div>
+        <section aria-labelledby={`${idPrefix}-recent-title`}>
+          <SectionHeading
+            id={`${idPrefix}-recent-title`}
+            title={recentTitle}
+            description={recentDescription}
+            action={
+              <button className="text-[13.5px] font-medium text-ink-soft underline-offset-4 hover:text-ink hover:underline" type="button" onClick={clearRecentProducts}>
+                Pastro historikun
+              </button>
+            }
+          />
           <ProductCards products={recentProducts} previewMode={previewMode} />
         </section>
       )}
       {recommendations.length > 0 && (
-        <section className="product-discovery" aria-labelledby={`${idPrefix}-related-title`}>
-          <div className="section-heading">
-            <h2 id={`${idPrefix}-related-title`}>{recommendationsTitle}</h2>
-            <p>{recommendationsDescription}</p>
-          </div>
+        <section aria-labelledby={`${idPrefix}-related-title`}>
+          <SectionHeading
+            id={`${idPrefix}-related-title`}
+            title={recommendationsTitle}
+            description={recommendationsDescription}
+          />
           <ProductCards products={recommendations} previewMode={previewMode} />
         </section>
       )}
-    </>
+    </div>
   );
 }

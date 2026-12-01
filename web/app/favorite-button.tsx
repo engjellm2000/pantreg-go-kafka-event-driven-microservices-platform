@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { Heart } from "lucide-react";
+import { cn } from "@/lib/cn";
 import type { StoreProduct } from "./cart-provider";
 import { useFavorites } from "./favorites-provider";
 
@@ -16,7 +18,15 @@ export default function FavoriteButton({
   const [saveFailed, setSaveFailed] = useState(false);
   const saved = isFavorite(product.id);
   const pending = pendingIds.includes(product.id);
-  const className = `favorite-button${compact ? " compact" : ""}${saved ? " saved" : ""}`;
+  const className = cn(
+    "inline-flex items-center justify-center gap-2 font-semibold transition-colors disabled:opacity-60",
+    compact
+      ? "size-9 rounded-full border border-line bg-surface/95 text-ink-soft shadow-card hover:text-cta-600"
+      : "h-12 rounded-md border border-line-strong bg-surface px-4 text-[14px] text-ink hover:border-ink-soft",
+    saved && "text-cta-600",
+  );
+  const icon = <Heart className={cn(compact ? "size-[18px]" : "size-5", saved && "fill-current")} aria-hidden="true" />;
+
   if (authStatus === "guest") {
     return (
       <Link
@@ -25,8 +35,8 @@ export default function FavoriteButton({
         aria-label={`Hyr për të ruajtur ${product.name} te lista e dëshirave`}
         title="Vetëm për llogari të regjistruara"
       >
-        <span aria-hidden="true">♡</span>
-        {!compact && <span>Hyr për ta ruajtur</span>}
+        {icon}
+        {!compact && <span>Ruaje</span>}
       </Link>
     );
   }
@@ -43,9 +53,9 @@ export default function FavoriteButton({
           : saved ? `Hiq ${product.name} nga dëshirat` : `Ruaj ${product.name} te dëshirat`}
       onClick={async () => setSaveFailed(!await toggleFavorite(product))}
     >
-      <span aria-hidden="true">{saved ? "♥" : "♡"}</span>
+      {icon}
       {!compact && <span>{saved ? "U ruajt" : "Ruaje"}</span>}
     </button>
-    {saveFailed && <small className="favorite-action-error" role="status">Lista nuk u përditësua. Provo përsëri.</small>}
+    {saveFailed && <small className="text-[12px] font-medium text-danger-600" role="status">Lista nuk u përditësua. Provo përsëri.</small>}
   </>;
 }

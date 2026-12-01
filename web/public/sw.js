@@ -1,4 +1,4 @@
-const cacheName = "shopclass-public-v1";
+const cacheName = "shopclass-public-v2";
 const publicNavigationPrefixes = ["/", "/search", "/products/"];
 const privateNavigationPrefixes = [
   "/api/",

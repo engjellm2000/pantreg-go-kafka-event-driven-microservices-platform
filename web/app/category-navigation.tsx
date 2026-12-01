@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, Menu } from "lucide-react";
 import { categoryHref, categoryTree } from "./category-tree";
 
 export default function CategoryNavigation() {
@@ -42,18 +43,17 @@ export default function CategoryNavigation() {
 
   return (
     <nav
-      className="site-nav"
-      aria-label="Navigimi kryesor"
+      className="relative"
+      aria-label="Kategoritë"
       ref={navigationRef}
       onKeyDown={(event) => {
         if (event.key === "Escape" && isOpen) {
           closeMenu();
-          event.currentTarget.querySelector<HTMLButtonElement>(".category-nav-trigger")?.focus();
+          event.currentTarget.querySelector<HTMLButtonElement>("[data-category-trigger]")?.focus();
         }
       }}
     >
       <div
-        className="category-nav"
         onPointerEnter={(event) => {
           if (event.pointerType !== "touch") {
             cancelClose();
@@ -72,7 +72,8 @@ export default function CategoryNavigation() {
         }}
       >
         <button
-          className="category-nav-trigger"
+          data-category-trigger
+          className="flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-md bg-brand-800 px-3.5 text-[13.5px] font-semibold text-white hover:bg-brand-900 aria-expanded:bg-brand-900"
           type="button"
           aria-expanded={isOpen}
           aria-controls="category-mega-panel"
@@ -85,10 +86,12 @@ export default function CategoryNavigation() {
             setIsOpen(true);
           }}
         >
-          Kategoritë <span aria-hidden="true">{isOpen ? "−" : "+"}</span>
+          <Menu className="size-4" aria-hidden="true" />
+          Të gjitha kategoritë
+          <ChevronDown className={`size-4 transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden="true" />
         </button>
         <div
-          className="category-mega-panel"
+          className="absolute left-0 top-full z-50 pt-1.5"
           id="category-mega-panel"
           hidden={!isOpen}
           onPointerEnter={cancelClose}
@@ -96,52 +99,53 @@ export default function CategoryNavigation() {
             if (event.pointerType !== "touch") scheduleClose();
           }}
         >
-          <div className="category-mega-content">
-            <div className="category-mega-departments">
-              <p className="category-mega-label">Shfleto departamentet</p>
+          <div className="flex w-[min(1000px,calc(100vw-4rem))] overflow-hidden rounded-lg border border-line bg-surface shadow-popover">
+            <div className="w-64 shrink-0 border-r border-line bg-canvas py-2">
+              <p className="px-4 pb-1 pt-2 text-[11.5px] font-semibold uppercase tracking-wide text-muted">Departamentet</p>
               <ul>
-                {categoryTree.map((department) => (
-                  <li key={department.name}>
-                    <Link
-                      className={department.name === activeDepartment.name ? "is-current" : ""}
-                      href={categoryHref(department.name)}
-                      onPointerEnter={(event) => {
-                        if (event.pointerType !== "touch") setActiveDepartment(department);
-                      }}
-                      onFocus={() => setActiveDepartment(department)}
-                    >
-                      {department.name}
-                      <span aria-hidden="true">→</span>
-                    </Link>
-                  </li>
-                ))}
+                {categoryTree.map((department) => {
+                  const current = department.name === activeDepartment.name;
+                  return (
+                    <li key={department.name}>
+                      <Link
+                        className={`flex items-center justify-between px-4 py-2.5 text-[14px] font-medium ${current ? "bg-surface text-brand-700" : "text-ink-soft hover:bg-surface hover:text-ink"}`}
+                        aria-current={current ? "true" : undefined}
+                        href={categoryHref(department.name)}
+                        onPointerEnter={(event) => {
+                          if (event.pointerType !== "touch") setActiveDepartment(department);
+                        }}
+                        onFocus={() => setActiveDepartment(department)}
+                      >
+                        {department.name}
+                        <ChevronRight className="size-4 opacity-60" aria-hidden="true" />
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
-            <div className="category-mega-detail">
-              <div className="category-mega-heading">
-                <div>
-                  <p className="category-mega-label">Eksploro</p>
-                  <h2>{activeDepartment.name}</h2>
-                </div>
-                <Link className="category-mega-all" href={categoryHref(activeDepartment.name)}>
-                  Shfleto të gjitha <span aria-hidden="true">→</span>
+            <div className="min-w-0 flex-1 p-6">
+              <div className="mb-5 flex items-center justify-between gap-4 border-b border-line pb-4">
+                <h2 className="text-lg font-bold text-ink">{activeDepartment.name}</h2>
+                <Link className="flex items-center gap-1 text-[13.5px] font-semibold text-brand-700 hover:underline" href={categoryHref(activeDepartment.name)}>
+                  Shiko të gjitha <ChevronRight className="size-4" aria-hidden="true" />
                 </Link>
               </div>
-              <div className="category-mega-groups">
+              <div className="grid grid-cols-3 gap-x-8 gap-y-6">
                 {activeDepartment.children?.map((category) => {
                   const categoryPath = `${activeDepartment.name} > ${category.name}`;
                   return (
-                    <section className="category-mega-group" key={categoryPath}>
-                      <h3>
-                        <Link href={categoryHref(categoryPath)}>{category.name}</Link>
+                    <section key={categoryPath}>
+                      <h3 className="mb-1.5 text-[14px] font-semibold text-ink">
+                        <Link className="hover:text-brand-700 hover:underline" href={categoryHref(categoryPath)}>{category.name}</Link>
                       </h3>
                       {category.children && (
-                        <ul>
+                        <ul className="space-y-1">
                           {category.children.map((subcategory) => {
                             const subcategoryPath = `${categoryPath} > ${subcategory.name}`;
                             return (
                               <li key={subcategoryPath}>
-                                <Link href={categoryHref(subcategoryPath)}>{subcategory.name}</Link>
+                                <Link className="text-[13.5px] text-muted hover:text-brand-700 hover:underline" href={categoryHref(subcategoryPath)}>{subcategory.name}</Link>
                               </li>
                             );
                           })}
@@ -151,18 +155,15 @@ export default function CategoryNavigation() {
                   );
                 })}
               </div>
-              <div className="category-mega-footer">
-                <Link href="/search">Shfleto katalogun <span aria-hidden="true">→</span></Link>
-                <Link href="/merchants">Lista e shitësve <span aria-hidden="true">→</span></Link>
-                <Link href="/seller">Apliko si shitës <span aria-hidden="true">→</span></Link>
+              <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 border-t border-line pt-4 text-[13.5px] font-medium">
+                <Link className="text-ink-soft hover:text-brand-700" href="/search">Shfleto katalogun</Link>
+                <Link className="text-ink-soft hover:text-brand-700" href="/merchants">Lista e dyqaneve</Link>
+                <Link className="text-ink-soft hover:text-brand-700" href="/seller">Apliko si shitës</Link>
               </div>
             </div>
           </div>
         </div>
       </div>
-      <Link href="/search">Produktet</Link>
-      <Link href="/merchants">Shitësit</Link>
-      <Link href="/seller">Për shitësit</Link>
     </nav>
   );
 }

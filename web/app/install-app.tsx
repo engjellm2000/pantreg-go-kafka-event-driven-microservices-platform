@@ -43,7 +43,7 @@ export default function InstallApp() {
   }
 
   return (
-    <button className="install-app-button" type="button" onClick={() => void installApp()}>
+    <button className="fixed bottom-4 right-4 z-40 rounded-full bg-brand-800 px-4 py-2.5 text-[13.5px] font-semibold text-white shadow-raised hover:bg-brand-900" type="button" onClick={() => void installApp()}>
       Instalo aplikacionin
     </button>
   );

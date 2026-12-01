@@ -6,36 +6,28 @@ import ServiceWorkerRegister from "./service-worker-register";
 import OfflineStatus from "./offline-status";
 import InstallApp from "./install-app";
 import { FavoritesProvider } from "./favorites-provider";
-import "./styles.css";
-import "./commerce.css";
+import { Toaster } from "sonner";
+import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "ShopClass | Zbulo diçka tënden.", template: "%s | ShopClass" },
+  title: { default: "ShopClass | Blej online nga dyqane të verifikuara", template: "%s | ShopClass" },
   description: "Zbulo produktet e ShopClass dhe dyqaneve partnere të miratuara. Shiko shitësin dhe çmimin, pastaj zgjidh me qetësi.",
   alternates: { canonical: "/", languages: { sq: "/" } },
 };
 
-const visualWorldContract = `<!--
-THESIS: ShopClass is a clear Albanian marketplace with the warmth and restraint of well-kept leather goods, not a generic mint commerce template.
-OWN-WORLD: Parchment, saddle leather, espresso, olive, oxblood, and aged brass; shared color roles carry across every storefront and account surface.
-STORY: Customers browse approved marketplace listings and see seller and price, while the same calm hierarchy supports checkout, order tracking, sellers, and administrators.
-FIRST VIEWPORT: A quiet parchment header; an Albanian marketplace promise and search action at left; catalog-derived listing cards on a tonal leather stage at right, clearly labeled as examples in preview mode.
-FORM: User-pinned old-money leather palette overrides direction seed 71869849; applied to the existing light marketplace, with a real catalog rather than lifestyle imagery or invented proof.
--->`;
-
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="sq" data-scroll-behavior="smooth">
-      <body>
+      <body className="flex min-h-dvh flex-col">
         <ServiceWorkerRegister />
         <OfflineStatus />
         <InstallApp />
-        <template dangerouslySetInnerHTML={{ __html: visualWorldContract }} />
         <CartProvider>
           <FavoritesProvider>
             <SiteHeader />
-            <div id="main-content" tabIndex={-1}>{children}</div>
+            <div id="main-content" tabIndex={-1} className="flex-1">{children}</div>
             <SiteFooter />
+            <Toaster position="top-center" richColors closeButton containerAriaLabel="Njoftimet" toastOptions={{ duration: 3500, closeButtonAriaLabel: "Mbyll njoftimin" }} />
           </FavoritesProvider>
         </CartProvider>
       </body>

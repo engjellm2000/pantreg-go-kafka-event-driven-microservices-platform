@@ -1,3 +1,4 @@
+import { enrichSearchItems } from "./catalog";
 import { isSearchResponse, type SearchResponse } from "./search-types";
 
 const searchParameters = [
@@ -29,9 +30,12 @@ export async function loadSearchResults(
     const response = await fetch(target, { cache: "no-store" });
     if (!response.ok) return { data: null, unavailable: true, cursor: "" };
     const payload: unknown = await response.json();
-    return isSearchResponse(payload)
-      ? { data: payload, unavailable: false, cursor: response.headers.get("X-Next-Cursor") ?? "" }
-      : { data: null, unavailable: true, cursor: "" };
+    if (!isSearchResponse(payload)) return { data: null, unavailable: true, cursor: "" };
+    return {
+      data: { ...payload, items: await enrichSearchItems(payload.items) },
+      unavailable: false,
+      cursor: response.headers.get("X-Next-Cursor") ?? "",
+    };
   } catch {
     return { data: null, unavailable: true, cursor: "" };
   }

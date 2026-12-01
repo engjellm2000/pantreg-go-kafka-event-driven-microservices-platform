@@ -1,130 +1,133 @@
 "use client";
 
-import { Children, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import useEmblaCarousel from "embla-carousel-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Children, useCallback, useEffect, useState, type ReactNode } from "react";
+import { cn } from "@/lib/cn";
 
+/**
+ * Horizontal shelf built on Embla: swipe on touch, arrow buttons on desktop,
+ * optional dots for banner-style slides. `slideClassName` controls how many
+ * slides are visible per breakpoint.
+ */
 export default function HomeCarousel({
   id,
   label,
   children,
-  trackClassName = "",
+  slideClassName = "basis-[46%] sm:basis-[31%] lg:basis-[23.5%] xl:basis-[19%]",
   showDots = false,
+  autoHeight = false,
 }: {
   id: string;
   label: string;
   children: ReactNode;
-  trackClassName?: string;
+  slideClassName?: string;
   showDots?: boolean;
+  autoHeight?: boolean;
 }) {
   const slides = Children.toArray(children);
-  const trackRef = useRef<HTMLDivElement>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [canScrollBack, setCanScrollBack] = useState(false);
-  const [canScrollForward, setCanScrollForward] = useState(slides.length > 1);
+  const [viewportRef, embla] = useEmblaCarousel({ align: "start", containScroll: "trimSnaps", skipSnaps: true });
+  const [selected, setSelected] = useState(0);
+  const [snaps, setSnaps] = useState<number[]>([]);
+  const [canPrev, setCanPrev] = useState(false);
+  const [canNext, setCanNext] = useState(false);
 
-  const updatePosition = useCallback(() => {
-    const track = trackRef.current;
-    if (!track) return;
-
-    const trackBounds = track.getBoundingClientRect();
-    const visibleIndex = Array.from(track.children).findIndex((slide) =>
-      slide.getBoundingClientRect().right > trackBounds.left + 2);
-
-    setActiveIndex(Math.max(0, visibleIndex));
-    setCanScrollBack(track.scrollLeft > 2);
-    setCanScrollForward(track.scrollLeft + track.clientWidth < track.scrollWidth - 2);
-  }, []);
+  const sync = useCallback(() => {
+    if (!embla) return;
+    setSelected(embla.selectedScrollSnap());
+    setSnaps(embla.scrollSnapList());
+    setCanPrev(embla.canScrollPrev());
+    setCanNext(embla.canScrollNext());
+  }, [embla]);
 
   useEffect(() => {
-    const track = trackRef.current;
-    if (!track) return;
-    let frame = 0;
-    const schedulePositionUpdate = () => {
-      window.cancelAnimationFrame(frame);
-      frame = window.requestAnimationFrame(updatePosition);
-    };
-
-    track.addEventListener("scroll", schedulePositionUpdate, { passive: true });
-    window.addEventListener("resize", schedulePositionUpdate);
-    updatePosition();
+    if (!embla) return;
+    embla.on("select", sync).on("reInit", sync);
+    const frame = window.requestAnimationFrame(sync);
     return () => {
       window.cancelAnimationFrame(frame);
-      track.removeEventListener("scroll", schedulePositionUpdate);
-      window.removeEventListener("resize", schedulePositionUpdate);
+      embla.off("select", sync).off("reInit", sync);
     };
-  }, [updatePosition]);
-
-  function scrollToSlide(index: number) {
-    const track = trackRef.current;
-    const slide = track?.children[index] as HTMLElement | undefined;
-    if (!track || !slide) return;
-
-    const distance = slide.getBoundingClientRect().left - track.getBoundingClientRect().left;
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    track.scrollBy({ left: distance, behavior: reduceMotion ? "auto" : "smooth" });
-  }
+  }, [embla, sync]);
 
   return (
-    <div className="home-carousel" role="region" aria-label={label} aria-roledescription="karusel">
-      {slides.length > 1 && (
-        <div className="home-carousel-controls">
-          {showDots && (
-            <div className="home-carousel-dots" role="group" aria-label="Zgjidh fushatën">
-              {slides.map((slide, index) => (
-                <button
-                  type="button"
-                  className="home-carousel-dot"
-                  key={index}
-                  aria-label={`Shko te rrëshqitja ${index + 1}`}
-                  aria-pressed={activeIndex === index}
-                  aria-controls={`${id}-track`}
-                  onClick={() => scrollToSlide(index)}
-                />
-              ))}
+    <div className="relative" role="region" aria-label={label} aria-roledescription="karusel">
+      <div className="overflow-hidden" ref={viewportRef} id={`${id}-track`}>
+        <div className={cn("-ml-3 flex touch-pan-y sm:-ml-4", autoHeight ? "items-start" : "items-stretch")}>
+          {slides.map((slide, index) => (
+            <div
+              className={cn("min-w-0 shrink-0 grow-0 pl-3 sm:pl-4 [&>*]:h-full", slideClassName)}
+              key={index}
+              role="group"
+              aria-roledescription="rrëshqitje"
+              aria-label={`${index + 1} nga ${slides.length}`}
+            >
+              {slide}
             </div>
-          )}
-          <div className="home-carousel-arrows">
+          ))}
+        </div>
+      </div>
+      {slides.length > 1 && (
+        <>
+          <button
+            className="absolute -left-3 top-[38%] z-10 hidden size-10 -translate-y-1/2 place-items-center rounded-full border border-line bg-surface text-ink shadow-raised transition-opacity hover:bg-canvas disabled:pointer-events-none disabled:opacity-0 md:grid"
+            type="button"
+            aria-label={`Më parë: ${label}`}
+            aria-controls={`${id}-track`}
+            disabled={!canPrev}
+            onClick={() => embla?.scrollPrev()}
+          >
+            <ChevronLeft className="size-5" aria-hidden="true" />
+          </button>
+          <button
+            className="absolute -right-3 top-[38%] z-10 hidden size-10 -translate-y-1/2 place-items-center rounded-full border border-line bg-surface text-ink shadow-raised transition-opacity hover:bg-canvas disabled:pointer-events-none disabled:opacity-0 md:grid"
+            type="button"
+            aria-label={`Më pas: ${label}`}
+            aria-controls={`${id}-track`}
+            disabled={!canNext}
+            onClick={() => embla?.scrollNext()}
+          >
+            <ChevronRight className="size-5" aria-hidden="true" />
+          </button>
+        </>
+      )}
+      {showDots && snaps.length > 1 && (
+        <div className="mt-3 flex justify-center gap-1.5" role="group" aria-label="Zgjidh rrëshqitjen">
+          {snaps.map((_, index) => (
             <button
-              className="home-carousel-arrow"
               type="button"
-              aria-label={`Rrëshqitja e mëparshme: ${label}`}
+              key={index}
+              className={cn("h-2 rounded-full transition-all", selected === index ? "w-6 bg-brand-700" : "w-2 bg-line-strong hover:bg-muted")}
+              aria-label={`Shko te rrëshqitja ${index + 1}`}
+              aria-pressed={selected === index}
               aria-controls={`${id}-track`}
-              disabled={!canScrollBack}
-              onClick={() => scrollToSlide(Math.max(0, activeIndex - 1))}
-            >
-              <span aria-hidden="true">←</span>
-            </button>
-            <button
-              className="home-carousel-arrow"
-              type="button"
-              aria-label={`Rrëshqitja tjetër: ${label}`}
-              aria-controls={`${id}-track`}
-              disabled={!canScrollForward}
-              onClick={() => scrollToSlide(Math.min(slides.length - 1, activeIndex + 1))}
-            >
-              <span aria-hidden="true">→</span>
-            </button>
-          </div>
+              onClick={() => embla?.scrollTo(index)}
+            />
+          ))}
         </div>
       )}
-      <div
-        className={`home-carousel-track ${trackClassName}`.trim()}
-        id={`${id}-track`}
-        ref={trackRef}
-        tabIndex={0}
-        aria-label={label}
-      >
-        {slides.map((slide, index) => (
-          <div
-            className="home-carousel-item"
-            key={index}
-            role="group"
-            aria-roledescription="rrëshqitje"
-            aria-label={`${index + 1} nga ${slides.length}`}
-          >
-            {slide}
-          </div>
-        ))}
+    </div>
+  );
+}
+
+export function SectionHeading({
+  id,
+  title,
+  description,
+  action,
+}: {
+  id?: string;
+  title: ReactNode;
+  description?: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="mb-4 flex items-end justify-between gap-4">
+      <div className="min-w-0">
+        <h2 id={id} className="text-xl font-bold tracking-tight text-ink sm:text-[22px]">{title}</h2>
+        {description && <p className="mt-0.5 text-[13.5px] text-muted">{description}</p>}
       </div>
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   );
 }

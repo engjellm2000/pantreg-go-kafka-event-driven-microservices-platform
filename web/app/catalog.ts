@@ -362,3 +362,33 @@ export async function getProduct(productId: string): Promise<{ product: StorePro
     return { product: previewResult(productId).product, previewMode: true };
   }
 }
+
+/**
+ * The search index stores no imagery or presentation details, so result cards
+ * would show placeholders. Fill the missing display fields from the (cached)
+ * catalog product lookups. Prices, sellers and ranking stay as search returned
+ * them; a failed lookup leaves that item unchanged.
+ */
+export async function enrichSearchItems<T extends StoreProduct>(items: T[]): Promise<T[]> {
+  const lookups = await Promise.all(items.map(async (item) => {
+    if (item.imageUrls?.length) return null;
+    try {
+      const { product, previewMode } = await getProduct(item.id);
+      return previewMode ? null : product;
+    } catch {
+      return null;
+    }
+  }));
+  return items.map((item, index) => {
+    const product = lookups[index];
+    if (!product) return item;
+    return {
+      ...item,
+      imageUrls: item.imageUrls?.length ? item.imageUrls : product.imageUrls,
+      brandName: item.brandName ?? product.brandName,
+      compareAtPriceMinor: item.compareAtPriceMinor ?? product.compareAtPriceMinor,
+      estimatedDeliveryMinBusinessDays: item.estimatedDeliveryMinBusinessDays ?? product.estimatedDeliveryMinBusinessDays,
+      estimatedDeliveryMaxBusinessDays: item.estimatedDeliveryMaxBusinessDays ?? product.estimatedDeliveryMaxBusinessDays,
+    };
+  });
+}

@@ -50,7 +50,7 @@ export function UserRoles() {
   }
 
   return <section>
-    <h3 className="admin-section-heading">Rolet e stafit</h3>
+    <h2 className="admin-section-heading">Rolet e stafit</h2>
     <form className="order-actions" onSubmit={lookup}>
       <input type="email" required placeholder="email@shembull.com" value={email} onChange={(event) => setEmail(event.currentTarget.value)} />
       <button className="outline-button" type="submit">Kërko</button>
@@ -118,7 +118,7 @@ export function Coupons() {
   }
 
   return <section>
-    <h3 className="admin-section-heading">Kuponët</h3>
+    <h2 className="admin-section-heading">Kuponët</h2>
     <form className="order-actions" onSubmit={create}>
       <input name="code" required maxLength={40} placeholder="KODI" pattern="[A-Za-z0-9_-]+" />
       <select name="kind" defaultValue="percent"><option value="percent">%</option><option value="amount">€</option></select>

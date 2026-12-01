@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { ArrowRight, ArrowUpLeft, Search } from "lucide-react";
 import { formatPrice } from "./format-price";
 import ProductArtwork from "./product-artwork";
 import { isSearchSuggestionList, type SearchProduct } from "./search-types";
@@ -30,7 +31,13 @@ function getRelatedQueries(query: string) {
   );
 }
 
-export default function SearchBox() {
+export default function SearchBox({ idSuffix = "" }: { idSuffix?: string }) {
+  const ids = {
+    input: `site-search-input${idSuffix}`,
+    list: `site-search-suggestions${idSuffix}`,
+    query: (index: number) => `search-query-option${idSuffix}-${index}`,
+    product: (index: number) => `search-product-option${idSuffix}-${index}`,
+  };
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<SearchProduct[]>([]);
@@ -45,8 +52,8 @@ export default function SearchBox() {
   const activeDescendant = activeIndex < 0
     ? undefined
     : activeIndex < relatedQueries.length
-      ? `search-query-option-${activeIndex}`
-      : `search-product-option-${activeIndex - relatedQueries.length}`;
+      ? ids.query(activeIndex)
+      : ids.product(activeIndex - relatedQueries.length);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -158,61 +165,59 @@ export default function SearchBox() {
   }
 
   return (
-    <form className="site-search" role="search" onSubmit={submit} onBlur={handleBlur} onFocus={keepOpen}>
-      <label className="sr-only" htmlFor="site-search-input">Kërko produkte</label>
-      <input
-        id="site-search-input"
-        className="site-search-input"
-        type="search"
-        autoComplete="off"
-        placeholder="Kërko produkte"
-        value={query}
-        onChange={(event) => updateQuery(event.target.value)}
-        onFocus={() => {
-          if (Array.from(query.trim()).length >= 2 && optionCount > 0) setIsOpen(true);
-        }}
-        onKeyDown={handleKeyDown}
-        role="combobox"
-        aria-autocomplete="list"
-        aria-expanded={isOpen}
-        aria-controls={isOpen ? "site-search-suggestions" : undefined}
-        aria-activedescendant={activeDescendant}
-      />
-      <button className="site-search-submit" type="submit" aria-label="Shfaq rezultatet e kërkimit">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-          <circle cx="10.8" cy="10.8" r="6.8" />
-          <path d="m16 16 4.5 4.5" />
-        </svg>
-      </button>
+    <form className="relative w-full" role="search" onSubmit={submit} onBlur={handleBlur} onFocus={keepOpen}>
+      <label className="sr-only" htmlFor={ids.input}>Kërko produkte</label>
+      <div className="flex h-11 w-full overflow-hidden rounded-md border-2 border-brand-700 bg-surface focus-within:ring-3 focus-within:ring-brand-600/20">
+        <input
+          id={ids.input}
+          className="min-w-0 flex-1 bg-transparent px-3.5 text-[15px] text-ink placeholder:text-muted focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+          type="search"
+          autoComplete="off"
+          placeholder="Kërko produkte, marka ose dyqane"
+          value={query}
+          onChange={(event) => updateQuery(event.target.value)}
+          onFocus={() => {
+            if (Array.from(query.trim()).length >= 2 && optionCount > 0) setIsOpen(true);
+          }}
+          onKeyDown={handleKeyDown}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? ids.list : undefined}
+          aria-activedescendant={activeDescendant}
+        />
+        <button
+          className="grid w-12 shrink-0 place-items-center bg-brand-700 text-white hover:bg-brand-800 focus-visible:outline-offset-[-4px] focus-visible:outline-white"
+          type="submit"
+          aria-label="Shfaq rezultatet e kërkimit"
+        >
+          <Search className="size-5" aria-hidden="true" />
+        </button>
+      </div>
       {isOpen && (
-        <div className="search-suggestions">
-          <p className="search-suggestions-title" aria-live="polite">
+        <div className="absolute inset-x-0 top-full z-50 mt-1.5 overflow-hidden rounded-lg border border-line bg-surface shadow-popover">
+          <p className="border-b border-line px-4 py-2 text-[12px] font-semibold uppercase tracking-wide text-muted" aria-live="polite">
             {loading ? "Po kërkojmë…" : error ? "Produktet s’u ngarkuan." : optionCount ? "Sugjerime" : "Nuk gjetëm përputhje."}
           </p>
-          <ul id="site-search-suggestions" role="listbox" aria-label="Sugjerime produktesh">
+          <ul id={ids.list} role="listbox" aria-label="Sugjerime produktesh" className="max-h-[60vh] overflow-y-auto py-1">
             {relatedQueries.length > 0 && (
               <>
-                <li className="search-suggestions-group" role="presentation">Kërkime të lidhura</li>
+                <li className="px-4 pb-1 pt-2 text-[12px] font-medium text-muted" role="presentation">Kërkime të lidhura</li>
                 {relatedQueries.map((relatedQuery, index) => {
                   const optionIndex = index;
                   return (
                     <li key={relatedQuery}>
                       <Link
-                        id={`search-query-option-${optionIndex}`}
-                        className="suggestion-query"
+                        id={ids.query(optionIndex)}
+                        className="flex items-center gap-3 px-4 py-2 text-[14px] text-ink hover:bg-canvas aria-selected:bg-brand-50"
                         href={`/search?q=${encodeURIComponent(relatedQuery)}`}
                         role="option"
                         aria-selected={activeIndex === optionIndex}
                         onClick={() => setIsOpen(false)}
                       >
-                        <span className="suggestion-query-icon" aria-hidden="true">
-                          <svg viewBox="0 0 24 24" fill="none">
-                            <circle cx="10.8" cy="10.8" r="6.8" />
-                            <path d="m16 16 4.5 4.5" />
-                          </svg>
-                        </span>
-                        <span className="suggestion-copy"><strong>{relatedQuery}</strong></span>
-                        <span className="suggestion-query-action">Kërko</span>
+                        <Search className="size-4 text-muted" aria-hidden="true" />
+                        <span className="flex-1 font-medium">{relatedQuery}</span>
+                        <ArrowUpLeft className="size-4 text-muted" aria-hidden="true" />
                       </Link>
                     </li>
                   );
@@ -220,44 +225,47 @@ export default function SearchBox() {
               </>
             )}
             {suggestions.length > 0 && relatedQueries.length > 0 && (
-              <li className="search-suggestions-group" role="presentation">Produkte që përputhen</li>
+              <li className="px-4 pb-1 pt-3 text-[12px] font-medium text-muted" role="presentation">Produkte që përputhen</li>
             )}
             {suggestions.map((product, index) => {
               const optionIndex = relatedQueries.length + index;
               return (
                 <li key={product.id}>
                   <Link
-                    id={`search-product-option-${index}`}
+                    id={ids.product(index)}
+                    className="flex items-center gap-3 px-4 py-2 hover:bg-canvas aria-selected:bg-brand-50"
                     href={`/products/${encodeURIComponent(product.id)}`}
                     role="option"
                     aria-selected={activeIndex === optionIndex}
                     onClick={() => setIsOpen(false)}
                   >
-                    <span className="suggestion-thumbnail" aria-hidden="true">
+                    <span className="relative size-11 shrink-0 overflow-hidden rounded-md border border-line bg-white" aria-hidden="true">
                       <ProductArtwork product={product} />
                     </span>
-                    <span className="suggestion-copy">
-                      <strong>{product.name}</strong>
-                      <small>{product.category} · {product.merchantName}</small>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[14px] font-medium text-ink">{product.name}</span>
+                      <span className="block truncate text-[12.5px] text-muted">{product.category} · {product.merchantName}</span>
                     </span>
-                    <span className="suggestion-price">{formatPrice(product.priceMinor, product.currency)}</span>
+                    <span className="tabular shrink-0 text-[14px] font-bold text-ink">{formatPrice(product.priceMinor, product.currency)}</span>
                   </Link>
                 </li>
               );
             })}
           </ul>
-          <button className="search-all-results" type="button" onClick={showAllResults}>
-            Shfaq të gjitha rezultatet <span aria-hidden="true">→</span>
-          </button>
-          {error && (
-            <button
-              className="search-suggestions-retry"
-              type="button"
-              onClick={() => setRetry((current) => current + 1)}
-            >
-              Provo sugjerimet përsëri
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-canvas px-4 py-2.5">
+            <button className="flex items-center gap-1 text-[13.5px] font-semibold text-brand-700 hover:underline" type="button" onClick={showAllResults}>
+              Shfaq të gjitha rezultatet <ArrowRight className="size-4" aria-hidden="true" />
             </button>
-          )}
+            {error && (
+              <button
+                className="text-[13px] font-medium text-ink-soft underline"
+                type="button"
+                onClick={() => setRetry((current) => current + 1)}
+              >
+                Provo sugjerimet përsëri
+              </button>
+            )}
+          </div>
         </div>
       )}
     </form>

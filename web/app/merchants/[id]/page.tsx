@@ -47,14 +47,6 @@ export async function generateMetadata({
   };
 }
 
-const directionContract = `<!--
-THESIS: An approved seller becomes a browsable destination, not a merchant filter with no identity.
-OWN-WORLD: ShopClass parchment, espresso, aged-brass diamond portraits, and the existing search controls.
-STORY: Shoppers recognize the store, refine its real listings, and continue to product details.
-FIRST VIEWPORT: Store portrait and name lead the catalog; the listing count anchors the opposite edge.
-FORM: Extension of the merchant directory and catalog search, preserving their established composition and behavior.
--->`;
-
 export default async function MerchantStorefrontPage({
   params,
   searchParams,
@@ -103,17 +95,18 @@ export default async function MerchantStorefrontPage({
   if (!storefront && !directory.unavailable && !initial.unavailable) notFound();
   if (!storefront) {
     return (
-      <main className="merchant-storefront-unavailable">
-        <h1>Dyqani nuk mund të ngarkohet</h1>
-        <p>Informacioni i dyqanit nuk është i disponueshëm tani. Provo përsëri pas pak.</p>
-        <Link className="text-button" href="/merchants">Kthehu te shitësit</Link>
+      <main className="container-page py-10">
+        <div className="mx-auto max-w-lg rounded-xl border border-line bg-surface p-8 text-center">
+          <h1 className="text-xl font-bold text-ink">Dyqani nuk mund të ngarkohet</h1>
+          <p className="mt-1 text-[14px] text-muted">Informacioni i dyqanit nuk është i disponueshëm tani. Provo përsëri pas pak.</p>
+          <Link className="mt-4 inline-block text-[14px] font-semibold text-brand-700 hover:underline" href="/merchants">Kthehu te dyqanet</Link>
+        </div>
       </main>
     );
   }
 
   return (
     <>
-      <template dangerouslySetInnerHTML={{ __html: directionContract }} />
       <SearchResults
         key={storefront.id}
         initialQuery=""

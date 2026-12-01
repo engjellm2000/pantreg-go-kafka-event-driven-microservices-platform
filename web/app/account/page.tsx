@@ -12,6 +12,10 @@ import ProductIdentity from "../product-identity";
 import ProductPrice from "../product-price";
 import type { StoreProduct } from "../cart-provider";
 import { SecurityPanel } from "./security-panel";
+import {
+  BellRing, ChevronRight, FileText, Heart, KeyRound, LifeBuoy, MapPin, Package, RotateCcw, ShieldCheck, Star, Store, UserRound,
+  type LucideIcon,
+} from "lucide-react";
 
 type Tab = "profile" | "orders" | "saved" | "reviews" | "stock-alerts" | "invoices" | "returns" | "addresses" | "password" | "security" | "support";
 type ReturnRequest = {
@@ -24,18 +28,18 @@ type ReturnRequest = {
   createdAt: string;
 };
 
-const tabs: { id: Tab; label: string; icon: string }[] = [
-  { id: "profile", label: "Të dhënat personale", icon: "♙" },
-  { id: "orders", label: "Porositë", icon: "□" },
-  { id: "saved", label: "Lista e dëshirave", icon: "♡" },
-  { id: "reviews", label: "Vlerësimet", icon: "★" },
-  { id: "stock-alerts", label: "Njoftimet e stokut", icon: "↻" },
-  { id: "invoices", label: "Faturat", icon: "▤" },
-  { id: "returns", label: "Kthime & rimbursime", icon: "↶" },
-  { id: "addresses", label: "Adresat", icon: "⌖" },
-  { id: "password", label: "Ndrysho fjalëkalimin", icon: "⌑" },
-  { id: "security", label: "Siguria dhe privatësia", icon: "⚿" },
-  { id: "support", label: "Ndihmë", icon: "?" },
+const tabs: { id: Tab; label: string; icon: LucideIcon }[] = [
+  { id: "profile", label: "Të dhënat personale", icon: UserRound },
+  { id: "orders", label: "Porositë", icon: Package },
+  { id: "saved", label: "Lista e dëshirave", icon: Heart },
+  { id: "reviews", label: "Vlerësimet", icon: Star },
+  { id: "stock-alerts", label: "Njoftimet e stokut", icon: BellRing },
+  { id: "invoices", label: "Faturat", icon: FileText },
+  { id: "returns", label: "Kthime & rimbursime", icon: RotateCcw },
+  { id: "addresses", label: "Adresat", icon: MapPin },
+  { id: "password", label: "Ndrysho fjalëkalimin", icon: KeyRound },
+  { id: "security", label: "Siguria dhe privatësia", icon: ShieldCheck },
+  { id: "support", label: "Ndihmë", icon: LifeBuoy },
 ];
 
 const tabHashes: Record<Tab, string> = {
@@ -201,8 +205,8 @@ export default function AccountPage() {
     <section className="account-shell">
       <aside className="account-sidebar">
         <div className="account-avatar">{initials}</div><h1>Mirë se erdhe, {user.displayName.split(" ")[0]}</h1><p className="account-welcome">Faleminderit që je pjesë e ShopClass.</p><p className="account-email">{user.email}</p>
-        <nav aria-label="Menyja e llogarisë">{tabs.map((item) => <button key={item.id} className={tab === item.id ? "active" : ""} onClick={() => selectTab(item.id)}><span aria-hidden="true">{item.icon}</span><span className="account-tab-label">{item.label}</span>{item.id === "saved" && favorites.productIds.length > 0 && <b className="account-tab-count" aria-label={`${favorites.productIds.length} produkte të ruajtura`}>{favorites.productIds.length}</b>}</button>)}</nav>
-        <Link className="seller-link" href="/seller">Portali i shitësit <span aria-hidden="true">→</span></Link>
+        <nav aria-label="Menyja e llogarisë">{tabs.map((item) => <button key={item.id} type="button" className={tab === item.id ? "active" : ""} aria-current={tab === item.id ? "page" : undefined} onClick={() => selectTab(item.id)}><item.icon className="size-[18px]" aria-hidden="true" /><span className="account-tab-label">{item.label}</span>{item.id === "saved" && favorites.productIds.length > 0 && <b className="account-tab-count" aria-label={`${favorites.productIds.length} produkte të ruajtura`}>{favorites.productIds.length}</b>}</button>)}</nav>
+        <Link className="seller-link" href="/seller"><span className="flex items-center gap-2"><Store className="size-4" aria-hidden="true" />Portali i shitësit</span><ChevronRight className="size-4" aria-hidden="true" /></Link>
         <button className="signout" onClick={signOut} disabled={signingOut}>
           {signingOut ? "Po dilet…" : "Dil nga llogaria"}
         </button>
@@ -230,17 +234,17 @@ type Fulfilment = { id: string; orderId: string; status: string; courier: string
 
 function Orders({ orders, onCancel, onSupport, fulfilments, cancelingId }: { orders: { id: string; status: string; paymentMethod?: string }[]; onCancel: (id: string) => void; onSupport: () => void; fulfilments: Record<string, Fulfilment>; cancelingId: string }) { return <>
   <div className="panel-title"><h2>Porositë</h2><Link className="outline-button" href="/search">Fillo blerjet</Link></div>
-  {!orders.length ? <div className="empty-panel"><span>□</span><h3>Nuk ke porosi ende</h3><p>Kur të bësh blerjen e parë, do t’i shohësh këtu përditësimet, dokumentet dhe opsionet e ndihmës.</p></div> : orders.map((order) => {
+  {!orders.length ? <div className="empty-panel"><span><Package className="size-6" aria-hidden="true" /></span><h3>Nuk ke porosi ende</h3><p>Kur të bësh blerjen e parë, do t’i shohësh këtu përditësimet, dokumentet dhe opsionet e ndihmës.</p></div> : orders.map((order) => {
     const fulfilment = fulfilments[order.id];
     const canCancel = order.status === "PENDING_INVENTORY" ||
       order.status === "PENDING_FRAUD_REVIEW" ||
       order.status === "PENDING_FINANCE_APPROVAL" ||
       (order.status === "PENDING_PAYMENT" && order.paymentMethod !== "RAIFFEISEN");
-    return <article className="order-card" key={order.id}><div className="order-card-top"><div><span className="order-number">#{order.id.slice(0, 8).toUpperCase()}</span><strong>{orderLabel(order.status)}</strong></div></div><div className="order-product"><div className="mini-art">✦</div><div><h3>Porosia jote</h3><p>{fulfilment ? `${fulfilmentLabel(fulfilment.status)} · ${fulfilment.courier}${fulfilment.trackingNumber ? ` · ${fulfilment.trackingNumber}` : ""}` : "Statusi përditësohet sapo të kalojë në hapin tjetër."}</p></div><span className="status-track"><i className="done" /><i className={order.status === "PENDING_INVENTORY" ? "" : "done"} /><i /><i /></span></div><div className="order-actions"><Link className="outline-button" href={`/account/orders/${encodeURIComponent(order.id)}`}>Shiko detajet</Link>{canCancel ? <button className="text-button" type="button" disabled={cancelingId === order.id} onClick={() => onCancel(order.id)}>{cancelingId === order.id ? "Po anulohet…" : "Anulo porosinë"}</button> : <button className="text-button" type="button" onClick={onSupport}>Kërko ndihmë</button>}</div></article>;
+    return <article className="order-card" key={order.id}><div className="order-card-top"><div><span className="order-number">#{order.id.slice(0, 8).toUpperCase()}</span><strong>{orderLabel(order.status)}</strong></div></div><div className="order-product"><div className="mini-art"><Package className="size-5" aria-hidden="true" /></div><div><h3>Porosia jote</h3><p>{fulfilment ? `${fulfilmentLabel(fulfilment.status)} · ${fulfilment.courier}${fulfilment.trackingNumber ? ` · ${fulfilment.trackingNumber}` : ""}` : "Statusi përditësohet sapo të kalojë në hapin tjetër."}</p></div><span className="status-track"><i className="done" /><i className={order.status === "PENDING_INVENTORY" ? "" : "done"} /><i /><i /></span></div><div className="order-actions"><Link className="outline-button" href={`/account/orders/${encodeURIComponent(order.id)}`}>Shiko detajet</Link>{canCancel ? <button className="text-button" type="button" disabled={cancelingId === order.id} onClick={() => onCancel(order.id)}>{cancelingId === order.id ? "Po anulohet…" : "Anulo porosinë"}</button> : <button className="text-button" type="button" onClick={onSupport}>Kërko ndihmë</button>}</div></article>;
   })}
 </> }
 
-function orderLabel(status: string) { return ({ PENDING_INVENTORY: "Po konfirmohet", PENDING_FRAUD_REVIEW: "Porosia po verifikohet", PENDING_PAYMENT: "Në pritje të pagesës", PENDING_FINANCE_APPROVAL: "Në pritje të aprovimit për këste", CONFIRMED: "E konfirmuar — paguhet në dorëzim", PAID: "U pagua", REFUNDED: "U rimbursoj", CANCELLED: "U anulua", FAILED: "Nuk u përfundua" } as Record<string, string>)[status] ?? status; }
+function orderLabel(status: string) { return ({ PENDING_INVENTORY: "Po konfirmohet", PENDING_FRAUD_REVIEW: "Porosia po verifikohet", PENDING_PAYMENT: "Në pritje të pagesës", PENDING_FINANCE_APPROVAL: "Në pritje të aprovimit për këste", CONFIRMED: "E konfirmuar — paguhet në dorëzim", PAID: "U pagua", REFUNDED: "U rimbursua", CANCELLED: "U anulua", FAILED: "Nuk u përfundua" } as Record<string, string>)[status] ?? status; }
 function fulfilmentLabel(status: string) { return ({ AWAITING_PAYMENT: "Po pret pagesën", READY: "Gati për nisje", DISPATCHED: "U nis", IN_TRANSIT: "Në rrugë", DELIVERED: "U dorëzua", CANCELLED: "U anulua" } as Record<string, string>)[status] ?? status; }
 
 function SavedProducts({
@@ -265,10 +269,10 @@ function SavedProducts({
     <div className="panel-title"><div><h2>Lista e dëshirave</h2><p className="account-panel-lead">Lista ruhet në llogarinë tënde dhe është e disponueshme edhe nga pajisje të tjera.</p></div></div>
     {error && <p className="form-error" role="alert">{error} <button className="text-button" type="button" onClick={onRetry}>Provo përsëri</button></p>}
     {!ready ? (
-      <div className="empty-panel"><span>♡</span><h3>Po ngarkohen preferencat</h3></div>
+      <div className="empty-panel"><span><Heart className="size-6" aria-hidden="true" /></span><h3>Po ngarkohen preferencat</h3></div>
     ) : !products.length && !unavailableIds.length ? (
       <div className="empty-panel">
-        <span>♡</span>
+        <span><Heart className="size-6" aria-hidden="true" /></span>
         <h3>Nuk ke produkte të ruajtura</h3>
         <p>Prek simbolin ♡ te një produkt për ta kthyer në listë dhe ta gjesh më lehtë.</p>
         <Link className="outline-button" href="/search">Shfleto produktet</Link>
@@ -308,7 +312,7 @@ function SavedProducts({
 
 function Invoices({ invoices }: { invoices: Invoice[] }) { return <>
   <div className="panel-title"><h2>Faturat</h2></div>
-  {!invoices.length ? <div className="empty-panel"><span>▤</span><h3>Nuk ke fatura ende</h3><p>Fatura krijohet pasi pagesa e porosisë të konfirmohet. Do ta gjesh këtu dhe në emailin tënd.</p></div> : <div className="invoice-list">{invoices.map((invoice) => <article className="invoice-card" key={invoice.id}><div><span className={`invoice-status ${invoice.status.toLowerCase()}`}>{invoice.status === "ISSUED" ? "E lëshuar" : invoice.status === "DRAFT" ? "Në përgatitje" : "E pavlefshme"}</span><h3>{invoice.documentType === "CREDIT_NOTE" ? "Notë krediti " : ""}{invoice.number ?? `Porosia #${invoice.orderId.slice(0, 8).toUpperCase()}`}</h3>{invoice.issuerName && <p>Shitësi: {invoice.issuerName}</p>}<p>{invoice.issuedAt ? `Lëshuar më ${new Intl.DateTimeFormat("sq-AL", { dateStyle: "medium" }).format(new Date(invoice.issuedAt))}` : "Pritet konfirmimi i pagesës"}</p></div><div className="invoice-actions"><strong>{formatPrice(invoice.totalMinor, invoice.currency)}</strong>{invoice.status === "ISSUED" ? <a className="outline-button" href={`/api/invoices/${encodeURIComponent(invoice.id)}/pdf`}>Shkarko PDF</a> : <span className="invoice-pending">PDF së shpejti</span>}</div></article>)}</div>}
+  {!invoices.length ? <div className="empty-panel"><span><FileText className="size-6" aria-hidden="true" /></span><h3>Nuk ke fatura ende</h3><p>Fatura krijohet pasi pagesa e porosisë të konfirmohet. Do ta gjesh këtu dhe në emailin tënd.</p></div> : <div className="invoice-list">{invoices.map((invoice) => <article className="invoice-card" key={invoice.id}><div><span className={`invoice-status ${invoice.status.toLowerCase()}`}>{invoice.status === "ISSUED" ? "E lëshuar" : invoice.status === "DRAFT" ? "Në përgatitje" : "E pavlefshme"}</span><h3>{invoice.documentType === "CREDIT_NOTE" ? "Notë krediti " : ""}{invoice.number ?? `Porosia #${invoice.orderId.slice(0, 8).toUpperCase()}`}</h3>{invoice.issuerName && <p>Shitësi: {invoice.issuerName}</p>}<p>{invoice.issuedAt ? `Lëshuar më ${new Intl.DateTimeFormat("sq-AL", { dateStyle: "medium" }).format(new Date(invoice.issuedAt))}` : "Pritet konfirmimi i pagesës"}</p></div><div className="invoice-actions"><strong>{formatPrice(invoice.totalMinor, invoice.currency)}</strong>{invoice.status === "ISSUED" ? <a className="outline-button" href={`/api/invoices/${encodeURIComponent(invoice.id)}/pdf`}>Shkarko PDF</a> : <span className="invoice-pending">PDF së shpejti</span>}</div></article>)}</div>}
 </> }
 
 function Returns({ requests }: { requests: ReturnRequest[] }) {
@@ -328,7 +332,7 @@ function Returns({ requests }: { requests: ReturnRequest[] }) {
   return <>
     <div className="panel-title"><h2>Kthime & rimbursime</h2></div>
     {!requests.length ? (
-      <div className="empty-panel"><span>↶</span><h3>Nuk ke kërkesa ende</h3><p>Kërko kthim nga detajet e një porosie të dorëzuar. Kërkesa do të shfaqet këtu pas dërgimit.</p><Link className="outline-button" href="/account">Shiko porositë</Link></div>
+      <div className="empty-panel"><span><RotateCcw className="size-6" aria-hidden="true" /></span><h3>Nuk ke kërkesa ende</h3><p>Kërko kthim nga detajet e një porosie të dorëzuar. Kërkesa do të shfaqet këtu pas dërgimit.</p><Link className="outline-button" href="/account">Shiko porositë</Link></div>
     ) : (
       <div className="invoice-list">{requests.map((request) => <article className="invoice-card return-card" key={request.id}>
         <div><span className={`invoice-status ${request.status.toLowerCase()}`}>{statusLabel(request.status)}</span><h3>Porosia #{request.orderId.slice(0, 8).toUpperCase()}</h3><p>{reasonLabel(request.reason)}{request.details ? ` · ${request.details}` : ""}</p>{request.decisionNote && <p className="return-decision-note">{request.decisionNote}</p>}</div>
@@ -392,7 +396,7 @@ function CustomerReviews() {
     <div className="panel-title"><div><h2>Vlerësimet e mia</h2><p className="account-panel-lead">Vlerëso produktet e blera; vlerësimet publikohen pasi të shqyrtohen.</p></div></div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {loading ? <p role="status">Po ngarkohen produktet e blera…</p>
-      : items.length === 0 ? <div className="empty-panel"><span aria-hidden="true">★</span><h3>Nuk ke produkte të blera për të vlerësuar</h3><p>Produktet e porosive të tua do të shfaqen këtu pasi të regjistrohen.</p><Link className="outline-button" href="/search">Shfleto produktet</Link></div>
+      : items.length === 0 ? <div className="empty-panel"><span><Star className="size-6" aria-hidden="true" /></span><h3>Nuk ke produkte të blera për të vlerësuar</h3><p>Produktet e porosive të tua do të shfaqen këtu pasi të regjistrohen.</p><Link className="outline-button" href="/search">Shfleto produktet</Link></div>
       : <div className="customer-review-list">{items.map((item) => <CustomerReviewCard key={item.productId} item={item} onSubmitted={updateReview} />)}</div>}
   </>;
 }
@@ -515,7 +519,7 @@ function CustomerStockAlerts() {
     <div className="panel-title"><div><h2>Njoftimet e stokut</h2><p className="account-panel-lead">Menaxho produktet që po pret të kthehen në stok.</p></div></div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {loading ? <p role="status">Po ngarkohen njoftimet…</p>
-      : items.length === 0 ? <div className="empty-panel"><span aria-hidden="true">↻</span><h3>Nuk ke njoftime aktive</h3><p>Në faqen e një produkti që nuk është në stok, zgjidh “Njoftomë kur të kthehet”.</p><Link className="outline-button" href="/search">Shfleto produktet</Link></div>
+      : items.length === 0 ? <div className="empty-panel"><span><BellRing className="size-6" aria-hidden="true" /></span><h3>Nuk ke njoftime aktive</h3><p>Në faqen e një produkti që nuk është në stok, zgjidh “Njoftomë kur të kthehet”.</p><Link className="outline-button" href="/search">Shfleto produktet</Link></div>
       : <div className="stock-alert-list">{items.map((item) => <article className="stock-alert-card" key={item.productId}>
         <div>
           <h3><Link href={`/products/${encodeURIComponent(item.productId)}`}>{item.productName ?? "Produkt i ndjekur"}</Link></h3>
@@ -710,7 +714,7 @@ function Addresses() {
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="auth-message" role="status">{notice}</p>}
     {adding && <AddressEditor onSaved={updateAddress} onCancel={() => setAdding(false)} />}
-    {loading ? <p role="status">Po ngarkohen adresat…</p> : addresses.length === 0 && !adding ? <div className="empty-panel"><span aria-hidden="true">⌖</span><h3>Nuk ke adresa të ruajtura</h3><p>Shto një adresë që të mos i plotësosh të dhënat e dërgesës nga e para në çdo porosi.</p><button className="outline-button" type="button" onClick={() => setAdding(true)}>Shto adresën e parë</button></div> : <div className="saved-address-list">{addresses.map((address) => <article className="saved-address" key={address.id}>
+    {loading ? <p role="status">Po ngarkohen adresat…</p> : addresses.length === 0 && !adding ? <div className="empty-panel"><span><MapPin className="size-6" aria-hidden="true" /></span><h3>Nuk ke adresa të ruajtura</h3><p>Shto një adresë që të mos i plotësosh të dhënat e dërgesës nga e para në çdo porosi.</p><button className="outline-button" type="button" onClick={() => setAdding(true)}>Shto adresën e parë</button></div> : <div className="saved-address-list">{addresses.map((address) => <article className="saved-address" key={address.id}>
       <div className="saved-address-top"><div><h3>{address.label}</h3>{address.isDefault && <span className="address-default-badge">E parazgjedhur</span>}</div><div className="saved-address-actions">{!address.isDefault && <button className="text-button" type="button" disabled={busyId === address.id} onClick={() => void setDefault(address)}>Bëje parazgjedhje</button>}<button className="text-button danger-text" type="button" disabled={busyId === address.id} onClick={() => void removeAddress(address.id)}>{busyId === address.id ? "Duke përpunuar…" : "Fshi"}</button></div></div>
       <p>{address.recipient} · {address.phone}<br />{address.street}<br />{address.city}{address.postalCode ? `, ${address.postalCode}` : ""}</p>
       {address.note && <small>Shënim për korrierin: {address.note}</small>}

@@ -1,7 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
+import {
+  AlertCircle, CheckCircle2, ClipboardCheck, Copy, Loader2, Mail, PackageOpen, PackageSearch, RefreshCw, Search,
+} from "lucide-react";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { Alert, Badge, Field, Input } from "@/components/ui/primitives";
+import { cn } from "@/lib/cn";
 import { getGuestOrderTracking } from "../../cart-provider";
 
 type TrackedOrder = {
@@ -18,31 +23,34 @@ function orderLabel(status: string) {
     PENDING_FINANCE_APPROVAL: "Në pritje të aprovimit për këste",
     CONFIRMED: "E konfirmuar — paguhet në dorëzim",
     PAID: "U pagua",
-    REFUNDED: "U rimbursoj",
+    REFUNDED: "U rimbursua",
     CANCELLED: "U anulua",
     FAILED: "Nuk u përfundua",
   } as Record<string, string>)[status] ?? status;
 }
 
 export default function GuestOrderTrackingPage() {
-  const [initial] = useState(() => {
-    if (typeof window === "undefined") return { reference: "", key: "" };
-    const reference = new URLSearchParams(window.location.search).get("reference")?.trim() ?? "";
-    const saved = reference ? getGuestOrderTracking(reference) : null;
-    return { reference, key: saved?.key ?? "" };
-  });
-  const [reference, setReference] = useState(initial.reference);
-  const [key, setKey] = useState(initial.key);
+  const [reference, setReference] = useState("");
+  const [key, setKey] = useState("");
   const [order, setOrder] = useState<TrackedOrder | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [checked, setChecked] = useState(false);
   const [copied, setCopied] = useState("");
 
+  // The URL and the locally saved order key exist only in the browser, so read
+  // them after hydration (reading during render left the fields empty on a
+  // server-rendered page load).
   useEffect(() => {
-    if (!initial.reference || !initial.key) return;
-    queueMicrotask(() => { void lookup(initial.reference, initial.key); });
-  }, [initial.key, initial.reference]);
+    const initialReference = new URLSearchParams(window.location.search).get("reference")?.trim() ?? "";
+    if (!initialReference) return;
+    const initialKey = getGuestOrderTracking(initialReference)?.key ?? "";
+    queueMicrotask(() => {
+      setReference(initialReference);
+      setKey(initialKey);
+      if (initialKey) void lookup(initialReference, initialKey);
+    });
+  }, []);
 
   async function lookup(checkoutId: string, idempotencyKey: string) {
     if (!checkoutId.trim() || !idempotencyKey.trim()) {
@@ -102,81 +110,121 @@ export default function GuestOrderTrackingPage() {
     void lookup(reference, key);
   }
 
+  const step = order ? timelineStep(order.status) : 0;
+  const ended = order?.status === "CANCELLED" || order?.status === "FAILED";
+
   return (
-    <main className="auth-page">
-      <section className="guest-order-track">
-        <h1>Gjurmë porosinë</h1>
-        <p>Kontrollo statusin me referencën e porosisë pa llogari.</p>
-        <form onSubmit={submit}>
-          <label>
-            Referenca e porosisë
-            <input
-              required
-              value={reference}
-              onChange={(event) => setReference(event.target.value)}
-              placeholder="p.sh. 2f4c..."
-            />
-            {reference && (
-              <button
-                className="tracking-copy"
-                type="button"
-                onClick={() => void copyText(reference, "Referenca")}
-              >
-                Kopjo referencën
-              </button>
-            )}
-          </label>
-          <label>
-            Çelësi i porosisë
-            <input
-              required
-              value={key}
-              onChange={(event) => setKey(event.target.value)}
-              placeholder="ID privat i përdorur gjatë porosisë"
-            />
-            {key && (
-              <button
-                className="tracking-copy"
-                type="button"
-                onClick={() => void copyText(key, "Çelësi")}
-              >
-                Kopjo çelësin
-              </button>
-            )}
-          </label>
-          {copied && <p className="tracking-copied" role="status">{copied === "Nuk u kopjua" ? copied : `${copied} u kopjua.`}</p>}
-          <button className="button" type="submit" disabled={loading}>
-            {loading ? "Po kontrollojmë…" : "Shfaq statusin"}
-          </button>
-        </form>
-        {error && <p className="form-error" role="alert">{error}</p>}
-        {order && (
-          <div className="guest-order-result" role="status">
-            <span>Porosia #{order.id.slice(0, 8).toUpperCase()}</span>
-            <strong>{orderLabel(order.status)}</strong>
-            {order.status !== "CANCELLED" && order.status !== "FAILED" && (
-              <ol className="tracking-timeline" aria-label="Përparimi i porosisë">
-                {["U regjistrua", "Po përpunohet", "U përfundua"].map((step, index) => (
-                  <li className={timelineStep(order.status) >= index + 1 ? "done" : ""} key={step}>
-                    <span aria-hidden="true" />
-                    <b>{step}</b>
-                  </li>
-                ))}
-              </ol>
-            )}
-            <button
-              className="tracking-refresh text-button"
-              type="button"
-              disabled={loading}
-              onClick={() => void lookup(reference, key)}
-            >
-              Rifresko statusin
-            </button>
+    <main className="container-page pb-6 pt-6 sm:pt-10">
+      <div className="mx-auto grid max-w-5xl items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <section className="rounded-xl border border-line bg-surface p-6 shadow-card sm:p-8" aria-labelledby="track-title">
+          <span className="grid size-12 place-items-center rounded-full bg-brand-50 text-brand-700" aria-hidden="true">
+            <PackageSearch className="size-6" />
+          </span>
+          <h1 id="track-title" className="mt-4 text-2xl font-bold tracking-tight text-ink">Gjurmo porosinë</h1>
+          <p className="mt-1 text-[14.5px] text-muted">Kontrollo statusin e porosisë pa llogari, me referencën dhe çelësin e porosisë.</p>
+
+          <form onSubmit={submit} className="mt-6 space-y-4">
+            <Field label="Referenca e porosisë" htmlFor="track-reference">
+              <div className="flex gap-2">
+                <Input
+                  id="track-reference"
+                  required
+                  className="font-mono text-[14px]"
+                  value={reference}
+                  onChange={(event) => setReference(event.target.value)}
+                  placeholder="2f4c…"
+                />
+                {reference && (
+                  <Button variant="secondary" size="icon" onClick={() => void copyText(reference, "Referenca")} aria-label="Kopjo referencën">
+                    <Copy aria-hidden="true" />
+                  </Button>
+                )}
+              </div>
+            </Field>
+            <Field label="Çelësi i porosisë" htmlFor="track-key" hint="ID privat që u ruajt në këtë pajisje gjatë porosisë.">
+              <div className="flex gap-2">
+                <Input
+                  id="track-key"
+                  required
+                  className="font-mono text-[14px]"
+                  value={key}
+                  onChange={(event) => setKey(event.target.value)}
+                  placeholder="ID privat i përdorur gjatë porosisë"
+                />
+                {key && (
+                  <Button variant="secondary" size="icon" onClick={() => void copyText(key, "Çelësi")} aria-label="Kopjo çelësin">
+                    <Copy aria-hidden="true" />
+                  </Button>
+                )}
+              </div>
+            </Field>
+            {copied && <p className="text-[13px] font-medium text-success-700" role="status">{copied === "Nuk u kopjua" ? copied : `${copied} u kopjua.`}</p>}
+            <Button type="submit" variant="primary" size="lg" block disabled={loading}>
+              {loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />}
+              {loading ? "Po kontrollojmë…" : "Shfaq statusin"}
+            </Button>
+          </form>
+
+          {error && <Alert tone="danger" role="alert" className="mt-5"><AlertCircle aria-hidden="true" />{error}</Alert>}
+
+          {order && (
+            <div className="mt-6 rounded-lg border border-line" role="status">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas px-5 py-3">
+                <span className="font-mono text-[13.5px] font-semibold text-ink">Porosia #{order.id.slice(0, 8).toUpperCase()}</span>
+                <Badge tone={ended ? "danger" : step >= 3 ? "success" : "brand"}>{orderLabel(order.status)}</Badge>
+              </div>
+              {!ended ? (
+                <ol className="grid grid-cols-3 gap-2 px-5 py-6" aria-label="Përparimi i porosisë">
+                  {[
+                    { label: "U regjistrua", icon: ClipboardCheck },
+                    { label: "Po përpunohet", icon: PackageOpen },
+                    { label: "U përfundua", icon: CheckCircle2 },
+                  ].map(({ label, icon: Icon }, index) => {
+                    const done = step >= index + 1;
+                    return (
+                      <li key={label} className="relative flex flex-col items-center text-center">
+                        {index > 0 && (
+                          <span className={cn("absolute right-1/2 top-5 h-0.5 w-full", done ? "bg-success-600" : "bg-line")} aria-hidden="true" />
+                        )}
+                        <span className={cn("relative grid size-10 place-items-center rounded-full", done ? "bg-success-600 text-white" : "border-2 border-line bg-surface text-muted")} aria-hidden="true">
+                          <Icon className="size-5" />
+                        </span>
+                        <span className={cn("mt-2 text-[12.5px] font-semibold", done ? "text-ink" : "text-muted")}>
+                          {label}
+                          <span className="sr-only">{done ? " (përfunduar)" : " (në pritje)"}</span>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              ) : (
+                <p className="px-5 py-5 text-[14px] text-muted">Kjo porosi nuk është më aktive. Nëse ke pyetje, na kontakto me referencën e saj.</p>
+              )}
+              <div className="border-t border-line px-5 py-3">
+                <Button variant="ghost" size="sm" disabled={loading} onClick={() => void lookup(reference, key)}>
+                  <RefreshCw aria-hidden="true" /> Rifresko statusin
+                </Button>
+              </div>
+            </div>
+          )}
+          {checked && !loading && !error && !order && <p className="mt-5 text-[14px] text-muted">Porosia ende po përpunohet.</p>}
+        </section>
+
+        <aside className="space-y-3">
+          <div className="rounded-xl border border-line bg-surface p-5">
+            <h2 className="text-[15px] font-bold text-ink">Ke llogari?</h2>
+            <p className="mt-1 text-[13.5px] text-muted">Te llogaria shikon çdo dërgesë me numrin e gjurmimit, faturat dhe kthimet.</p>
+            <ButtonLink href="/login?next=%2Faccount" variant="secondary" block className="mt-4">Hyr në llogari</ButtonLink>
           </div>
-        )}
-        {checked && !loading && !error && !order && <p>Porosia ende po përpunohet.</p>}
-        <Link className="back-link" href="/">Kthehu në dyqan</Link>
-      </section>
+          <div className="rounded-xl border border-line bg-surface p-5 text-[13.5px] text-muted">
+            <h2 className="text-[15px] font-bold text-ink">Ku i gjej të dhënat?</h2>
+            <p className="mt-1">Referenca shfaqet pas porosisë. Kur porosit nga kjo pajisje, çelësi plotësohet vetë nga lidhja e konfirmimit.</p>
+            <a href="mailto:support@shopclass.al" className="mt-3 inline-flex items-center gap-1.5 font-semibold text-brand-700 hover:underline">
+              <Mail className="size-4" aria-hidden="true" /> support@shopclass.al
+            </a>
+          </div>
+        </aside>
+      </div>
     </main>
   );
 }

@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { BellRing, CheckCircle2, Info, XCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/primitives";
 import CartButton from "./cart-button";
 import type { StoreProduct } from "./cart-provider";
 
@@ -69,40 +72,79 @@ export default function ProductAvailability({
   }
 
   if (availability === "loading") {
-    return <p className="product-stock-loading" role="status">Po kontrollohet disponueshmëria…</p>;
+    return (
+      <div className="space-y-3" role="status" aria-label="Po kontrollohet disponueshmëria">
+        <Skeleton className="h-5 w-32" />
+        <Skeleton className="h-12 w-full" />
+      </div>
+    );
   }
   const loginURL = `/login?next=${encodeURIComponent(`/products/${product.id}`)}`;
   const alertActions = subscribed
-    ? <p className="product-stock-message" role="status">{message} <Link href="/account#njoftimet-e-stokut">Menaxho njoftimet</Link></p>
-    : <button className="outline-button" type="button" onClick={subscribe} disabled={submitting}>
-      {submitting ? "Po ruhet…" : "Njoftomë kur të kthehet"}
-    </button>;
-  const loginMessage = loginRequired && <p className="product-stock-message" role="alert">Hyr për ta lidhur njoftimin me emailin tënd të verifikuar. <Link href={loginURL}>Hyr në llogari</Link></p>;
-  const errorMessage = error && <p className="form-error" role="alert">{error}</p>;
+    ? (
+      <p className="text-[13.5px] text-success-700" role="status">
+        {message} <Link className="font-semibold underline" href="/account#njoftimet-e-stokut">Menaxho njoftimet</Link>
+      </p>
+    )
+    : (
+      <Button variant="secondary" block onClick={subscribe} disabled={submitting}>
+        <BellRing aria-hidden="true" />
+        {submitting ? "Po ruhet…" : "Njoftomë kur të kthehet"}
+      </Button>
+    );
+  const loginMessage = loginRequired && (
+    <p className="text-[13px] text-warning-600" role="alert">
+      Hyr për ta lidhur njoftimin me emailin tënd të verifikuar.{" "}
+      <Link className="font-semibold underline" href={loginURL}>Hyr në llogari</Link>
+    </p>
+  );
+  const errorMessage = error && <p className="text-[13px] font-medium text-danger-600" role="alert">{error}</p>;
 
   if (availability === "available" || availability === "unknown" || availability === "untracked" || previewMode) {
-    return <div className="product-purchase-control">
-      {availability === "available" && <p className="product-stock-status available">Në stok</p>}
-      {availability === "unknown" && !previewMode && <p className="product-stock-status unknown" role="status">Disponueshmëria nuk u kontrollua; porosia verifikohet përsëri gjatë blerjes.</p>}
-      {availability === "untracked" && <p className="product-stock-status unknown" role="status">Stoku nuk është regjistruar ende; porosia verifikohet gjatë blerjes.</p>}
-      {message && <p className="product-stock-message" role="status">{message}</p>}
-      <CartButton product={product} compact disabled={previewMode} />
-      {availability === "untracked" && <section className="product-stock-alert" aria-label="Njoftim për disponueshmërinë">
-        <p>Njoftohu me emailin tënd të verifikuar kur produkti të jetë i disponueshëm.</p>
-        {alertActions}
-        {loginMessage}
-        {errorMessage}
-      </section>}
-    </div>;
+    return (
+      <div className="space-y-3">
+        {availability === "available" && (
+          <p className="flex items-center gap-2 text-[14px] font-semibold text-success-700">
+            <CheckCircle2 className="size-[18px]" aria-hidden="true" /> Në stok
+          </p>
+        )}
+        {availability === "unknown" && !previewMode && (
+          <p className="flex items-start gap-2 text-[13px] text-muted" role="status">
+            <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            Disponueshmëria nuk u kontrollua; porosia verifikohet përsëri gjatë blerjes.
+          </p>
+        )}
+        {availability === "untracked" && (
+          <p className="flex items-start gap-2 text-[13px] text-muted" role="status">
+            <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            Stoku nuk është regjistruar ende; porosia verifikohet gjatë blerjes.
+          </p>
+        )}
+        {message && <p className="text-[13.5px] text-success-700" role="status">{message}</p>}
+        <CartButton product={product} compact disabled={previewMode} size="lg" />
+        {availability === "untracked" && (
+          <section className="space-y-2 rounded-md border border-line bg-canvas p-3" aria-label="Njoftim për disponueshmërinë">
+            <p className="text-[13px] text-ink-soft">Njoftohu me emailin tënd të verifikuar kur produkti të jetë i disponueshëm.</p>
+            {alertActions}
+            {loginMessage}
+            {errorMessage}
+          </section>
+        )}
+      </div>
+    );
   }
 
-  return <section className="product-stock-alert" aria-label="Njoftim për disponueshmërinë">
-    <div>
-      <p className="product-stock-status unavailable">Për momentin nuk është në stok</p>
-      <p>Njoftohu me emailin tënd të verifikuar kur të kthehet.</p>
-    </div>
-    {alertActions}
-    {loginMessage}
-    {errorMessage}
-  </section>;
+  return (
+    <section className="space-y-3" aria-label="Njoftim për disponueshmërinë">
+      <div>
+        <p className="flex items-center gap-2 text-[14px] font-semibold text-danger-600">
+          <XCircle className="size-[18px]" aria-hidden="true" /> Për momentin nuk është në stok
+        </p>
+        <p className="mt-1 text-[13px] text-muted">Njoftohu me emailin tënd të verifikuar kur të kthehet.</p>
+      </div>
+      {alertActions}
+      {loginMessage}
+      {errorMessage}
+    </section>
+  );
 }

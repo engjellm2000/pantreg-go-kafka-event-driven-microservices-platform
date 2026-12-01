@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Share2 } from "lucide-react";
 
 export default function ShareProduct({ title }: { title: string }) {
   const [status, setStatus] = useState("");
@@ -24,11 +25,16 @@ export default function ShareProduct({ title }: { title: string }) {
   }
 
   return (
-    <div className="share-product">
-      <button className="text-button" type="button" onClick={() => void shareProduct()}>
-        Ndaj produktin
+    <div className="flex items-center gap-2">
+      <button
+        className="inline-flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-[14px] font-semibold text-ink hover:border-ink-soft"
+        type="button"
+        onClick={() => void shareProduct()}
+      >
+        <Share2 className="size-[18px]" aria-hidden="true" />
+        Ndaj
       </button>
-      {status && <span role="status">{status}</span>}
+      {status && <span className="text-[12.5px] text-muted" role="status">{status}</span>}
     </div>
   );
 }

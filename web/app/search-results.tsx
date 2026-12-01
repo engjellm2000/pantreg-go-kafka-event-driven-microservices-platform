@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import CartButton from "./cart-button";
-import ProductArtwork from "./product-artwork";
+import { Check, ChevronLeft, ChevronRight, SearchX, SlidersHorizontal, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Alert, EmptyState, Input, NativeSelect, Skeleton } from "@/components/ui/primitives";
+import { Sheet } from "@/components/ui/sheet";
+import { cn } from "@/lib/cn";
 import { isSearchPageResponse, isSearchResponse, type SearchResponse } from "./search-types";
-import FavoriteButton from "./favorite-button";
-import ProductIdentity from "./product-identity";
-import ProductPrice from "./product-price";
-import { categoryOptionsFromFacets } from "./category-tree";
+import ProductCard from "./product-card";
+import { categoryHref, categoryOptionsFromFacets, categorySegments } from "./category-tree";
 import MerchantAvatar from "./merchant-avatar";
 import type { MerchantProfile } from "./merchant-directory";
 
@@ -28,14 +29,6 @@ type SearchFilters = {
   sort: SortOrder;
   offset: number;
 };
-
-const directionContract = `<!--
-THESIS: Search earns trust by making a broad marketplace easy to narrow; it refuses a client-filtered slice of the catalog.
-OWN-WORLD: ShopClass mineral greens, pine ink, muted clay, worn brass, and tactile catalog edges remain the visual language.
-STORY: Shoppers refine one real, ranked result set by category, seller, currency, and price, then compare and add products.
-FIRST VIEWPORT: A clear query heading and result count lead into a compact filter rail and a three-column product grid; sorting stays above the results.
-FORM: Search-results extension of the established ShopClass marketplace, using the existing catalog products, cards, and interaction language.
--->`;
 
 function minorToMajor(value: string) {
   if (!value.trim()) return "";
@@ -96,7 +89,7 @@ export default function SearchResults({
   const [filterError, setFilterError] = useState("");
   const [retry, setRetry] = useState(0);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const firstRequest = useRef(true);
+  const [brandsExpanded, setBrandsExpanded] = useState(false);
   const pagePath = storefront ? `/merchants/${encodeURIComponent(storefront.id)}` : "/search";
 
   function updateFilters(patch: Partial<SearchFilters>) {
@@ -119,10 +112,9 @@ export default function SearchResults({
   }
 
   useEffect(() => {
-    if (firstRequest.current) {
-      firstRequest.current = false;
-      return;
-    }
+    // The server already rendered the initial filters; identity (not a "first run"
+    // flag) keeps this correct when effects run twice in development.
+    if (filters === initialFilters && retry === 0) return;
 
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
@@ -155,7 +147,7 @@ export default function SearchResults({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [filters, initialQuery, retry]);
+  }, [filters, initialFilters, initialQuery, retry]);
 
   function applyPriceRange(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -219,305 +211,382 @@ export default function SearchResults({
     filters.sort !== "relevance",
   );
 
-  return (
-    <main className="search-page">
-      <template dangerouslySetInnerHTML={{ __html: directionContract }} />
-      <header className="search-page-heading">
-        <div>
-          {storefront ? (
-            <div className="merchant-storefront-identity">
-              <MerchantAvatar name={storefront.storeName} imageUrl={storefront.profileImageUrl} decorative />
-              <div>
-                <h1>{storefront.storeName}</h1>
-                <p>Shfleto produktet e dyqanit në ShopClass.</p>
-                <Link className="merchant-storefront-back" href="/merchants">Të gjithë shitësit</Link>
-              </div>
+  const currentPage = Math.floor(filters.offset / pageSize) + 1;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const pageNumbers = Array.from(new Set([1, currentPage - 1, currentPage, currentPage + 1, pageCount]))
+    .filter((page) => page >= 1 && page <= pageCount)
+    .sort((left, right) => left - right);
+  const categoryTrail = categorySegments(filters.category);
+  const heading = storefront
+    ? storefront.storeName
+    : initialQuery
+      ? <>Rezultatet për “{initialQuery}”</>
+      : categoryTrail.at(-1) ?? "Të gjitha produktet";
+  const activeFilterCount = [
+    filters.category, filters.brandName, !storefront && filters.merchantId, filters.merchantType,
+    filters.currency, filters.minPrice || filters.maxPrice,
+  ].filter(Boolean).length;
+
+  function goToPage(page: number) {
+    nextCursor.current = "";
+    updateFilters({ offset: (page - 1) * pageSize });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  const optionClass = (selected: boolean) => cn(
+    "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[13.5px] transition-colors",
+    selected ? "bg-brand-50 font-semibold text-brand-800" : "text-ink-soft hover:bg-canvas hover:text-ink",
+  );
+  const legendClass = "mb-2 text-[12.5px] font-bold uppercase tracking-wide text-ink";
+
+  function renderFilters(idPrefix: string) {
+    const visibleBrands = brandsExpanded ? brandOptions : brandOptions.slice(0, 8);
+    return (
+      <div className="space-y-5">
+        <fieldset>
+          <legend className={legendClass}>Kategoria</legend>
+          <ul className="space-y-0.5">
+            <li>
+              <button type="button" className={optionClass(!filters.category)} aria-pressed={!filters.category} onClick={() => updateFilters({ category: "" })}>
+                Të gjitha kategoritë
+              </button>
+            </li>
+            {categoryOptions.filter((option) =>
+              option.depth === 0 ||
+              filters.category === option.parentPath ||
+              filters.category.startsWith(`${option.parentPath} > `)).map((option) => (
+              <li key={option.path} style={{ paddingLeft: `${option.depth * 12}px` }}>
+                <button
+                  type="button"
+                  className={optionClass(filters.category === option.path)}
+                  aria-pressed={filters.category === option.path}
+                  onClick={() => updateFilters({ category: option.path })}
+                >
+                  <span className="min-w-0 truncate">{option.name}</span>
+                  <span className="tabular shrink-0 text-[12px] text-muted">{option.count}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
+
+        {brandOptions.length > 0 && (
+          <fieldset className="border-t border-line pt-5">
+            <legend className={cn(legendClass, "float-left w-full")}>Marka</legend>
+            <ul className="clear-both space-y-0.5">
+              {visibleBrands.map((facet) => {
+                const selected = filters.brandName === facet.value;
+                return (
+                  <li key={facet.value}>
+                    <button type="button" className={optionClass(selected)} aria-pressed={selected} onClick={() => updateFilters({ brandName: selected ? "" : facet.value })}>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className={cn("grid size-4 shrink-0 place-items-center rounded-xs border", selected ? "border-brand-700 bg-brand-700 text-white" : "border-line-strong bg-surface")} aria-hidden="true">
+                          {selected && <Check className="size-3" strokeWidth={3} />}
+                        </span>
+                        <span className="truncate">{facet.value}</span>
+                      </span>
+                      <span className="tabular shrink-0 text-[12px] text-muted">{facet.count}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {brandOptions.length > 8 && (
+              <button type="button" className="mt-1.5 px-2.5 text-[13px] font-semibold text-brand-700 hover:underline" onClick={() => setBrandsExpanded((value) => !value)}>
+                {brandsExpanded ? "Shfaq më pak" : `Shfaq të gjitha (${brandOptions.length})`}
+              </button>
+            )}
+          </fieldset>
+        )}
+
+        {!storefront && (facets?.merchants.length ?? 0) > 0 && (
+          <fieldset className="border-t border-line pt-5">
+            <legend className={cn(legendClass, "float-left w-full")}>Dyqani</legend>
+            <ul className="clear-both space-y-0.5">
+              {facets?.merchants.map((merchant) => {
+                const selected = filters.merchantId === merchant.id;
+                return (
+                  <li key={merchant.id}>
+                    <button type="button" className={optionClass(selected)} aria-pressed={selected} onClick={() => updateFilters({ merchantId: selected ? "" : merchant.id })}>
+                      <span className="truncate">{merchant.name}</span>
+                      <span className="tabular shrink-0 text-[12px] text-muted">{merchant.count}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </fieldset>
+        )}
+
+        {!storefront && (
+          <fieldset className="border-t border-line pt-5">
+            <legend className={cn(legendClass, "float-left w-full")}>Shitësi</legend>
+            <div className="clear-both grid grid-cols-3 gap-1 rounded-md bg-canvas p-1">
+              {[
+                { value: "", label: "Të gjithë" },
+                { value: "OWN", label: "ShopClass" },
+                { value: "PARTNER", label: "Partnerët" },
+              ].map((option) => (
+                <button
+                  type="button"
+                  key={option.value || "all"}
+                  aria-pressed={filters.merchantType === option.value}
+                  className={cn("rounded-sm px-1 py-1.5 text-[12.5px] font-semibold", filters.merchantType === option.value ? "bg-surface text-ink shadow-card" : "text-muted hover:text-ink")}
+                  onClick={() => updateFilters({ merchantType: option.value as MerchantType })}
+                >
+                  {option.label}
+                </button>
+              ))}
             </div>
+          </fieldset>
+        )}
+
+        {(facets?.currencies.length ?? 0) > 1 || filters.currency ? (
+          <div className="border-t border-line pt-5">
+            <label className={cn(legendClass, "block")} htmlFor={`${idPrefix}-currency`}>Monedha</label>
+            <NativeSelect
+              id={`${idPrefix}-currency`}
+              className="h-10 text-[14px]"
+              value={filters.currency}
+              onChange={(event) => updateFilters({ currency: event.target.value })}
+            >
+              <option value="">Të gjitha monedhat</option>
+              {facets?.currencies.map((facet) => (
+                <option value={facet.value} key={facet.value}>{facet.value} ({facet.count})</option>
+              ))}
+            </NativeSelect>
+          </div>
+        ) : null}
+
+        <form className="border-t border-line pt-5" onSubmit={applyPriceRange} noValidate>
+          <fieldset>
+            <legend className={cn(legendClass, "float-left w-full")}>
+              Çmimi {filters.currency ? `(${filters.currency})` : ""}
+            </legend>
+            {!filters.currency && (facets?.currencies.length ?? 0) === 1 ? (
+              <p className="clear-both mb-2 text-[12.5px] text-muted">
+                <button type="button" className="font-semibold text-brand-700 hover:underline" onClick={() => updateFilters({ currency: facets?.currencies[0]?.value ?? "" })}>
+                  Zgjidh {facets?.currencies[0]?.value}
+                </button>{" "}për të filtruar sipas çmimit.
+              </p>
+            ) : null}
+            <div className="clear-both flex items-center gap-2">
+              <label className="min-w-0 flex-1">
+                <span className="sr-only">Çmimi minimal</span>
+                <Input
+                  id={`${idPrefix}-min-price`}
+                  className="h-10 text-[14px]"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder="Nga"
+                  value={minPriceDraft}
+                  onChange={(event) => setMinPriceDraft(event.target.value)}
+                />
+              </label>
+              <span className="text-muted" aria-hidden="true">–</span>
+              <label className="min-w-0 flex-1">
+                <span className="sr-only">Çmimi maksimal</span>
+                <Input
+                  id={`${idPrefix}-max-price`}
+                  className="h-10 text-[14px]"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder="Deri"
+                  value={maxPriceDraft}
+                  onChange={(event) => setMaxPriceDraft(event.target.value)}
+                />
+              </label>
+            </div>
+            <Button type="submit" variant="secondary" size="sm" block className="mt-2">Apliko çmimin</Button>
+          </fieldset>
+          {filterError && <p className="mt-2 text-[12.5px] font-medium text-danger-600" role="alert">{filterError}</p>}
+        </form>
+
+        {hasActiveFilterState && (
+          <div className="border-t border-line pt-4">
+            <Button variant="ghost" size="sm" onClick={clearFilters}>Pastro të gjitha filtrat</Button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <main className="container-page pb-6 pt-4 sm:pt-6">
+      <nav aria-label="Gjurma e navigimit" className="mb-3 text-[13px] text-muted">
+        <ol className="flex flex-wrap items-center gap-1">
+          <li><Link href="/" className="hover:text-brand-700 hover:underline">Kryefaqja</Link></li>
+          <li aria-hidden="true"><ChevronRight className="size-3.5" /></li>
+          {storefront ? (
+            <li><Link href="/merchants" className="hover:text-brand-700 hover:underline">Dyqanet</Link></li>
           ) : (
             <>
-              <h1>{initialQuery ? <>Rezultatet për <span>“{initialQuery}”</span></> : "Kërko në ShopClass"}</h1>
-              <p>
-                {initialQuery
-                  ? "Rendit dhe filtro ofertat e ShopClass dhe partnerëve."
-                  : "Shfleto produktet ose shkruaj një emër, kategori apo shitës."}
-              </p>
+              <li><Link href="/search" className="hover:text-brand-700 hover:underline">Produktet</Link></li>
+              {categoryTrail.map((segment, index) => (
+                <li key={`${segment}-${index}`} className="flex items-center gap-1">
+                  <ChevronRight className="size-3.5" aria-hidden="true" />
+                  <Link href={categoryHref(categoryTrail.slice(0, index + 1).join(" > "))} className="hover:text-brand-700 hover:underline">{segment}</Link>
+                </li>
+              ))}
             </>
           )}
+        </ol>
+      </nav>
+
+      <header className="mb-5 flex min-w-0 items-center gap-4">
+        {storefront && (
+          <span className="relative size-16 shrink-0 overflow-hidden rounded-full border border-line bg-surface">
+            <MerchantAvatar name={storefront.storeName} imageUrl={storefront.profileImageUrl} decorative />
+          </span>
+        )}
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-[28px]">{heading}</h1>
+          <p className="mt-0.5 text-[14px] text-muted" aria-live="polite">
+            {storefront ? "Dyqan partner i verifikuar · " : ""}
+            {loading ? "Po përditësohen rezultatet…" : `${total.toLocaleString("sq")} ${total === 1 ? "produkt" : "produkte"}`}
+          </p>
         </div>
-        <p className="search-total" aria-live="polite">
-          {loading ? "Po përditësohen rezultatet…" : `${total} ${total === 1 ? "produkt" : "produkte"}`}
-        </p>
       </header>
 
-      <div className="search-layout">
-        <aside className="search-filter-panel" aria-label="Filtro rezultatet">
-          <button
-            className="search-filter-toggle"
-            type="button"
-            aria-expanded={mobileFiltersOpen}
-            aria-controls="search-filter-content"
-            onClick={() => setMobileFiltersOpen((open) => !open)}
-          >
-            Filtro rezultatet <span aria-hidden="true">{mobileFiltersOpen ? "−" : "+"}</span>
-          </button>
-          <div id="search-filter-content" className="search-filter-content" data-open={mobileFiltersOpen}>
-            <label className="search-filter-field">
-              <span>Kategoria</span>
-              <select
-                value={filters.category}
-                onChange={(event) => updateFilters({ category: event.target.value })}
-              >
-                <option value="">Të gjitha kategoritë</option>
-                {categoryOptions.map((option) => (
-                  <option value={option.path} key={option.path}>
-                    {`${"— ".repeat(option.depth)}${option.name} (${option.count})`}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="search-filter-field">
-              <span>Marka</span>
-              <select
-                value={filters.brandName}
-                onChange={(event) => updateFilters({ brandName: event.target.value })}
-              >
-                <option value="">Të gjitha markat</option>
-                {brandOptions.map((facet) => (
-                  <option value={facet.value} key={facet.value}>
-                    {facet.value} ({facet.count})
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            {!storefront && (
-              <label className="search-filter-field">
-                <span>Dyqani</span>
-                <select
-                  value={filters.merchantId}
-                  onChange={(event) => updateFilters({ merchantId: event.target.value })}
-                >
-                  <option value="">Të gjithë shitësit</option>
-                  {facets?.merchants.map((merchant) => (
-                    <option value={merchant.id} key={merchant.id}>
-                      {merchant.name} ({merchant.count})
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-
-            {!storefront && (
-              <fieldset className="search-merchant-filter">
-                <legend>Shitësi</legend>
-                {[
-                  { value: "", label: "Të gjithë" },
-                  { value: "OWN", label: "ShopClass" },
-                  { value: "PARTNER", label: "Partnerët" },
-                ].map((option) => (
-                  <button
-                    type="button"
-                    key={option.value || "all"}
-                    aria-pressed={filters.merchantType === option.value}
-                    onClick={() => updateFilters({ merchantType: option.value as MerchantType })}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </fieldset>
-            )}
-
-            <label className="search-filter-field">
-              <span>Monedha</span>
-              <select
-                value={filters.currency}
-                onChange={(event) => updateFilters({ currency: event.target.value })}
-              >
-                <option value="">Të gjitha monedhat</option>
-                {facets?.currencies.map((facet) => (
-                  <option value={facet.value} key={facet.value}>{facet.value} ({facet.count})</option>
-                ))}
-              </select>
-            </label>
-
-            <form className="search-price-filter" onSubmit={applyPriceRange}>
-              <fieldset>
-                <legend>Çmimi {filters.currency ? `(${filters.currency})` : ""}</legend>
-                <div className="search-price-fields">
-                  <label>
-                    <span className="sr-only">Çmimi minimal</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      inputMode="decimal"
-                      placeholder="Nga"
-                      value={minPriceDraft}
-                      onChange={(event) => setMinPriceDraft(event.target.value)}
-                    />
-                  </label>
-                  <label>
-                    <span className="sr-only">Çmimi maksimal</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      inputMode="decimal"
-                      placeholder="Deri"
-                      value={maxPriceDraft}
-                      onChange={(event) => setMaxPriceDraft(event.target.value)}
-                    />
-                  </label>
-                </div>
-                <button className="search-filter-apply" type="submit">Apliko çmimin</button>
-              </fieldset>
-            </form>
-
-            {filterError && <p className="search-filter-error" role="alert">{filterError}</p>}
-            <button className="search-clear-filters" type="button" onClick={clearFilters}>
-              Pastro filtrat
-            </button>
+      <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-8">
+        <aside className="hidden lg:block" aria-label="Filtro rezultatet">
+          <div className="sticky top-36 max-h-[calc(100dvh-10rem)] overflow-y-auto rounded-lg border border-line bg-surface p-4">
+            {renderFilters("desktop")}
           </div>
         </aside>
 
-        <section className="search-results" aria-label="Produktet e gjetura" aria-busy={loading}>
-          {hasActiveFilterState && (
-            <div className="search-active-filters" aria-label="Filtrat aktivë">
-              {filters.category && (
-                <button type="button" onClick={() => updateFilters({ category: "" })}>
-                  <span>{filters.category}</span><b aria-hidden="true">×</b>
-                </button>
-              )}
-              {filters.brandName && (
-                <button type="button" onClick={() => updateFilters({ brandName: "" })}>
-                  <span>{filters.brandName}</span><b aria-hidden="true">×</b>
-                </button>
-              )}
-              {!storefront && filters.merchantId && (
-                <button type="button" onClick={() => updateFilters({ merchantId: "" })}>
-                  <span>Dyqani i zgjedhur</span><b aria-hidden="true">×</b>
-                </button>
-              )}
-              {filters.merchantType && (
-                <button type="button" onClick={() => updateFilters({ merchantType: "" })}>
-                  <span>{filters.merchantType === "OWN" ? "ShopClass" : "Partnerët"}</span><b aria-hidden="true">×</b>
-                </button>
-              )}
-              {filters.currency && (
-                <button type="button" onClick={() => updateFilters({ currency: "" })}>
-                  <span>{filters.currency}</span><b aria-hidden="true">×</b>
-                </button>
-              )}
-              {(filters.minPrice || filters.maxPrice) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMinPriceDraft("");
-                    setMaxPriceDraft("");
-                    updateFilters({ minPrice: "", maxPrice: "" });
-                  }}
-                >
-                  <span>Çmimi i filtruar</span><b aria-hidden="true">×</b>
-                </button>
-              )}
-              {filters.sort !== "relevance" && (
-                <button type="button" onClick={() => updateFilters({ sort: "relevance" })}>
-                  <span>
-                    {filters.sort === "newest"
-                      ? "Më të rejat"
-                      : filters.sort === "name-asc"
-                        ? "Emri: A–Z"
-                        : "Çmimi i renditur"}
-                  </span>
-                  <b aria-hidden="true">×</b>
-                </button>
-              )}
+        <section aria-label="Produktet e gjetura" aria-busy={loading} className="min-w-0">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-2.5">
+            <div className="flex items-center gap-3">
+              <Sheet
+                open={mobileFiltersOpen}
+                onOpenChange={setMobileFiltersOpen}
+                side="bottom"
+                title="Filtrat"
+                description={`${total} ${total === 1 ? "produkt" : "produkte"}`}
+                trigger={
+                  <Button variant="secondary" className="lg:hidden">
+                    <SlidersHorizontal aria-hidden="true" />
+                    Filtrat
+                    {activeFilterCount > 0 && (
+                      <span className="grid size-5 place-items-center rounded-full bg-brand-700 text-[11px] text-white">{activeFilterCount}</span>
+                    )}
+                  </Button>
+                }
+                footer={
+                  <Button variant="primary" block size="lg" onClick={() => setMobileFiltersOpen(false)}>
+                    Shfaq {total} {total === 1 ? "produkt" : "produkte"}
+                  </Button>
+                }
+              >
+                <div className="p-4">{renderFilters("mobile")}</div>
+              </Sheet>
+              <p className="hidden text-[13.5px] text-muted sm:block">
+                {total === 0 ? "Asnjë rezultat" : `Shfaqen ${start}–${end} nga ${total}`}
+              </p>
             </div>
-          )}
-          <div className="search-results-toolbar">
-            <p>
-              {total === 0 ? "Asnjë rezultat" : `Shfaqen ${start}–${end} nga ${total}`}
-            </p>
-            <label>
-              <span>Rendit sipas</span>
-              <select
+            <label className="flex items-center gap-2" htmlFor="search-sort">
+              <span className="hidden whitespace-nowrap text-[13px] text-muted sm:inline">Rendit sipas</span>
+              <span className="sr-only sm:hidden">Rendit sipas</span>
+              <NativeSelect
+                id="search-sort"
+                className="h-10 w-auto min-w-0 text-[14px] font-medium"
                 value={filters.sort}
                 onChange={(event) => updateFilters({ sort: event.target.value as SortOrder })}
               >
-                <option value="relevance">Përputhja më e mirë</option>
+                <option value="relevance">Më të përshtatshmet</option>
                 <option value="newest">Më të rejat</option>
-                <option value="price-asc" disabled={!filters.currency}>Çmimi: nga i ulëti</option>
-                <option value="price-desc" disabled={!filters.currency}>Çmimi: nga i larti</option>
+                <option value="price-asc" disabled={!filters.currency}>Çmimi: më i ulëti</option>
+                <option value="price-desc" disabled={!filters.currency}>Çmimi: më i larti</option>
                 <option value="name-asc">Emri: A–Z</option>
-              </select>
+              </NativeSelect>
             </label>
           </div>
 
+          {hasActiveFilterState && (
+            <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Filtrat aktivë">
+              {filters.category && <FilterChip key="category" label={categorySegments(filters.category).at(-1) ?? filters.category} onRemove={() => updateFilters({ category: "" })} />}
+              {filters.brandName && <FilterChip key="brand" label={filters.brandName} onRemove={() => updateFilters({ brandName: "" })} />}
+              {!storefront && filters.merchantId && <FilterChip key="merchant" label={facets?.merchants.find((merchant) => merchant.id === filters.merchantId)?.name ?? "Dyqani i zgjedhur"} onRemove={() => updateFilters({ merchantId: "" })} />}
+              {filters.merchantType && <FilterChip key="merchantType" label={filters.merchantType === "OWN" ? "ShopClass" : "Partnerët"} onRemove={() => updateFilters({ merchantType: "" })} />}
+              {filters.currency && <FilterChip key="currency" label={filters.currency} onRemove={() => updateFilters({ currency: "" })} />}
+              {(filters.minPrice || filters.maxPrice) && <FilterChip key="price" label={["Çmimi", filters.minPrice && `nga ${minorToMajor(filters.minPrice)}`, filters.maxPrice && `deri ${minorToMajor(filters.maxPrice)}`].filter(Boolean).join(" ")} onRemove={() => {
+                  setMinPriceDraft("");
+                  setMaxPriceDraft("");
+                  updateFilters({ minPrice: "", maxPrice: "" });
+                }} />}
+              {filters.sort !== "relevance" && <FilterChip key="sort" label={filters.sort === "newest" ? "Më të rejat" : filters.sort === "name-asc" ? "Emri: A–Z" : filters.sort === "price-asc" ? "Çmimi në rritje" : "Çmimi në zbritje"} onRemove={() => updateFilters({ sort: "relevance" })} />}
+              <button type="button" className="px-1 text-[13px] font-semibold text-brand-700 hover:underline" onClick={clearFilters}>Pastro të gjitha</button>
+            </div>
+          )}
+
           {error ? (
-            <div className="search-message" role="alert">
-              <h2>Kërkimi nuk u ngarkua</h2>
-              <p>Kontrollo lidhjen dhe provo përsëri.</p>
-              <button className="outline-button" type="button" onClick={() => setRetry((value) => value + 1)}>
-                Provo përsëri
-              </button>
-            </div>
+            <Alert tone="danger" role="alert" className="items-center justify-between">
+              <span><strong className="block">Kërkimi nuk u ngarkua</strong>Kontrollo lidhjen dhe provo përsëri.</span>
+              <Button variant="secondary" size="sm" onClick={() => setRetry((value) => value + 1)}>Provo përsëri</Button>
+            </Alert>
           ) : result?.items.length ? (
-            <div className="grid">
-              {result.items.map((product) => {
-                return (
-                  <article className="product-card" key={product.id}>
-                    <Link
-                      className="product-card-link"
-                      href={`/products/${encodeURIComponent(product.id)}`}
-                      aria-label={`Shiko ${product.name}`}
-                    >
-                      <ProductArtwork product={product} />
-                      <span className={`merchant-badge ${product.merchantType === "OWN" ? "own" : ""}`}>
-                        {product.merchantType === "OWN" ? "ShopClass" : "Partner"}
-                      </span>
-                    </Link>
-                    <small className="product-category">{product.category}</small>
-                    <h2><Link href={`/products/${encodeURIComponent(product.id)}`}>{product.name}</Link></h2>
-                    <ProductIdentity product={product} compact />
-                    <div className="buy">
-                      <ProductPrice product={product} />
-                      <div className="favorite-cart-actions">
-                        <FavoriteButton product={product} compact />
-                        <CartButton product={product} compact />
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
+            <div className={cn("grid grid-cols-2 gap-3 transition-opacity sm:gap-4 md:grid-cols-3 xl:grid-cols-4", loading && "opacity-60")}>
+              {result.items.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
             </div>
-          ) : !error ? (
-            <div className="search-message">
-              <h2>Nuk gjetëm produkte</h2>
-              <p>Provo një fjalë tjetër ose hiq disa filtra.</p>
-              <button className="text-button" type="button" onClick={clearFilters}>
-                Pastro filtrat
-              </button>
+          ) : loading ? (
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4" aria-hidden="true">
+              {Array.from({ length: 8 }, (_, index) => (
+                <div key={index} className="rounded-lg border border-line bg-surface p-3">
+                  <Skeleton className="aspect-square w-full" />
+                  <Skeleton className="mt-3 h-4 w-4/5" />
+                  <Skeleton className="mt-2 h-5 w-1/3" />
+                </div>
+              ))}
             </div>
-          ) : null}
+          ) : (
+            <div className="rounded-lg border border-line bg-surface">
+              <EmptyState
+                icon={<SearchX aria-hidden="true" />}
+                title="Nuk gjetëm produkte"
+                description="Provo një fjalë tjetër, kontrollo drejtshkrimin ose hiq disa filtra."
+                action={
+                  <>
+                    {hasActiveFilterState && <Button variant="primary" onClick={clearFilters}>Pastro filtrat</Button>}
+                    <Link href="/search" className="inline-flex h-10 items-center px-4 text-sm font-semibold text-brand-700 hover:underline">Shfleto të gjitha produktet</Link>
+                  </>
+                }
+              />
+            </div>
+          )}
 
           {(hasPrevious || hasNext) && (
-            <nav className="search-pagination" aria-label="Faqet e rezultateve">
-              <button
-                className="outline-button"
-                type="button"
-                disabled={!hasPrevious || loading}
-                onClick={() => {
-                  nextCursor.current = "";
-                  updateFilters({ offset: Math.max(0, filters.offset - pageSize) });
-                }}
-              >
-                ← Më parë
-              </button>
-              <span>{start}–{end} nga {total}</span>
-              <button
-                className="outline-button"
-                type="button"
+            <nav className="mt-8 flex flex-wrap items-center justify-center gap-1.5" aria-label="Faqet e rezultateve">
+              <Button variant="secondary" disabled={!hasPrevious || loading} onClick={() => goToPage(currentPage - 1)}>
+                <ChevronLeft aria-hidden="true" /> <span className="hidden sm:inline">Më parë</span>
+                <span className="sr-only sm:hidden">Faqja e mëparshme</span>
+              </Button>
+              {pageNumbers.map((page, index) => (
+                <span key={page} className="flex items-center gap-1.5">
+                  {index > 0 && page - pageNumbers[index - 1] > 1 && <span className="px-1 text-muted" aria-hidden="true">…</span>}
+                  <button
+                    type="button"
+                    className={cn(
+                      "tabular grid size-10 place-items-center rounded-md text-sm font-semibold",
+                      page === currentPage ? "bg-brand-700 text-white" : "border border-line bg-surface text-ink hover:border-ink-soft",
+                    )}
+                    aria-current={page === currentPage ? "page" : undefined}
+                    aria-label={`Faqja ${page}`}
+                    disabled={loading}
+                    onClick={() => page !== currentPage && goToPage(page)}
+                  >
+                    {page}
+                  </button>
+                </span>
+              ))}
+              <Button
+                variant="secondary"
                 disabled={!hasNext || loading}
                 onClick={() => {
                   const next = { ...filters, offset: filters.offset + pageSize };
@@ -525,14 +594,31 @@ export default function SearchResults({
                   const parameters = buildParameters(initialQuery, next, nextCursor.current);
                   const search = parameters.toString();
                   window.history.replaceState(null, "", search ? `${pagePath}?${search}` : pagePath);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
               >
-                Më shumë →
-              </button>
+                <span className="hidden sm:inline">Më pas</span>
+                <span className="sr-only sm:hidden">Faqja tjetër</span>
+                <ChevronRight aria-hidden="true" />
+              </Button>
             </nav>
           )}
         </section>
       </div>
     </main>
+  );
+}
+
+function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onRemove}
+      className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 py-1 pl-3 pr-2 text-[12.5px] font-medium text-brand-800 hover:border-brand-600"
+      aria-label={`Hiq filtrin: ${label}`}
+    >
+      <span className="truncate">{label}</span>
+      <X className="size-3.5 shrink-0" aria-hidden="true" />
+    </button>
   );
 }

@@ -1,18 +1,12 @@
 import Link from "next/link";
+import { CheckCircle2 } from "lucide-react";
 import type { StoreProduct } from "./cart-provider";
-import CartButton from "./cart-button";
-import FavoriteButton from "./favorite-button";
-import HomeCarousel from "./home-carousel";
-import HomeShowcaseStage from "./home-showcase-stage";
-import MerchantAvatar from "./merchant-avatar";
 import ProductDiscovery from "./product-discovery";
-import ProductArtwork from "./product-artwork";
-import ProductIdentity from "./product-identity";
-import ProductPrice from "./product-price";
-import { categoryHref, categoryPathMatches, categorySegments } from "./category-tree";
-import { formatPrice } from "./format-price";
+import { categoryHref, categoryPathMatches } from "./category-tree";
 import type { HomepageConfiguration, HomepageSection } from "./homepage-content";
 import type { MerchantProfile } from "./merchant-directory";
+import { CategoryTiles, HomeHero, MerchantStrip, ProductShelf, SellerBanner } from "./home-sections";
+import { SectionHeading } from "./home-carousel";
 
 type Props = {
   configuration: HomepageConfiguration;
@@ -21,53 +15,6 @@ type Props = {
   merchants: MerchantProfile[];
   previewMode?: boolean;
 };
-
-function ProductCard({ product, previewMode = false, offer = false }: {
-  product: StoreProduct;
-  previewMode?: boolean;
-  offer?: boolean;
-}) {
-  const previousPrice = product.compareAtPriceMinor ?? product.priceMinor;
-  return (
-    <article className={`product-card home-shelf-card${offer ? " home-offer-card" : ""}`} key={product.id}>
-      <Link
-        className="product-card-link"
-        href={`/products/${encodeURIComponent(product.id)}`}
-        aria-label={`Shiko ${product.name}`}
-      >
-        <ProductArtwork product={product} />
-        {offer
-          ? <span className="home-offer-badge">Në ofertë</span>
-          : <span className={`merchant-badge ${product.merchantType === "OWN" ? "own" : ""}`}>
-              {product.merchantType === "OWN" ? "ShopClass" : "Partner"}
-            </span>}
-      </Link>
-      <small className="product-category">{categorySegments(product.category).slice(1).join(" · ")}</small>
-      <h3><Link href={`/products/${encodeURIComponent(product.id)}`}>{product.name}</Link></h3>
-      <ProductIdentity product={product} compact />
-      {offer
-        ? <>
-            <div className="home-offer-price">
-              <ProductPrice product={product} />
-              <del aria-label={`Çmimi para ofertës ${formatPrice(previousPrice, product.currency)}`}>
-                {formatPrice(previousPrice, product.currency)}
-              </del>
-            </div>
-            <div className="favorite-cart-actions">
-              <FavoriteButton product={product} compact />
-              <CartButton product={product} compact disabled={previewMode} />
-            </div>
-          </>
-        : <div className="buy">
-            <ProductPrice product={product} />
-            <div className="favorite-cart-actions">
-              <FavoriteButton product={product} compact />
-              <CartButton product={product} compact disabled={previewMode} />
-            </div>
-          </div>}
-    </article>
-  );
-}
 
 function sectionProducts(
   section: HomepageSection,
@@ -93,34 +40,7 @@ function sectionProducts(
       .map((productId) => productsById.get(productId))
       .filter((product): product is StoreProduct => product !== undefined);
   }
-  return products.filter((product) => !alreadyShown.has(product.id)).slice(0, 4);
-}
-
-function ProductSection({ section, selectedProducts, previewMode }: {
-  section: HomepageSection;
-  selectedProducts: StoreProduct[];
-  previewMode: boolean;
-}) {
-  if (selectedProducts.length === 0) return null;
-  const href = section.cta.href || (section.type === "category_products" ? categoryHref(section.category) : "/search");
-  return (
-    <section className={`home-shelf ${section.type === "offers" ? "home-shelf-offers" : "home-shelf-primary"}`} aria-labelledby={`${section.id}-title`}>
-      <div className="home-shelf-header">
-        <div>
-          <h2 id={`${section.id}-title`}>{section.title}</h2>
-          {section.description && <p>{section.description}</p>}
-        </div>
-        {section.cta.label && <Link className="home-shelf-link" href={href}>
-          {section.cta.label} <span aria-hidden="true">→</span>
-        </Link>}
-      </div>
-      <HomeCarousel id={`landing-${section.id}`} label={section.title} trackClassName="home-carousel-products">
-        {selectedProducts.map((product) => (
-          <ProductCard key={product.id} product={product} previewMode={previewMode} offer={section.type === "offers"} />
-        ))}
-      </HomeCarousel>
-    </section>
-  );
+  return products.filter((product) => !alreadyShown.has(product.id)).slice(0, 10);
 }
 
 function renderSection(
@@ -137,37 +57,16 @@ function renderSection(
     const featuredProducts = sectionProducts(section, products, alreadyShown).slice(0, 2);
     featuredProducts.forEach((product) => alreadyShown.add(product.id));
     return (
-      <section className="home-hero" aria-labelledby={`${section.id}-title`} key={section.id}>
-        <div className="hero-copy">
-          <h1 id={`${section.id}-title`}>{section.title}</h1>
-          <p>{section.description}</p>
-          <div className="hero-actions">
-            <Link className="button" href={section.cta.href || "/search"}>
-              {section.cta.label || "Zbulo produktet"} <span aria-hidden="true">→</span>
-            </Link>
-          </div>
-          <p className="hero-support-note">Çmimi dhe shitësi janë pjesë e çdo zgjedhjeje.</p>
-        </div>
-        <HomeShowcaseStage label="Produkte nga ShopClass dhe dyqanet partnere">
-          <span className="hero-stage-caption">Produkt · çmim · shitës</span>
-          {featuredProducts.map((product) => (
-            <article className="hero-product-card" key={product.id}>
-              <Link className="hero-product-link" href={`/products/${encodeURIComponent(product.id)}`}>
-                <ProductArtwork product={product} />
-                <span className="hero-product-copy">
-                  <span className={`hero-product-seller ${product.merchantType === "OWN" ? "own" : ""}`}>
-                    {product.merchantType === "OWN" ? "ShopClass" : "Dyqan partner"}
-                  </span>
-                  <small>Shitet nga · {product.merchantName}</small>
-                  <strong>{product.name}</strong>
-                  <ProductPrice product={product} />
-                </span>
-              </Link>
-              <div className="hero-favorite-action"><FavoriteButton product={product} compact /></div>
-            </article>
-          ))}
-        </HomeShowcaseStage>
-      </section>
+      <HomeHero
+        key={section.id}
+        featured={featuredProducts}
+        previewMode={previewMode}
+        titleId={`${section.id}-title`}
+        title={section.title}
+        description={section.description}
+        ctaLabel={section.cta.label || "Zbulo produktet"}
+        ctaHref={section.cta.href || "/search"}
+      />
     );
   }
 
@@ -176,96 +75,78 @@ function renderSection(
     const availableProducts = section.type === "popular_products" ? popularProducts : products;
     const selectedProducts = sectionProducts(section, availableProducts, alreadyShown);
     selectedProducts.forEach((product) => alreadyShown.add(product.id));
-    return <ProductSection key={section.id} section={section} selectedProducts={selectedProducts} previewMode={previewMode} />;
-  }
-
-  if (section.type === "category_campaigns") {
-    if (section.categories.length === 0) return null;
+    if (selectedProducts.length === 0) return null;
+    const href = section.cta.href || (section.type === "category_products" ? categoryHref(section.category) : "/search");
     return (
-      <section className="home-campaigns" aria-labelledby={`${section.id}-title`} key={section.id}>
-        <div className="home-campaigns-heading">
-          <h2 id={`${section.id}-title`}>{section.title}</h2>
-          {section.description && <p>{section.description}</p>}
-        </div>
-        <HomeCarousel
-          id={`landing-campaigns-${section.id}`}
-          label={section.title}
-          trackClassName="home-campaign-track"
-          showDots
-        >
-          {section.categories.map((category, index) => {
-            const product = products.find((candidate) => categoryPathMatches(candidate.category, category));
-            const styles = ["technology", "care", "saddle", "brass"];
-            return (
-              <Link
-                className={`home-campaign home-campaign-${styles[index % styles.length]}`}
-                href={categoryHref(category)}
-                key={category}
-              >
-                <span className="home-campaign-copy">
-                  <strong>{category}</strong>
-                  <span>{category}</span>
-                  <span className="home-campaign-action">Zbulo kategorinë <span aria-hidden="true">↗</span></span>
-                </span>
-                <span className="home-campaign-art" aria-hidden="true">
-                  {product ? <ProductArtwork product={product} /> : <span className="landing-campaign-mark">SC</span>}
-                </span>
-              </Link>
-            );
-          })}
-        </HomeCarousel>
-      </section>
+      <ProductShelf
+        key={section.id}
+        id={`landing-${section.id}`}
+        title={section.title}
+        description={section.description || undefined}
+        href={href}
+        actionLabel={section.cta.label || ""}
+        products={selectedProducts}
+        previewMode={previewMode}
+        tone={section.type === "offers" ? "deal" : undefined}
+      />
     );
   }
 
-  if (section.type === "category_links") {
+  if (section.type === "category_campaigns" || section.type === "category_links") {
     if (section.categories.length === 0) return null;
     return (
-      <section className="home-category-route" aria-labelledby={`${section.id}-title`} key={section.id}>
-        <div className="home-category-heading">
-          <div>
-            <h2 id={`${section.id}-title`}>{section.title}</h2>
-            {section.description && <p>{section.description}</p>}
-          </div>
-        </div>
-        <nav className="home-category-links" aria-label={section.title}>
-          {section.categories.map((category) => (
-            <Link href={categoryHref(category)} key={category}>
-              <span>{category}</span><span aria-hidden="true">↗</span>
-            </Link>
-          ))}
-        </nav>
-      </section>
+      <CategoryTiles
+        key={section.id}
+        id={`${section.id}-title`}
+        title={section.title}
+        description={section.description || undefined}
+        departments={section.categories}
+      />
     );
   }
 
   if (section.type === "promo_banner") {
     return (
-      <section className="partners landing-promo" key={section.id} aria-labelledby={`${section.id}-title`}>
-        <div>
-          <h2 id={`${section.id}-title`}>{section.title}</h2>
-          <p>{section.description}</p>
-          {section.cta.label && <Link className="button" href={section.cta.href || "/search"}>
-            {section.cta.label} <span aria-hidden="true">→</span>
-          </Link>}
-        </div>
-        <div className="partner-note">ShopClass · Treg i përbashkët</div>
-      </section>
+      <SellerBanner
+        key={section.id}
+        id={`${section.id}-title`}
+        title={section.title}
+        description={section.description}
+        ctaLabel={section.cta.label}
+        ctaHref={section.cta.href || "/search"}
+      />
     );
   }
 
-  if (section.type === "trust_points") {
+  if (section.type === "trust_points" || section.type === "shopping_guide") {
+    const items = section.items ?? [];
     return (
-      <section className="market-proof" aria-labelledby={`${section.id}-title`} key={section.id}>
-        <div className="market-proof-heading">
-          <h2 id={`${section.id}-title`}>{section.title}</h2>
-          <p>{section.description}</p>
-        </div>
-        <ul className="market-proof-points">
-          {(section.items ?? []).map((item, index) => (
-            <li key={`${section.id}-item-${index}`}><strong>{item.title}</strong><span>{item.description}</span></li>
-          ))}
-        </ul>
+      <section key={section.id} aria-labelledby={`${section.id}-title`} className="rounded-xl border border-line bg-surface p-6 sm:p-8">
+        <SectionHeading
+          id={`${section.id}-title`}
+          title={section.title}
+          description={section.description}
+          action={section.type === "shopping_guide" && section.cta.label ? (
+            <Link className="text-[13.5px] font-semibold text-brand-700 hover:underline" href={section.cta.href || "/orders/track"}>{section.cta.label}</Link>
+          ) : undefined}
+        />
+        {items.length > 0 && (
+          <ol className="mt-2 grid gap-5 sm:grid-cols-3">
+            {items.map((item, index) => (
+              <li key={`${section.id}-item-${index}`} className="flex gap-3">
+                {section.type === "shopping_guide" ? (
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-50 text-[14px] font-bold text-brand-700" aria-hidden="true">{index + 1}</span>
+                ) : (
+                  <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success-600" aria-hidden="true" />
+                )}
+                <span>
+                  <span className="block text-[14.5px] font-semibold text-ink">{item.title}</span>
+                  <span className="block text-[13.5px] text-muted">{item.description}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
       </section>
     );
   }
@@ -291,60 +172,20 @@ function renderSection(
   if (section.type === "seller_directory") {
     if (merchants.length === 0) return null;
     return (
-      <section className="seller-section" aria-labelledby={`${section.id}-title`} key={section.id}>
-        <div className="section-heading">
-          <h2 id={`${section.id}-title`}>{section.title}</h2>
-          <p>{section.description}</p>
-        </div>
-        <div className="seller-links">
-          {merchants.slice(0, 4).map((merchant) => (
-            <Link
-              className="seller-link"
-              href={`/search?merchantId=${encodeURIComponent(merchant.id)}`}
-              key={merchant.id}
-              aria-label={`Shfleto produktet nga ${merchant.storeName}`}
-            >
-              <MerchantAvatar name={merchant.storeName} imageUrl={merchant.profileImageUrl} decorative />
-              <span className="seller-link-copy">
-                <strong>{merchant.storeName}</strong>
-                <small>Shfleto produktet e dyqanit</small>
-              </span>
-              <span className="seller-link-arrow" aria-hidden="true">→</span>
-            </Link>
-          ))}
-        </div>
-        <Link className="home-shelf-link merchant-directory-more" href="/merchants">
-          Shiko të gjithë shitësit <span aria-hidden="true">→</span>
-        </Link>
-      </section>
-    );
-  }
-
-  if (section.type === "shopping_guide") {
-    return (
-      <section className="shopping-guide" aria-labelledby={`${section.id}-title`} key={section.id}>
-        <div className="shopping-guide-intro">
-          <h2 id={`${section.id}-title`}>{section.title}</h2>
-          <p>{section.description}</p>
-          {section.cta.label && <Link className="guide-track-link" href={section.cta.href || "/orders/track"}>
-            {section.cta.label} <span aria-hidden="true">→</span>
-          </Link>}
-        </div>
-        <ol className="shopping-guide-steps">
-          {(section.items ?? []).map((item, index) => (
-            <li key={`${section.id}-step-${index}`}><div><h3>{item.title}</h3><p>{item.description}</p></div></li>
-          ))}
-        </ol>
-      </section>
+      <MerchantStrip
+        key={section.id}
+        id={`${section.id}-title`}
+        title={section.title}
+        description={section.description}
+        merchants={merchants.slice(0, 6)}
+      />
     );
   }
 
   return (
-    <section className="market-proof landing-editorial" key={section.id} aria-labelledby={`${section.id}-title`}>
-      <div className="market-proof-heading">
-        <h2 id={`${section.id}-title`}>{section.title}</h2>
-        <p>{section.description}</p>
-      </div>
+    <section key={section.id} aria-labelledby={`${section.id}-title`} className="rounded-xl border border-line bg-surface p-6 sm:p-8">
+      <h2 id={`${section.id}-title`} className="text-xl font-bold text-ink">{section.title}</h2>
+      {section.description && <p className="mt-1 max-w-2xl text-[14.5px] text-muted">{section.description}</p>}
     </section>
   );
 }
@@ -358,11 +199,13 @@ export default function ManagedHomepage({
 }: Props) {
   const alreadyShown = new Set<string>();
   return (
-    <main className="home-page">
-      {previewMode && <div className="landing-preview-banner" role="status">
-        Pamje paraprake e draftit · Nuk është publikuar ende.
-        <Link href="/admin/landing">Kthehu te redaktori</Link>
-      </div>}
+    <main className="container-page space-y-10 pb-4 pt-4 sm:space-y-12 sm:pt-6">
+      {previewMode && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning-600/25 bg-warning-50 px-4 py-3 text-[13.5px] font-medium text-warning-600" role="status">
+          Pamje paraprake e draftit · Nuk është publikuar ende.
+          <Link className="font-semibold underline" href="/admin/landing">Kthehu te redaktori</Link>
+        </div>
+      )}
       {configuration.sections.map((section) =>
         renderSection(section, products, popularProducts, merchants, previewMode, alreadyShown))}
     </main>

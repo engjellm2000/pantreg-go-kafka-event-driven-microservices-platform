@@ -12,8 +12,8 @@ export function PriceReferenceNote({
   if (!reference) return null;
 
   return (
-    <small className="price-reference-note">
-      {full ? reference : "Referencë Apple Ireland · oferta lokale e pakonfirmuar"}
+    <small className="block text-[12px] leading-snug text-muted">
+      {full ? reference : "Çmim referencë · oferta lokale e pakonfirmuar"}
     </small>
   );
 }
@@ -26,8 +26,8 @@ export default function ProductPrice({
   fullReference?: boolean;
 }) {
   return (
-    <span className="product-price-block">
-      <strong>{formatPrice(product.priceMinor, product.currency)}</strong>
+    <span className="flex flex-col gap-0.5">
+      <strong className="tabular text-[18px] font-bold text-ink">{formatPrice(product.priceMinor, product.currency)}</strong>
       <PriceReferenceNote product={product} full={fullReference} />
     </span>
   );

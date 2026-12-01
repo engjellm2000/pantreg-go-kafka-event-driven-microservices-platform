@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { PageHeader, Skeleton, Stat } from "@/components/ui/primitives";
 import { Coupons, UserRoles } from "./admin-tools";
 
 type Seller = { id: string; legalName: string; storeName: string; status: string };
@@ -157,17 +158,27 @@ export default function AdminPage() {
     }
   }
 
-  return <main className="auth-page">
-    <section className="account-shell admin-shell"><div className="account-panel admin-panel">
-      <div className="panel-title">
-        <h2>Administrimi</h2>
-        <Link className="outline-button" href="/admin/landing">Redakto faqen kryesore</Link>
-      </div>
-      {loading && <p>Po ngarkojmë…</p>}
+  const pendingReturns = returns.filter((request) => request.status === "REQUESTED").length;
+  const pendingSellers = sellers.filter((seller) => seller.status === "PENDING").length;
+
+  return <main className="account-page">
+    <section className="admin-shell mx-auto max-w-6xl space-y-5 !p-0">
+      <PageHeader
+        eyebrow="ShopClass · Administrimi"
+        title="Paneli i administratorit"
+        description="Rimbursimet, kthimet, shitësit, kuponët dhe rolet e stafit në një vend."
+        actions={<Link className="outline-button" href="/admin/landing">Redakto faqen kryesore</Link>}
+      />
       {error && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="seller-submit-status" role="status">{notice}</p>}
-      {!loading && <>
-        <h3 className="admin-section-heading">Rimbursime në pritje</h3>
+      {loading ? <div className="grid gap-3 sm:grid-cols-3"><Skeleton className="h-24" /><Skeleton className="h-24" /><Skeleton className="h-24" /></div> : <>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Stat label="Rimbursime në pritje" value={refunds.length} />
+          <Stat label="Kthime për shqyrtim" value={pendingReturns} hint={`${returns.length} gjithsej`} />
+          <Stat label="Shitës në pritje" value={pendingSellers} hint={`${sellers.length} gjithsej`} />
+        </div>
+        <section className="admin-panel">
+        <h2 className="admin-section-heading">Rimbursime në pritje</h2>
         {refunds.length ? <div className="invoice-list">{refunds.map((item) => <article className="invoice-card" key={item.orderId}>
           <div>
             <span className="invoice-status">{item.paymentMethod}</span>
@@ -184,9 +195,11 @@ export default function AdminPage() {
               {item.paymentMethod === "RAIFFEISEN" ? "Rimburso në kartë" : "Regjistro rimbursimin"}
             </button>
           </div>
-        </article>)}</div> : <p>Nuk ka rimbursime në pritje.</p>}
+        </article>)}</div> : <p className="detail-empty">Nuk ka rimbursime në pritje.</p>}
+        </section>
 
-        <h3 className="admin-section-heading">Kërkesat për kthim</h3>
+        <section className="admin-panel">
+        <h2 className="admin-section-heading">Kërkesat për kthim</h2>
         {returns.length ? <div className="invoice-list">{returns.map((request) => <article className="invoice-card" key={request.id}>
           <div>
             <span className={`invoice-status ${request.status.toLowerCase()}`}>{request.status}</span>
@@ -213,11 +226,11 @@ export default function AdminPage() {
             <button className="outline-button" disabled={reviewing === request.id} onClick={() => void receiveReturn(request, true)}>Pranuar — rikthe në stok</button>
             <button className="text-button" disabled={reviewing === request.id} onClick={() => void receiveReturn(request, false)}>Pranuar — e dëmtuar</button>
           </div>}
-        </article>)}</div> : <p>Nuk ka kërkesa për kthim.</p>}
+        </article>)}</div> : <p className="detail-empty">Nuk ka kërkesa për kthim.</p>}
+        </section>
 
-        <UserRoles />
-        <Coupons />
-        <h3 className="admin-section-heading">Aplikimet e shitësve</h3>
+        <section className="admin-panel">
+        <h2 className="admin-section-heading">Aplikimet e shitësve</h2>
         <div className="invoice-list">{sellers.map((seller) => <article className="invoice-card" key={seller.id}>
         <div><span className="invoice-status">{seller.status}</span><h3>{seller.storeName}</h3><p>{seller.legalName}</p></div>
         <div className="invoice-actions">
@@ -225,7 +238,12 @@ export default function AdminPage() {
           {seller.status !== "SUSPENDED" && <button className="text-button" onClick={() => moderate(seller.id, "suspend")}>Pezullo</button>}
         </div>
       </article>)}</div>
+        {!sellers.length && <p className="detail-empty">Nuk ka aplikime nga shitësit.</p>}
+        </section>
+
+        <section className="admin-panel"><Coupons /></section>
+        <section className="admin-panel"><UserRoles /></section>
       </>}
-    </div></section>
+    </section>
   </main>;
 }

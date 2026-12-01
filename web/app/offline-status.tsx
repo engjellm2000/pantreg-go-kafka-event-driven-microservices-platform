@@ -30,7 +30,7 @@ export default function OfflineStatus() {
   if (!offline && !recentlyOnline) return null;
 
   return (
-    <div className={`connection-status ${offline ? "offline" : "online"}`} role="status" aria-live="polite">
+    <div className={`px-4 py-2 text-center text-[13px] font-medium ${offline ? "bg-warning-50 text-warning-600" : "bg-success-50 text-success-700"}`} role="status" aria-live="polite">
       {offline ? "Je jashtë linje. Shfaqen vetëm faqet që janë ruajtur." : "Lidhja u rikthye."}
     </div>
   );
