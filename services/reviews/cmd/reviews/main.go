@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"log/slog"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopclass/commerce/contracts"
 	"github.com/shopclass/commerce/platform/dbx"
@@ -67,6 +69,7 @@ func main() {
 	brokers := strings.Split(required("KAFKA_BOOTSTRAP_SERVERS"), ",")
 	go relay(ctx, db, brokers)
 	go consumeOrders(ctx, s, brokers)
+	go consumeDeliveries(ctx, s, brokers)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.health)
@@ -352,37 +355,101 @@ func consumeOrders(ctx context.Context, s *service, brokers []string) {
 			if json.Unmarshal(raw, &event) != nil || event.Type != contracts.OrderPlaced {
 				return nil
 			}
-			tx, err := s.db.Begin(ctx)
-			if err != nil {
-				return err
+			productIDs := make([]string, 0, len(event.Data.Lines))
+			for _, line := range event.Data.Lines {
+				productIDs = append(productIDs, line.ProductID)
 			}
-			defer tx.Rollback(ctx)
-			tag, err := tx.Exec(ctx, `INSERT INTO processed_events(event_id) VALUES($1) ON CONFLICT DO NOTHING`, event.ID)
-			if err != nil {
-				return err
+			if len(productIDs) == 0 && event.Data.ProductID != "" {
+				productIDs = append(productIDs, event.Data.ProductID)
 			}
-			if tag.RowsAffected() == 0 {
-				return tx.Commit(ctx)
-			}
-			lines := event.Data.Lines
-			if len(lines) == 0 {
-				lines = []contracts.OrderLineData{{ProductID: event.Data.ProductID}}
-			}
-			for _, line := range lines {
-				if _, err = tx.Exec(ctx,
-					`INSERT INTO verified_purchases(customer_id,product_id,order_id) VALUES($1,$2,$3)
-					 ON CONFLICT(customer_id,product_id) DO NOTHING`,
-					event.Data.CustomerID, line.ProductID, event.Data.OrderID); err != nil {
-					return err
-				}
-			}
-			return tx.Commit(ctx)
+			return s.recordOrderPlaced(ctx, event.ID, event.Data.OrderID, event.Data.CustomerID, productIDs)
 		})
 	if err != nil {
-		slog.Error("reviews consumer stopped", "error", err)
+		slog.Error("order consumer stopped", "error", err)
 	}
 }
 
+func consumeDeliveries(ctx context.Context, s *service, brokers []string) {
+	err := eventbus.Consume(ctx, brokers, "commerce.fulfilment.v1", "reviews-fulfilment-v1",
+		func(ctx context.Context, raw []byte) error {
+			var event contracts.Event[contracts.OrderDeliveredData]
+			if json.Unmarshal(raw, &event) != nil || event.Type != contracts.OrderDelivered {
+				return nil
+			}
+			return s.recordOrderDelivered(ctx, event.ID, event.Data.OrderID, event.Data.CustomerID)
+		})
+	if err != nil {
+		slog.Error("delivery consumer stopped", "error", err)
+	}
+}
+
+// promoteDelivered makes the order's products reviewable once the order is
+// both known (OrderPlaced) and delivered (OrderDelivered), whichever came last.
+func promoteDelivered(ctx context.Context, tx pgx.Tx, orderID string) error {
+	_, err := tx.Exec(ctx, `INSERT INTO verified_purchases(customer_id,product_id,order_id)
+		SELECT p.customer_id,p.product_id,p.order_id FROM order_purchases p
+		JOIN delivered_orders d ON d.order_id=p.order_id
+		WHERE p.order_id=$1
+		ON CONFLICT(customer_id,product_id) DO NOTHING`, orderID)
+	return err
+}
+
+func (s *service) recordOrderPlaced(ctx context.Context, eventID, orderID, customerID string, productIDs []string) error {
+	if orderID == "" || customerID == "" {
+		return eventbus.Permanent(errors.New("order placed event is missing order or customer ID"))
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `INSERT INTO processed_events(event_id) VALUES($1) ON CONFLICT DO NOTHING`, eventID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return tx.Commit(ctx)
+	}
+	for _, productID := range productIDs {
+		if productID == "" {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO order_purchases(order_id,product_id,customer_id) VALUES($1,$2,$3)
+			ON CONFLICT(order_id,product_id) DO NOTHING`, orderID, productID, customerID); err != nil {
+			return err
+		}
+	}
+	if err := promoteDelivered(ctx, tx, orderID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (s *service) recordOrderDelivered(ctx context.Context, eventID, orderID, customerID string) error {
+	if orderID == "" || customerID == "" {
+		return eventbus.Permanent(errors.New("order delivered event is missing order or customer ID"))
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `INSERT INTO processed_events(event_id) VALUES($1) ON CONFLICT DO NOTHING`, eventID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return tx.Commit(ctx)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO delivered_orders(order_id,customer_id) VALUES($1,$2)
+		ON CONFLICT(order_id) DO NOTHING`, orderID, customerID); err != nil {
+		return err
+	}
+	if err := promoteDelivered(ctx, tx, orderID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
 func relay(ctx context.Context, db *pgxpool.Pool, brokers []string) {
 	eventbus.RunOutboxRelay(ctx, db, brokers)
 }

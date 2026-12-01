@@ -41,3 +41,54 @@ func TestSummaryAveragesOnlyApprovedReviews(t *testing.T) {
 		t.Fatalf("got %+v, want mug 3.0/1 and tv 4.3/3", body.Items)
 	}
 }
+
+// A purchase becomes reviewable only once its order is delivered, whichever
+// of OrderPlaced / OrderDelivered arrives first. Before, OrderPlaced alone
+// made it "verified", so a cancelled order's customer could review.
+func TestPurchaseIsReviewableOnlyAfterDelivery(t *testing.T) {
+	s := &service{db: testdb.New(t, migrations, "migrations")}
+	ctx := context.Background()
+	verified := func(customer, product string) bool {
+		var ok bool
+		if err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM verified_purchases WHERE customer_id=$1 AND product_id=$2)`,
+			customer, product).Scan(&ok); err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+
+	// Placed, never delivered (for example cancelled): not reviewable.
+	if err := s.recordOrderPlaced(ctx, "e1", "o1", "alice", []string{"tv"}); err != nil {
+		t.Fatal(err)
+	}
+	if verified("alice", "tv") {
+		t.Fatal("placed order made the product reviewable before delivery")
+	}
+	// Delivered: both lines of the order become reviewable.
+	if err := s.recordOrderPlaced(ctx, "e2", "o2", "alice", []string{"tv", "buds"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.recordOrderDelivered(ctx, "e3", "o2", "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if !verified("alice", "tv") || !verified("alice", "buds") {
+		t.Fatal("delivered order did not make its products reviewable")
+	}
+	// Delivery event processed before the placement event (different topics).
+	if err := s.recordOrderDelivered(ctx, "e4", "o3", "bob"); err != nil {
+		t.Fatal(err)
+	}
+	if verified("bob", "mug") {
+		t.Fatal("reviewable before the order's lines were known")
+	}
+	if err := s.recordOrderPlaced(ctx, "e5", "o3", "bob", []string{"mug"}); err != nil {
+		t.Fatal(err)
+	}
+	if !verified("bob", "mug") {
+		t.Fatal("late OrderPlaced did not complete the delivered purchase")
+	}
+	// Redelivered events are ignored.
+	if err := s.recordOrderDelivered(ctx, "e3", "o2", "alice"); err != nil {
+		t.Fatal(err)
+	}
+}
