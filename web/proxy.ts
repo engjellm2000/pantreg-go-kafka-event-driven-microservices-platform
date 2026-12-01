@@ -57,7 +57,9 @@ export function proxy(request: NextRequest) {
     ? incomingCorrelation
     : hex(16);
   const incomingTrace = request.headers.get("traceparent") ?? "";
-  let traceparent = `00-${hex(16)}-${hex(8)}-01`;
+  // A new trace uses the correlation ID as its trace ID, so the request, the
+  // services it calls and the Kafka saga steps it starts share one trace.
+  let traceparent = `00-${/^[0-9a-f]{32}$/.test(correlationId) ? correlationId : hex(16)}-${hex(8)}-01`;
   if (tracePattern.test(incomingTrace)) {
     const parts = incomingTrace.split("-");
     traceparent = `00-${parts[1]}-${hex(8)}-${parts[3]}`;
