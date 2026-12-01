@@ -2,6 +2,10 @@
 // latency percentiles per endpoint plus end-to-end order-saga latency
 // (checkout accepted -> order CONFIRMED).
 //
+// Run it inside the Compose network for traffic beyond what Docker Desktop's
+// port forwarding accepts (~500 connections): -gateway http://gateway:8080 and
+// ADMIN_GRANT_DATABASE_URL pointing at identity-db.
+//
 // Local profile requirements: IDENTITY_DEV_EXPOSE_TOKENS=true and high
 // GATEWAY_*_LIMIT values (see .env), demo catalogue seeded. The harness makes
 // one admin (role granted via `docker compose exec identity-db psql`) to stock
@@ -12,6 +16,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -28,6 +33,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 var gateway string
@@ -178,10 +185,24 @@ func setup(customers int) ([]product, []*client, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("admin account: %w", err)
 	}
-	grant := exec.Command("docker", "compose", "exec", "-T", "identity-db", "psql", "-U", "identity", "-d", "identity", "-c",
-		"INSERT INTO user_roles(user_id,role_name) SELECT id,'ADMIN' FROM users WHERE email='"+adminEmail+"' ON CONFLICT DO NOTHING")
-	if out, err := grant.CombinedOutput(); err != nil {
-		return nil, nil, fmt.Errorf("grant admin: %v %s", err, out)
+	grantSQL := "INSERT INTO user_roles(user_id,role_name) SELECT id,'ADMIN' FROM users WHERE email=$1 ON CONFLICT DO NOTHING"
+	if dsn := os.Getenv("ADMIN_GRANT_DATABASE_URL"); dsn != "" {
+		// Inside the Compose network (no docker CLI): connect to identity-db directly.
+		conn, err := pgx.Connect(context.Background(), dsn)
+		if err != nil {
+			return nil, nil, fmt.Errorf("grant admin: %w", err)
+		}
+		_, err = conn.Exec(context.Background(), grantSQL, adminEmail)
+		_ = conn.Close(context.Background())
+		if err != nil {
+			return nil, nil, fmt.Errorf("grant admin: %w", err)
+		}
+	} else {
+		grant := exec.Command("docker", "compose", "exec", "-T", "identity-db", "psql", "-U", "identity", "-d", "identity", "-c",
+			strings.Replace(grantSQL, "$1", "'"+adminEmail+"'", 1))
+		if out, err := grant.CombinedOutput(); err != nil {
+			return nil, nil, fmt.Errorf("grant admin: %v %s", err, out)
+		}
 	}
 	var products []product
 	if _, err := admin.do("GET", "/v1/products?limit=100", nil, nil, &products); err != nil || len(products) == 0 {
