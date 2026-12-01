@@ -41,3 +41,27 @@ func TestBuildMessageEncodesAlbanianText(t *testing.T) {
 		t.Fatalf("message id = %q", message)
 	}
 }
+
+func TestReservedDomain(t *testing.T) {
+	for address, want := range map[string]bool{
+		"load@example.test":           true,
+		"Load@Example.TEST":           true,
+		"a@shop.test":                 true,
+		"a@example.com":               true,
+		"a@mail.example.org":          true,
+		"a@example.net.":              true,
+		"a@foo.invalid":               true,
+		"a@localhost":                 true,
+		"a@site.example":              true,
+		"buyer@gmail.com":             false,
+		"buyer@notexample.com":        false,
+		"buyer@example.com.al":        false,
+		"buyer@testing.al":            false,
+		"no-at-sign":                  false,
+		"buyer@example.community.org": false,
+	} {
+		if got := reservedDomain(address); got != want {
+			t.Errorf("reservedDomain(%q) = %v, want %v", address, got, want)
+		}
+	}
+}

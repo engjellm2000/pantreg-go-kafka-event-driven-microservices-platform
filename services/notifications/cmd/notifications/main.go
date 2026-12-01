@@ -213,9 +213,23 @@ func (a *app) deliverBatch(ctx context.Context) (int, error) {
 	if len(batch) == 0 {
 		return 0, nil
 	}
-	ids := make([]string, len(batch))
-	for i, d := range batch {
-		ids[i] = d.id
+	// Mail to reserved test domains is recorded as SKIPPED instead of sent.
+	var ids, skipped []string
+	toSend := batch[:0]
+	for _, d := range batch {
+		if reservedDomain(d.to) {
+			skipped = append(skipped, d.id)
+			continue
+		}
+		ids = append(ids, d.id)
+		toSend = append(toSend, d)
+	}
+	claimed := len(batch)
+	batch = toSend
+	if len(skipped) > 0 {
+		if _, err := tx.Exec(ctx, "UPDATE email_deliveries SET status='SKIPPED',lease_until=NULL,last_error='recipient domain is reserved for testing (RFC 2606); not sent',updated_at=now() WHERE event_id = ANY($1)", skipped); err != nil {
+			return 0, err
+		}
 	}
 	// A durable SENDING state stops another worker from attempting the same
 	// message while SMTP I/O is in progress. An expired lease is recovered
@@ -225,6 +239,9 @@ func (a *app) deliverBatch(ctx context.Context) (int, error) {
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return 0, err
+	}
+	if len(batch) == 0 {
+		return claimed, nil
 	}
 
 	errs := make(chan error, len(batch))
@@ -254,7 +271,29 @@ func (a *app) deliverBatch(ctx context.Context) (int, error) {
 			first = err
 		}
 	}
-	return len(batch), first
+	return claimed, first
+}
+
+// reservedDomain reports whether address is in a domain reserved for testing
+// and documentation, which never receives mail: the .test, .example, .invalid
+// and .localhost TLDs and example.com/.net/.org (RFC 2606, RFC 6761).
+func reservedDomain(address string) bool {
+	at := strings.LastIndex(address, "@")
+	if at < 0 {
+		return false
+	}
+	domain := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(address[at+1:])), ".")
+	for _, tld := range []string{"test", "example", "invalid", "localhost"} {
+		if domain == tld || strings.HasSuffix(domain, "."+tld) {
+			return true
+		}
+	}
+	for _, reserved := range []string{"example.com", "example.net", "example.org"} {
+		if domain == reserved || strings.HasSuffix(domain, "."+reserved) {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *app) send(ctx context.Context, eventID, to, subject, body string) error {

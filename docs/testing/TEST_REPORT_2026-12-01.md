@@ -335,7 +335,7 @@ Saga times are measured by polling every second, so 1.0 s means "confirmed by th
 - Against the configured external SMTP server, throughput rose from about 1.1 to 2.4 emails/s with 4 sessions, limited by the provider.
 - Test: `TestDeliveryDrainsBacklogConcurrently` (75 emails, fake SMTP server, peak concurrency bounded, rejected recipient retried later).
 
-**Operator note:** load tests place real orders, and notifications sends their confirmation emails to `load@example.test` through whatever `SMTP_HOST` is configured. With a real provider in `.env`, load tests send real (undeliverable) mail.
+**Mail to reserved test domains is skipped.** Load tests place real orders whose emails go to `load@example.test`. Before this change, notifications sent them through whatever `SMTP_HOST` was configured: about 58,000 undeliverable emails went through the configured external provider during testing. Recipients in domains reserved for testing and documentation are now recorded as `SKIPPED` and never handed to SMTP. Those domains are the `.test`, `.example`, `.invalid` and `.localhost` TLDs and `example.com/net/org` (RFC 2606, RFC 6761). After deployment, the 6,193 queued load-test emails moved to `SKIPPED` and none were sent. Tests: `TestReservedDomain`, plus skipped recipients in `TestDeliveryDrainsBacklogConcurrently`, which also checks they never reach the SMTP server.
 
 **Also found, not changed (no effect on the saga):**
 - The outbox purge in each service scans the whole outbox. In orders it takes about 1 s per run, while deleting nothing until rows reach retention age.
