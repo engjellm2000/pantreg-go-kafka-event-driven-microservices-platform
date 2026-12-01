@@ -116,8 +116,7 @@ How the URLs work:
 - **Refinements:** brand, seller, price, sort or page change the URL to `/search?…`, which still renders per request. Clearing back to the bare category returns to the `/c/...` URL.
 - **Sitemap:** lists all 118 category URLs.
 
-Findings while testing (existing issues, not fixed here):
-- The search index has no brand data: the brand facet is empty and `brand=` filters return 0 results.
+Findings while testing (existing issues):
 - Malformed percent-encoding in `/products/` and `/merchants/` URLs returns 500 from Next.js. The new `/c/` route answers 400.
 
 ## Chaos
@@ -164,6 +163,31 @@ The soak ran for 10 minutes: 16 browse workers plus 200 shoppers, 600 orders in 
 
 An intermittent "two `h1`" failure (2 of 12 runs) turned out to be in the test. The second heading sat in `div#S:0[hidden]`, Next's hidden streaming container: while a streamed segment is swapped in, its content briefly exists twice. Visitors never see it. The structural check now ignores hidden containers, and 6 further runs were all green.
 
+## Brand search (fixed)
+
+**Cause:** the demo catalogue seed published several `ProductPublished` events per product, all with the same timestamp. The `search-category-v2-*` and `seed-*` batches carried partial payloads, without brand, images, description or tax category, and sorted last. Consumers treat the event as a full snapshot, so search ended up with no brand on any of its 49 products and no images.
+
+That is why:
+- the brand facet was empty;
+- `brand=` returned nothing;
+- the storefront had to fill in search result images from the catalog.
+
+Pricing reads the same events, so it lost the tax category the same way.
+
+**Fix:**
+- **Seed:** every seed event now uses one `demo_product_snapshot(p)` function. A final `catalog-snapshot-v3-*` batch repairs databases that were seeded earlier, on the next catalog start. After deploying, all 49 indexed products have a brand and images.
+- **Facets:** facets were computed from the text query alone, so inside Teknologji the brand list offered perfume brands that led to empty pages. Brand, seller, seller-type and currency facets now apply every active filter except their own. The category facet still counts across the whole query, so the tree stays navigable.
+
+| Check | Result |
+| --- | --- |
+| Teknologji brand facet | Acer 1, Apple 22, Logitech 1, Samsung 6 (was empty) |
+| `brand=Apple` in Teknologji | 22 results, all Apple, all with images (was 0) |
+| `TestFacetsAreScopedToOtherActiveFilters` (Postgres) | Fails on the old code (Lattafa in Teknologji); passes now |
+| `TestDemoSeedPublishesFullProductSnapshots` | Fails if any seed event goes back to a partial payload |
+| Browser E2E | The brand facet on `/c/teknologji` lists only tech brands, and picking Apple shows only Apple products |
+
+**Observation:** React 19 can keep a streamed page segment hidden until its images load. Category pages with external product images sometimes show the loading skeleton until then. The E2E now waits for the visible heading.
+
 ## Open items
 
 - **Load generator on the test host:** stress numbers past about 1,400 rps are limited by the shared 8-vCPU host and Docker Desktop's port forwarding, not by the services. A meaningful capacity test needs the load generator on separate hardware.
@@ -171,7 +195,8 @@ An intermittent "two `h1`" failure (2 of 12 runs) turned out to be in the test. 
 
 ## Follow-ups (not done)
 
-- **Search brand data:** index brand names in the search service so the brand facet and `brand=` filter work.
+- **Image enrichment:** search results now include images, so the storefront's per-result catalog lookup (`enrichSearchItems`) only runs for items without images. It can be removed once production data is confirmed complete.
+- **Root `loading.tsx`:** consider removing it. Cached pages arrive complete, and the streaming boundary is what can keep content hidden behind the skeleton until images load.
 - **Malformed URLs:** answer 400 for malformed percent-encoding on `/products/` and `/merchants/`, as `/c/` does.
 - **Ratings on product cards:** add a reviews summary endpoint so cards can show ratings.
 - **Search images:** store `imageUrls` in the search index so the storefront stops filling them in with up to 24 catalog lookups per search page.

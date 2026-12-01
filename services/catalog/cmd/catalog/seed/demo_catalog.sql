@@ -167,6 +167,34 @@ SET category = CASE
 END
 WHERE id LIKE 'apple-%' OR id LIKE 'lattafa-%' OR id='maison-baroque-rouge';
 
+-- Every ProductPublished event is a full snapshot: consumers (search, pricing)
+-- replace their copy of the product with it. Earlier seed batches sent partial
+-- payloads, and because all seed events share one timestamp the partial ones
+-- were published last and erased brand names, images and tax categories.
+CREATE OR REPLACE FUNCTION demo_product_snapshot(p products) RETURNS jsonb
+LANGUAGE sql STABLE AS $$
+  SELECT jsonb_strip_nulls(jsonb_build_object(
+    'productId',p.id,
+    'sku',p.sku,
+    'name',p.name,
+    'brandName',NULLIF(p.brand_name,''),
+    'description',NULLIF(p.description,''),
+    'details',p.details,
+    'sourceUrl',NULLIF(p.source_url,''),
+    'category',p.category,
+    'imageUrls',p.image_urls,
+    'priceMinor',p.price_minor,
+    'compareAtPriceMinor',p.compare_at_price_minor,
+    'estimatedDeliveryMinBusinessDays',p.estimated_delivery_min_business_days,
+    'estimatedDeliveryMaxBusinessDays',p.estimated_delivery_max_business_days,
+    'currency',p.currency,
+    'merchantId',p.merchant_id,
+    'merchantName',p.merchant_name,
+    'merchantType',p.merchant_type,
+    'taxCategory',p.tax_category
+  ))
+$$;
+
 INSERT INTO outbox(id,topic,event_key,payload,occurred_at)
 SELECT
   'catalog-category-hierarchy-v1-' || p.id,
@@ -179,22 +207,7 @@ SELECT
     'occurredAt',now(),
     'correlationId','catalog-category-hierarchy-v1',
     'key',p.id,
-    'data',jsonb_build_object(
-      'productId',p.id,
-      'sku',p.sku,
-      'name',p.name,
-      'brandName',p.brand_name,
-      'description',p.description,
-      'details',p.details,
-      'sourceUrl',p.source_url,
-      'category',p.category,
-      'imageUrls',p.image_urls,
-      'priceMinor',p.price_minor,
-      'currency',p.currency,
-      'merchantId',p.merchant_id,
-      'merchantName',p.merchant_name,
-      'merchantType',p.merchant_type
-    )
+    'data',demo_product_snapshot(p)
   ),
   now()
 FROM products p
@@ -213,17 +226,7 @@ SELECT
     'occurredAt',now(),
     'correlationId','catalog-seed',
     'key',p.id,
-    'data',jsonb_build_object(
-      'productId',p.id,
-      'sku',p.sku,
-      'name',p.name,
-      'category',p.category,
-      'priceMinor',p.price_minor,
-      'currency',p.currency,
-      'merchantId',p.merchant_id,
-      'merchantName',p.merchant_name,
-      'merchantType',p.merchant_type
-    )
+    'data',demo_product_snapshot(p)
   ),
   now()
 FROM products p
@@ -249,22 +252,7 @@ SELECT
     'occurredAt',now(),
     'correlationId','catalog-search-brand-v1',
     'key',p.id,
-    'data',jsonb_build_object(
-      'productId',p.id,
-      'sku',p.sku,
-      'name',p.name,
-      'brandName',p.brand_name,
-      'description',p.description,
-      'details',p.details,
-      'sourceUrl',p.source_url,
-      'category',p.category,
-      'imageUrls',p.image_urls,
-      'priceMinor',p.price_minor,
-      'currency',p.currency,
-      'merchantId',p.merchant_id,
-      'merchantName',p.merchant_name,
-      'merchantType',p.merchant_type
-    )
+    'data',demo_product_snapshot(p)
   ),
   now()
 FROM products p
@@ -283,17 +271,7 @@ SELECT
     'occurredAt',now(),
     'correlationId','catalog-search-category-v2',
     'key',p.id,
-    'data',jsonb_build_object(
-      'productId',p.id,
-      'sku',p.sku,
-      'name',p.name,
-      'category',p.category,
-      'priceMinor',p.price_minor,
-      'currency',p.currency,
-      'merchantId',p.merchant_id,
-      'merchantName',p.merchant_name,
-      'merchantType',p.merchant_type
-    )
+    'data',demo_product_snapshot(p)
   ),
   now()
 FROM products p
@@ -312,22 +290,7 @@ SELECT
     'occurredAt',now(),
     'correlationId','catalog-richdata-v1',
     'key',p.id,
-    'data',jsonb_build_object(
-      'productId',p.id,
-      'sku',p.sku,
-      'name',p.name,
-      'brandName',p.brand_name,
-      'description',p.description,
-      'details',p.details,
-      'sourceUrl',p.source_url,
-      'category',p.category,
-      'imageUrls',p.image_urls,
-      'priceMinor',p.price_minor,
-      'currency',p.currency,
-      'merchantId',p.merchant_id,
-      'merchantName',p.merchant_name,
-      'merchantType',p.merchant_type
-    )
+    'data',demo_product_snapshot(p)
   ),
   now()
 FROM products p
@@ -346,19 +309,30 @@ SELECT
     'occurredAt',now(),
     'correlationId','catalog-currency-eur-v1',
     'key',p.id,
-    'data',jsonb_build_object(
-      'productId',p.id,
-      'sku',p.sku,
-      'name',p.name,
-      'category',p.category,
-      'priceMinor',p.price_minor,
-      'currency',p.currency,
-      'merchantId',p.merchant_id,
-      'merchantName',p.merchant_name,
-      'merchantType',p.merchant_type
-    )
+    'data',demo_product_snapshot(p)
   ),
   now()
+FROM products p
+WHERE p.published AND p.listing_status='PUBLISHED'
+ON CONFLICT (id) DO NOTHING;
+
+-- Re-publish full snapshots once so stacks seeded before the fix above get
+-- their brand names, images and tax categories back in search and pricing.
+INSERT INTO outbox(id,topic,event_key,payload,occurred_at)
+SELECT
+  'catalog-snapshot-v3-' || p.id,
+  'commerce.catalog.v1',
+  p.id,
+  jsonb_build_object(
+    'id','catalog-snapshot-v3-' || p.id,
+    'type','commerce.catalog.v1.ProductPublished',
+    'version',1,
+    'occurredAt',now(),
+    'correlationId','catalog-snapshot-v3',
+    'key',p.id,
+    'data',demo_product_snapshot(p)
+  ),
+  now() + interval '1 second'
 FROM products p
 WHERE p.published AND p.listing_status='PUBLISHED'
 ON CONFLICT (id) DO NOTHING;

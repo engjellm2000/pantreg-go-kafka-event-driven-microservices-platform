@@ -688,29 +688,12 @@ func escapeLike(value string) string {
 	return strings.ReplaceAll(value, `_`, `\_`)
 }
 
+// facets counts values per facet group. The category facet drives tree
+// navigation, so it counts across the text query only. The other groups are
+// disjunctive: each applies every active filter except its own, so a brand
+// facet inside "Teknologji" lists only brands that exist there, and picking
+// one never leads to an empty page while sibling choices stay visible.
 func (s *service) facets(ctx context.Context, options searchOptions) (searchFacets, error) {
-	where, args, _, _ := buildSearchWhere(options, true)
-	rows, err := s.db.Query(ctx, `SELECT CASE
-			WHEN GROUPING(category)=0 THEN 'category'
-			WHEN GROUPING(brand_name)=0 THEN 'brand'
-			WHEN GROUPING(merchant_type)=0 THEN 'merchantType'
-			WHEN GROUPING(currency)=0 THEN 'currency'
-			ELSE 'merchant' END,
-			CASE
-			WHEN GROUPING(category)=0 THEN category
-			WHEN GROUPING(brand_name)=0 THEN brand_name
-			WHEN GROUPING(merchant_type)=0 THEN merchant_type
-			WHEN GROUPING(currency)=0 THEN currency::text
-			ELSE merchant_id END,
-			CASE WHEN GROUPING(merchant_id)=0 THEN merchant_name ELSE '' END,
-			COUNT(*)
-		FROM search_products`+where+`
-		GROUP BY GROUPING SETS ((category),(brand_name),(merchant_type),(currency),(merchant_id,merchant_name))
-		ORDER BY 1,2,3`, args...)
-	if err != nil {
-		return searchFacets{}, err
-	}
-	defer rows.Close()
 	facets := searchFacets{
 		Categories:   []searchFacet{},
 		Brands:       []searchFacet{},
@@ -718,32 +701,59 @@ func (s *service) facets(ctx context.Context, options searchOptions) (searchFace
 		Merchants:    []merchantFacet{},
 		Currencies:   []searchFacet{},
 	}
-	for rows.Next() {
-		var kind string
-		var facet searchFacet
-		var merchantName string
-		if err := rows.Scan(&kind, &facet.Value, &merchantName, &facet.Count); err != nil {
+	without := func(clear func(*searchOptions)) searchOptions {
+		scoped := options
+		clear(&scoped)
+		return scoped
+	}
+	groups := []struct {
+		options   searchOptions
+		queryOnly bool
+		value     string
+		label     string
+		extra     string
+		collect   func(value, label string, count int64)
+	}{
+		{options, true, "category", "''", "", func(value, _ string, count int64) {
+			facets.Categories = append(facets.Categories, searchFacet{Value: value, Count: count})
+		}},
+		{without(func(o *searchOptions) { o.brandName = "" }), false, "brand_name", "''", " AND brand_name <> ''",
+			func(value, _ string, count int64) {
+				facets.Brands = append(facets.Brands, searchFacet{Value: value, Count: count})
+			}},
+		{without(func(o *searchOptions) { o.merchantType = "" }), false, "merchant_type", "''", "",
+			func(value, _ string, count int64) {
+				facets.MerchantType = append(facets.MerchantType, searchFacet{Value: value, Count: count})
+			}},
+		{without(func(o *searchOptions) { o.currency = "" }), false, "currency::text", "''", "",
+			func(value, _ string, count int64) {
+				facets.Currencies = append(facets.Currencies, searchFacet{Value: value, Count: count})
+			}},
+		{without(func(o *searchOptions) { o.merchantID = "" }), false, "merchant_id", "merchant_name", "",
+			func(value, label string, count int64) {
+				facets.Merchants = append(facets.Merchants, merchantFacet{ID: value, Name: label, Count: count})
+			}},
+	}
+	for _, group := range groups {
+		where, args, _, _ := buildSearchWhere(group.options, group.queryOnly)
+		rows, err := s.db.Query(ctx, `SELECT `+group.value+`,`+group.label+`,COUNT(*) FROM search_products`+
+			where+group.extra+` GROUP BY 1,2 ORDER BY 1,2`, args...)
+		if err != nil {
 			return searchFacets{}, err
 		}
-		switch kind {
-		case "category":
-			facets.Categories = append(facets.Categories, facet)
-		case "brand":
-			if strings.TrimSpace(facet.Value) != "" {
-				facets.Brands = append(facets.Brands, facet)
+		for rows.Next() {
+			var value, label string
+			var count int64
+			if err := rows.Scan(&value, &label, &count); err != nil {
+				rows.Close()
+				return searchFacets{}, err
 			}
-		case "merchantType":
-			facets.MerchantType = append(facets.MerchantType, facet)
-		case "currency":
-			facets.Currencies = append(facets.Currencies, facet)
-		case "merchant":
-			facets.Merchants = append(facets.Merchants, merchantFacet{
-				ID: facet.Value, Name: merchantName, Count: facet.Count,
-			})
+			group.collect(value, label, count)
 		}
-	}
-	if err := rows.Err(); err != nil {
-		return searchFacets{}, err
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return searchFacets{}, err
+		}
 	}
 	return facets, nil
 }

@@ -154,8 +154,27 @@ async function journey(viewport) {
       // subcategory path renders it on its own.
       await click(`[...document.querySelectorAll("aside button[aria-pressed]")].find((b) => b.textContent.trim() === "ShopClass")`, "ShopClass seller filter");
       await until(`location.pathname === "/search" && location.search.includes("merchantType=OWN")`, "refined /search URL");
+
+      // Brand facet: scoped to the category, and filtering returns only that brand.
+      await go(`${base}/c/teknologji`);
+      const brands = await until(`(() => {
+        const set = [...document.querySelectorAll("aside fieldset")].find((f) => f.querySelector("legend")?.textContent.includes("Marka"));
+        return set && [...set.querySelectorAll("button[aria-pressed]")].map((b) => b.querySelector(".truncate")?.textContent.trim()).join(",");
+      })()`, "brand facet");
+      assert(brands.split(",").includes("Apple") && !brands.includes("Lattafa"), `brand facet not scoped to Teknologji: ${brands}`);
+      // The cached page's HTML arrives before React hydrates it; retry the
+      // click until the filter takes effect.
+      for (let attempt = 0; attempt < 20 && !(await evaluate(`location.search.includes("brand=Apple")`)); attempt++) {
+        await click(`[...document.querySelectorAll("aside fieldset button[aria-pressed]")].find((b) => b.querySelector(".truncate")?.textContent.trim() === "Apple")`, "Apple brand");
+        await sleep(400);
+      }
+      await until(`location.search.includes("brand=Apple") && document.querySelectorAll("main article").length > 0`, "brand-filtered results");
+      const otherBrands = await until(`(() => { const cards = [...document.querySelectorAll("main article")]; return cards.length && !document.querySelector("main[aria-busy='true'] , section[aria-busy='true']") ? String(cards.filter((card) => card.querySelector("p")?.textContent.trim() !== "Apple").length) : ""; })()`, "settled brand results");
+      assert(otherBrands === "0", `${otherBrands} non-Apple products after filtering by Apple`);
       await go(`${base}/c/teknologji/telefona`);
-      await until(`document.querySelector("h1")?.textContent.includes("Telefona") && document.querySelectorAll("main article").length > 0`, "direct subcategory page");
+      // React may hold a streamed segment hidden until its images load; wait
+      // for the visible heading, not the copy in the hidden container.
+      await until(`[...document.querySelectorAll("h1")].some((h) => !h.closest("[hidden]") && h.textContent.includes("Telefona")) && document.querySelectorAll("main article").length > 0`, "direct subcategory page");
       await checkPage("subcategory");
     });
   }
