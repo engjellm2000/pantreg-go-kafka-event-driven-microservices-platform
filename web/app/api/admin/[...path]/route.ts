@@ -1,3 +1,4 @@
+import { revalidatePath, revalidateTag } from "next/cache";
 import { applyCorrelationHeaders } from "../../correlation";
 
 export async function GET(request: Request, context: { params: Promise<{ path: string[] }> }) {
@@ -72,6 +73,11 @@ export async function POST(request: Request, context: { params: Promise<{ path: 
         headers,
         cache: "no-store",
       });
+      if (response.ok) {
+        // Show the new homepage now rather than after the cache window.
+        revalidateTag("homepage", { expire: 0 });
+        revalidatePath("/storefront-home/current");
+      }
       return new Response(await response.text(), {
         status: response.status,
         headers: { "content-type": response.headers.get("content-type") ?? "application/json" },

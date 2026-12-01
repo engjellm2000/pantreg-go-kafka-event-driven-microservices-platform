@@ -75,7 +75,9 @@ async function checkPage(label) {
     const nameOf = (el) => (el.getAttribute("aria-label") || el.getAttribute("aria-labelledby") || el.textContent || el.getAttribute("title") || "").trim();
     return {
       lang: document.documentElement.lang,
-      h1: document.querySelectorAll("h1").length,
+      // Ignore Next's hidden streaming containers (div#S:n[hidden]): while a
+      // streamed segment is being swapped in, its content briefly exists twice.
+      h1: [...document.querySelectorAll("h1")].filter((h) => !h.closest("[hidden]")).length,
       h1Text: [...document.querySelectorAll("h1")].map((h) => {
         const path = []; let node = h.parentElement;
         while (node && path.length < 5) { path.push(node.tagName.toLowerCase() + (node.id ? "#" + node.id : "") + (node.hidden ? "[hidden]" : "")); node = node.parentElement; }

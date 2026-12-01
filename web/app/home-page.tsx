@@ -1,5 +1,3 @@
-import { connection } from "next/server";
-import { headers } from "next/headers";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/primitives";
 import { getPopularProducts, getProducts } from "./catalog";
@@ -9,17 +7,29 @@ import { HomeHero, CategoryTiles, ProductShelf, MerchantStrip, SellerBanner, Hom
 import ManagedHomepage from "./managed-homepage";
 import { getHomepageConfiguration } from "./homepage-content";
 
-export default async function Home({ searchParams }: {
-  searchParams: Promise<{ preview?: string }>;
+/**
+ * Renders the storefront home page. The public home is cached (see
+ * app/storefront-home/[edition]/page.tsx, which "/" is rewritten to); the
+ * admin draft preview renders per request (app/preview/landing/page.tsx).
+ */
+export default async function HomePage({
+  previewDraft = false,
+  cookie = "",
+}: {
+  previewDraft?: boolean;
+  cookie?: string;
 }) {
-  await connection();
-  const previewDraft = (await searchParams).preview === "draft";
-  const cookie = previewDraft ? (await headers()).get("cookie") ?? "" : "";
   const [{ products, previewMode }, merchantDirectory, homepageConfiguration] = await Promise.all([
     getProducts(),
     getMerchantDirectory(),
     getHomepageConfiguration(previewDraft, cookie),
   ]);
+  if (previewMode && !previewDraft && process.env.NODE_ENV === "production") {
+    // The public home is cached. Throwing keeps the last good page in the
+    // cache instead of replacing it with sample products while the catalog
+    // is unreachable; with no cached copy yet, the error page offers a retry.
+    throw new Error("Catalog unavailable; keeping the cached home page.");
+  }
   if (previewDraft && !homepageConfiguration) {
     return <main className="container-page py-16"><EmptyState
       as="h1"

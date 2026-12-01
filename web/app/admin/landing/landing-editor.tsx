@@ -275,10 +275,10 @@ export default function LandingEditor() {
     setPreviewing(true);
     const saved = await saveDraft();
     if (previewWindow) {
-      if (saved) previewWindow.location.href = "/?preview=draft";
+      if (saved) previewWindow.location.href = "/preview/landing";
       else previewWindow.close();
     } else if (saved) {
-      router.push("/?preview=draft");
+      router.push("/preview/landing");
     }
     setPreviewing(false);
   }

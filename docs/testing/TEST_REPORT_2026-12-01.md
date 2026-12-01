@@ -14,7 +14,7 @@ They cover branch `feat/storefront-redesign`, which is the storefront redesign p
 | Storefront unit tests, lint, typecheck, `next build` | 15/15 tests pass; lint, typecheck and build are clean |
 | `npm audit --omit=dev` | 0 vulnerabilities. The full audit shows 1 critical issue in dev-only `cross-spawn` (via eslint), which predates this work. |
 | API end to end (`tests/compose-smoke.ps1`) | Pass. Covers seller → listing → COD checkout → fulfilment → delivered → paid → invoiced → commission accrued. |
-| Browser end to end (`npm run test:e2e`, new) | 21/21 steps pass at desktop and mobile widths. 10 of 12 runs were fully green; see the open item on a duplicate `h1`. |
+| Browser end to end (`npm run test:e2e`, new) | 21/21 steps pass at desktop and mobile widths. An early intermittent failure turned out to be in the test itself; see "Browser end to end". |
 | Load: browse and checkout mix | 0 errors; matches the 2026-11-30 baseline |
 | Stress: browse ramp, checkout bursts | Throughput levels off without errors. Two bugs found and fixed. |
 | Chaos: kill orders service, Kafka broker, orders database | No lost or duplicated orders, and no new dead letters |
@@ -77,7 +77,29 @@ Two changes recovered part of this:
 - Lean product props for client components, so descriptions and spec tables are no longer serialised once per card.
 - The mega menu now renders only while open.
 
-The bigger lever is page caching (ISR). Pages are rendered per request even though their catalog data is already cached for 60 s. See "Follow-ups".
+The bigger lever was page caching, added afterwards (see "Page caching").
+
+## Page caching (ISR)
+
+Home and product pages are now on-demand ISR with `revalidate = 60`. Each page renders on its first request, is served from cache afterwards, and is regenerated in the background at most once a minute.
+
+The catalog data behind these pages was already cached for 60 s. Stock, favourites, reviews and the cart load in the browser, so they stay live.
+
+| Page (concurrency 32) | Rendered per request | Cached |
+| --- | --- | --- |
+| `/` | 10–15 req/s, p50 2.0–3.1 s | 150 req/s, p50 195 ms, p99 437 ms |
+| `/products/{id}` | 28–33 req/s, p50 0.9–1.1 s | 250 req/s, p50 115 ms, p99 330–380 ms |
+
+How it works:
+- **Home route:** `/` is rewritten to `/storefront-home/current`, a dynamic segment with an empty `generateStaticParams`. This keeps the home page from being prerendered during `next build`, when the Docker build cannot reach the backend.
+- **Draft preview:** the admin preview moved from `/?preview=draft` to the dynamic route `/preview/landing`; the old URL redirects there. Checked: the editor's "Pamje paraprake" saves the draft and shows it with the preview banner, and the public home is unchanged.
+- **Publishing:** the published homepage config is fetched with a 60 s revalidate and tag `homepage`. Publishing calls `revalidateTag("homepage", { expire: 0 })` and `revalidatePath`, so a new homepage appears straight away. This path was not exercised, because publishing would replace the live homepage.
+- **Catalog outage:** in production, a cached page throws instead of rendering the sample-product fallback. Next then keeps serving the last good page; with no cached copy yet, visitors get the error page with a retry button.
+- **Verified behaviour:** `x-nextjs-cache` goes MISS → HIT, then STALE → HIT after 60 s. Unknown products still return 404. Random product URLs don't grow the disk cache; pages live in Next's bounded in-memory cache.
+
+Trade-offs:
+- A page can be up to about 2 minutes behind the catalog: a 60 s page window on top of the 60 s data cache. A new product's URL that was requested before approval can return a cached 404 for up to 60 s.
+- Search and category pages still render per request, because they depend on query parameters. They run at 19–35 req/s. Moving category browsing to path-based routes would let them be cached too.
 
 ## Chaos
 
@@ -119,15 +141,18 @@ The soak ran for 10 minutes: 16 browse workers plus 200 shoppers, 600 orders in 
    - **What happened:** the 404, error and draft-unavailable pages had no `h1`; the browser E2E structural checks caught it.
    - **Fix:** `EmptyState` now takes a heading level.
 
+## Browser end to end
+
+An intermittent "two `h1`" failure (2 of 12 runs) turned out to be in the test. The second heading sat in `div#S:0[hidden]`, Next's hidden streaming container: while a streamed segment is swapped in, its content briefly exists twice. Visitors never see it. The structural check now ignores hidden containers, and 6 further runs were all green.
+
 ## Open items
 
-- **Duplicate `h1` on the product page:** seen twice in 12 browser E2E runs, both on the mobile product page, both times showing the product title twice. It doesn't reproduce in isolation, so it's probably a transient state while the page streams. The E2E now records where each `h1` sits if it happens again.
 - **Load generator on the test host:** stress numbers past about 1,400 rps are limited by the shared 8-vCPU host and Docker Desktop's port forwarding, not by the services. A meaningful capacity test needs the load generator on separate hardware.
 - **govulncheck not run:** it needs downloading `golang.org/x/vuln`, which is pending approval. CI runs it.
 
 ## Follow-ups (not done)
 
-- **Page caching:** use ISR or segment caching for home, category, search and product pages (`revalidate` of about 60 s). The catalog data behind them is already cached for 60 s, so freshness doesn't change, and rendering CPU is the storefront's limit.
+- **Cacheable categories:** path-based category routes (for example `/c/teknologji/telefona`) so category pages can use ISR like product pages.
 - **Ratings on product cards:** add a reviews summary endpoint so cards can show ratings.
 - **Search images:** store `imageUrls` in the search index so the storefront stops filling them in with up to 24 catalog lookups per search page.
 - **Harness error reasons:** `tests/load` prints failure reasons only to stderr. Summarising them per status code in the report would have shortened bug 2's diagnosis.

@@ -3,6 +3,24 @@ const nextConfig = {
   output: "standalone",
   poweredByHeader: false,
   allowedDevOrigins: ["127.0.0.1", "localhost"],
+  async redirects() {
+    return [
+      // The admin draft preview used to live at /?preview=draft.
+      {
+        source: "/",
+        has: [{ type: "query", key: "preview", value: "draft" }],
+        destination: "/preview/landing",
+        permanent: false,
+      },
+    ];
+  },
+  async rewrites() {
+    return {
+      // Serve the home page from an on-demand ISR route. "/" itself would be
+      // prerendered at build time, when the commerce backend is unreachable.
+      beforeFiles: [{ source: "/", destination: "/storefront-home/current" }],
+    };
+  },
   async headers() {
     return [
       {

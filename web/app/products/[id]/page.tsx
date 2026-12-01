@@ -20,6 +20,16 @@ type ProductPageProps = {
   params: Promise<{ id: string }>;
 };
 
+// On-demand ISR: each product page renders on its first request and is then
+// served from cache, regenerated in the background at most once a minute.
+// The catalog data it reads is already cached for 60 s; stock, favourites and
+// reviews load in the browser, so they stay live.
+export const revalidate = 60;
+
+export async function generateStaticParams() {
+  return [];
+}
+
 export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {
   const { id } = await params;
   const { product, previewMode } = await getProduct(id);
@@ -48,6 +58,11 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   const { id } = await params;
   const { product, previewMode } = await getProduct(id);
   if (!product) notFound();
+  if (previewMode && process.env.NODE_ENV === "production") {
+    // Keep serving the last good cached page while the catalog is down rather
+    // than caching a sample product in its place.
+    throw new Error("Catalog unavailable; keeping the cached product page.");
+  }
   const relatedProducts = previewMode ? [] : await getRelatedProducts(product);
   const productDetails = Object.entries(product.details ?? {});
   const sourceURL = product.sourceUrl?.startsWith("https://") ? product.sourceUrl : "";

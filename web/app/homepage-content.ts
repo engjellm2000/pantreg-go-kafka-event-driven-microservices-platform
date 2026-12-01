@@ -271,7 +271,9 @@ export async function getHomepageConfiguration(
   try {
     const response = await fetch(`${gateway}${path}`, {
       headers,
-      cache: "no-store",
+      // The draft is per administrator; the published config is shared and
+      // revalidated with the cached home page (publishing revalidates it).
+      ...(previewDraft ? { cache: "no-store" as const } : { next: { revalidate: 60, tags: ["homepage"] } }),
       signal: AbortSignal.timeout(3_000),
     });
     if (!response.ok) {
