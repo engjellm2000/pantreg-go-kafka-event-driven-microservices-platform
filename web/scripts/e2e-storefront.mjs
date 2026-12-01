@@ -1,0 +1,227 @@
+#!/usr/bin/env node
+// Browser end-to-end test of the storefront against a running stack.
+//
+// Desktop (1440px) and mobile (390px, touch) runs each:
+//   home -> header search -> product -> add to cart -> cart -> COD checkout
+//   -> confirmation -> guest order tracking (until the saga confirms it),
+// plus mobile drawer and filter sheet. Every visited page is checked for
+// uncaught JS errors, horizontal overflow, html lang, a single h1, images
+// without alt and buttons/links without an accessible name.
+//
+// usage: node scripts/e2e-storefront.mjs [base-url]     (default http://localhost:3000)
+// Exits non-zero on the first failed step. Places real COD orders as guests,
+// so run it only against a disposable local stack.
+import { launchChrome, sleep } from "./cdp.mjs";
+
+const base = (process.argv[2] ?? "http://localhost:3000").replace(/\/$/, "");
+const productId = process.env.E2E_PRODUCT ?? "samsung-ue55u8092huxxh";
+const { send, evaluate, go, onEvent, close } = await launchChrome();
+
+const pageErrors = [];
+onEvent((message) => {
+  if (message.method === "Runtime.exceptionThrown") {
+    pageErrors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
+  }
+});
+
+let failures = 0;
+let passes = 0;
+async function step(name, action) {
+  const started = Date.now();
+  try {
+    await action();
+    passes++;
+    console.log(`  ok   ${name} (${Date.now() - started} ms)`);
+  } catch (error) {
+    failures++;
+    console.log(`  FAIL ${name}: ${error instanceof Error ? error.message : error}`);
+    throw error;
+  }
+}
+
+const assert = (condition, message) => { if (!condition) throw new Error(message); };
+
+/** Polls a page expression until it returns a truthy value. */
+async function until(expression, label, timeout = 15_000) {
+  const deadline = Date.now() + timeout;
+  let value;
+  while (Date.now() < deadline) {
+    value = await evaluate(`(() => { const value = (${expression}); return value && typeof value === "object" ? true : value; })()`);
+    if (value) return value;
+    await sleep(250);
+  }
+  throw new Error(`timed out waiting for ${label}`);
+}
+
+/** Types into a field the way a user does, so React onChange fires. */
+async function type(selector, text) {
+  const found = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.focus(); el.select?.(); return true; })()`);
+  assert(found, `field ${selector} not found`);
+  await send("Input.insertText", { text });
+}
+
+async function click(expression, label) {
+  const clicked = await evaluate(`(() => { const el = ${expression}; if (!el) return false; el.scrollIntoView({ block: "center" }); el.click(); return true; })()`);
+  assert(clicked, `${label} not found`);
+}
+
+const byText = (selector, text) =>
+  `[...document.querySelectorAll(${JSON.stringify(selector)})].find((el) => el.textContent.includes(${JSON.stringify(text)}) && el.offsetParent !== null)`;
+
+/** Structural accessibility and layout checks for the current page. */
+async function checkPage(label) {
+  const report = await evaluate(`(() => {
+    const visible = (el) => el.offsetParent !== null || getComputedStyle(el).position === "fixed";
+    const nameOf = (el) => (el.getAttribute("aria-label") || el.getAttribute("aria-labelledby") || el.textContent || el.getAttribute("title") || "").trim();
+    return {
+      lang: document.documentElement.lang,
+      h1: document.querySelectorAll("h1").length,
+      h1Text: [...document.querySelectorAll("h1")].map((h) => {
+        const path = []; let node = h.parentElement;
+        while (node && path.length < 5) { path.push(node.tagName.toLowerCase() + (node.id ? "#" + node.id : "") + (node.hidden ? "[hidden]" : "")); node = node.parentElement; }
+        return h.textContent.trim().slice(0, 30) + " @ " + path.join("<");
+      }),
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+      imagesWithoutAlt: [...document.images].filter((img) => !img.hasAttribute("alt")).length,
+      unnamedControls: [...document.querySelectorAll("button, a[href]")].filter((el) => visible(el) && !el.closest('[aria-hidden=true]') && !nameOf(el) && !el.querySelector("img[alt]:not([alt=''])")).map((el) => el.outerHTML.slice(0, 80)),
+    };
+  })()`);
+  assert(report.lang === "sq", `${label}: html lang is "${report.lang}"`);
+  assert(report.h1 === 1, `${label}: expected one h1, found ${report.h1}: ${report.h1Text.join(" | ")}`);
+  assert(report.overflow <= 1, `${label}: page scrolls horizontally by ${report.overflow}px`);
+  assert(report.imagesWithoutAlt === 0, `${label}: ${report.imagesWithoutAlt} images without alt`);
+  assert(report.unnamedControls.length === 0, `${label}: controls without accessible name: ${report.unnamedControls.join(" | ")}`);
+  assert(pageErrors.length === 0, `${label}: uncaught page errors: ${pageErrors.join(" | ")}`);
+}
+
+async function journey(viewport) {
+  console.log(`\n${viewport.name} (${viewport.width}px)`);
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: viewport.width, height: viewport.height, deviceScaleFactor: 1, mobile: viewport.mobile,
+  });
+  await send("Emulation.setTouchEmulationEnabled", { enabled: viewport.mobile, maxTouchPoints: viewport.mobile ? 5 : 1 });
+  await send("Network.enable");
+  await send("Network.clearBrowserCookies");
+  await go(`${base}/`);
+  await evaluate("localStorage.clear(), sessionStorage.clear(), true");
+
+  await step("home renders shelves and categories", async () => {
+    await go(`${base}/`);
+    await until(`document.querySelectorAll("article").length >= 4`, "product cards");
+    await until(`document.querySelector("#kategorite a[href*='category=']")`, "category tiles");
+    await checkPage("home");
+  });
+
+  if (viewport.mobile) {
+    await step("mobile menu drawer opens with categories", async () => {
+      await click(`document.querySelector('button[aria-label="Hap menynë"]')`, "menu button");
+      await until(`document.querySelector('[role="dialog"]')?.textContent.includes("Kategoritë")`, "menu drawer");
+      await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await until(`!document.querySelector('[role="dialog"]')`, "drawer closed by Escape");
+    });
+  }
+
+  await step("header search shows suggestions and results", async () => {
+    const input = viewport.mobile ? "#site-search-inputmobile" : "#site-search-input";
+    await type(input, "samsung");
+    await until(`document.querySelector('[role="listbox"] [role="option"]')`, "search suggestions");
+    await evaluate(`document.querySelector(${JSON.stringify(input)}).form.requestSubmit(), true`);
+    await until(`location.pathname === "/search" && document.querySelectorAll("article").length > 0`, "search results");
+    await until(`document.querySelector("article img")`, "result images");
+    await checkPage("search");
+  });
+
+  if (viewport.mobile) {
+    await step("mobile filter sheet opens and closes", async () => {
+      await click(byText("button", "Filtrat"), "filters button");
+      await until(`document.querySelector('[role="dialog"]')?.textContent.includes("Kategoria")`, "filter sheet");
+      await click(byText('[role="dialog"] button', "Shfaq"), "show results button");
+      await until(`!document.querySelector('[role="dialog"]')`, "filter sheet closed");
+    });
+  } else {
+    await step("category facet narrows results", async () => {
+      await go(`${base}/search?category=Teknologji`);
+      const before = await until(`document.querySelectorAll("main article").length`, "category results");
+      await click(`[...document.querySelectorAll("aside button[aria-pressed]")].find((b) => b.textContent.startsWith("Telefona"))`, "Telefona facet");
+      await until(`location.search.includes("Telefona") && document.querySelectorAll("main article").length > 0 && document.querySelectorAll("main article").length <= ${before}`, "narrowed results");
+      await until(`[...document.querySelectorAll('[aria-label="Filtrat aktivë"] button')].some((b) => b.textContent.includes("Telefona"))`, "active filter chip");
+      await checkPage("category");
+    });
+  }
+
+  await step("product page shows VAT price, stock and adds to cart", async () => {
+    await go(`${base}/products/${productId}`);
+    await until(`document.body.innerText.includes("TVSH")`, "VAT note");
+    await until(`[...document.querySelectorAll("button")].some((b) => (b.getAttribute("aria-label") || "").startsWith("Shto ") && !b.disabled)`, "enabled add-to-cart");
+    await checkPage("product");
+    await click(`[...document.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") || "").startsWith("Shto ") && b.offsetParent !== null)`, "add to cart");
+    await until(`document.body.innerText.includes("U shtua në shportë")`, "added toast");
+    await until(`document.querySelector('a[href="/cart"]')?.getAttribute("aria-label")?.includes("1 artikull")`, "cart count 1");
+  });
+
+  await step("cart groups by seller and shows totals", async () => {
+    await go(`${base}/cart`);
+    await until(`document.body.innerText.includes("Dërgesa nga")`, "seller group");
+    await until(`document.body.innerText.includes("Totali i vlerësuar")`, "summary");
+    await checkPage("cart");
+    await click(`document.querySelector('a[href="/checkout"]')`, "checkout button");
+    await until(`location.pathname === "/checkout"`, "checkout page");
+  });
+
+  let reference = "";
+  await step("COD checkout places the order", async () => {
+    await until(`document.querySelector("#checkout-name")`, "checkout form");
+    await type("#checkout-name", "E2E Blerës");
+    await type("#checkout-email", `e2e-${Date.now()}@example.test`);
+    await type("#checkout-phone", "+383 44 555 111");
+    await type("#checkout-address", "Rruga E2E 1");
+    await type("#checkout-city", "Prishtinë");
+    await until(`document.body.innerText.includes("Përfshirë TVSH")`, "server quote with VAT");
+    assert(await evaluate(`document.querySelector('input[name="payment"][value="cod"]').checked`), "COD is not the default");
+    await checkPage("checkout");
+    await click(`document.querySelector('form[aria-labelledby="checkout-title"] button[type="submit"]')`, "place order");
+    reference = await until(`document.body.innerText.includes("Faleminderit") && document.querySelector(".font-mono")?.textContent.trim()`, "confirmation", 30_000);
+    assert(/^[0-9a-f]{32}$/.test(reference), `unexpected reference "${reference}"`);
+    await until(`!document.querySelector('a[href="/cart"]')?.getAttribute("aria-label")?.includes("1 artikull")`, "cart emptied");
+  });
+
+  await step("guest tracking shows the confirmed order", async () => {
+    await click(`document.querySelector('a[href^="/orders/track?reference="]')`, "track link");
+    await until(`location.pathname === "/orders/track"`, "tracking page");
+    const deadline = Date.now() + 60_000;
+    let status = "";
+    while (Date.now() < deadline) {
+      // Each lookup clears the previous result, so read only once it settles.
+      await until(`!document.body.innerText.includes("Po kontrollojmë")`, "lookup finished");
+      status = await evaluate(`document.querySelector('[role="status"] .font-mono')?.parentElement?.innerText ?? ""`);
+      if (status.includes("E konfirmuar")) break;
+      await sleep(2000);
+      await click(byText("button", "Rifresko statusin") + " ?? " + byText("button", "Shfaq statusin"), "refresh status");
+      await sleep(300);
+    }
+    if (!status.includes("E konfirmuar")) {
+      const page = await evaluate(`[document.querySelector("#track-reference")?.value?.length, document.querySelector("#track-key")?.value?.length, document.querySelector('[role="alert"]')?.innerText, localStorage.getItem("shopclass-guest-order-tracking")?.length, document.querySelector("main")?.innerText.replace(/\s+/g, " ").slice(0, 400)]`);
+      throw new Error(`order not confirmed within 60 s: "${status.replace(/\s+/g, " ")}" page=${JSON.stringify(page)}`);
+    }
+    await checkPage("tracking");
+  });
+
+  for (const [label, path] of [["login", "/login"], ["merchants", "/merchants"], ["404", "/does-not-exist"]]) {
+    await step(`${label} page passes structural checks`, async () => {
+      await go(`${base}${path}`);
+      await sleep(800);
+      await checkPage(label);
+    });
+  }
+}
+
+try {
+  await journey({ name: "desktop", width: 1440, height: 900, mobile: false });
+  await journey({ name: "mobile", width: 390, height: 844, mobile: true });
+} catch {
+  // step() already printed the failure.
+} finally {
+  await close();
+}
+console.log(`\n${passes} passed, ${failures} failed`);
+process.exit(failures ? 1 : 0);

@@ -11,6 +11,7 @@ import { Alert, Badge } from "@/components/ui/primitives";
 import FavoriteButton from "../../favorite-button";
 import ProductReviews, { RatingSummary } from "../../product-reviews";
 import { discountPercent, ProductPriceLine } from "../../product-card";
+import { clientProduct } from "../../client-product";
 import { FREE_DELIVERY_THRESHOLD_MINOR, STANDARD_DELIVERY_FEE_MINOR } from "../../delivery";
 import ProductAvailability from "../../product-availability";
 import { categoryHref, categoryPath, categorySegments } from "../../category-tree";
@@ -123,10 +124,10 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
                 <p className="mt-2 rounded-md bg-canvas px-3 py-2 text-[12px] leading-snug text-muted">{priceReference}</p>
               )}
               <div className="mt-5">
-                <ProductAvailability product={product} previewMode={previewMode} />
+                <ProductAvailability product={clientProduct(product)} previewMode={previewMode} />
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
-                <FavoriteButton product={product} />
+                <FavoriteButton product={clientProduct(product)} />
                 <ShareProduct title={product.name} />
               </div>
 
@@ -214,7 +215,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
       </section>
 
       <ProductReviews productId={product.id} />
-      <ProductDiscovery currentProduct={product} relatedProducts={relatedProducts} />
+      <ProductDiscovery currentProduct={clientProduct(product)} relatedProducts={relatedProducts.map(clientProduct)} />
     </main>
   );
 }

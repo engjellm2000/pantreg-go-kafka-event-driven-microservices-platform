@@ -1,0 +1,154 @@
+# Test report: 2026-12-01
+
+These tests ran on the local Compose stack: 42 containers on an 8-vCPU / 16 GB Docker Desktop VM on Windows, with the load generator on the same host.
+
+They cover branch `feat/storefront-redesign`, which is the storefront redesign plus the fixes listed under "Bugs found and fixed".
+
+## Summary
+
+| Area | Result |
+| --- | --- |
+| Go format and vet | Clean |
+| Go unit tests (`go test ./...`) | All packages pass |
+| Go race detector and integration tests against Postgres (`-race -tags integration`, in `golang:1.27.3` plus `postgres:17-alpine`) | 28/28 packages pass. Integration tests ran rather than skipped: 45 passes in orders, payments, inventory and eventbus alone. |
+| Storefront unit tests, lint, typecheck, `next build` | 15/15 tests pass; lint, typecheck and build are clean |
+| `npm audit --omit=dev` | 0 vulnerabilities. The full audit shows 1 critical issue in dev-only `cross-spawn` (via eslint), which predates this work. |
+| API end to end (`tests/compose-smoke.ps1`) | Pass. Covers seller → listing → COD checkout → fulfilment → delivered → paid → invoiced → commission accrued. |
+| Browser end to end (`npm run test:e2e`, new) | 21/21 steps pass at desktop and mobile widths. 10 of 12 runs were fully green; see the open item on a duplicate `h1`. |
+| Load: browse and checkout mix | 0 errors; matches the 2026-11-30 baseline |
+| Stress: browse ramp, checkout bursts | Throughput levels off without errors. Two bugs found and fixed. |
+| Chaos: kill orders service, Kafka broker, orders database | No lost or duplicated orders, and no new dead letters |
+| Soak: 10 minutes of mixed load | No memory growth. 1,030 browse requests per second sustained. |
+
+## Load
+
+The baseline profile was `go run ./tests/load -scenario all -duration 60s -concurrency 32 -customers 120`. This means 32 browse workers plus 120 shoppers, each placing 3 COD orders. The table shows the median of three warm runs. The first run after a rebuild is cold and much slower, so it was discarded.
+
+| Endpoint | rps | p50 | p95 | p99 | Errors |
+| --- | --- | --- | --- | --- | --- |
+| `GET /v1/products` | 442–470 | 27 ms | 96–106 ms | 183–214 ms | 0 |
+| `GET /v1/products/{id}` | 245–258 | 23 ms | 86–98 ms | 160–207 ms | 0 |
+| `GET /v1/search` | 194–204 | 14 ms | 60–63 ms | 151–156 ms | 0 |
+| `POST /v1/checkouts` | 6 | 0.8–0.9 s | 1.1–1.3 s | 1.2–1.4 s | 0 |
+| Checkout → CONFIRMED | — | 12.8–13.1 s | 14.8–15.2 s | 15.1–15.8 s | 0 |
+
+The same profile scored 447 rps for products and a 11.7 s / 14.5 s (p50 / p99) saga in the report of 2026-11-30.
+
+`tests/load/stages.py` broke down 1,080 orders, all CONFIRMED. Most of the time is queueing between steps on a saturated host, not slow work in any one step:
+- CheckoutStarted → order created: 2.1 s p50
+- reserved and assessed → PaymentRequested: 2.4 s p50
+- PaymentRequested → CONFIRMED: 3.0 s p50
+
+## Stress
+
+**Browse ramp** (`-scenario browse`, 30 s per step):
+
+| Concurrency | Total rps | Products p50 / p99 | Errors |
+| --- | --- | --- | --- |
+| 32 | 1,180 | 27 ms / 113 ms | 0 |
+| 64 | 1,380 | 48 ms / 179 ms | 0 |
+| 128 | 1,385 | 97 ms / 375 ms | 0 |
+| 256 | 1,343 | 212 ms / 641 ms | 0 |
+| 512 | 1,137 | 446 ms / 1.6 s | 40% "connection refused" |
+
+The gateway levels off at about 1,380 rps on this host. Beyond that it queues; it doesn't fail.
+
+The refusals at 512 come from Docker Desktop's Windows port forwarder, not the gateway. The same 512-connection probe run inside the Compose network completed 15,360 of 15,360 requests.
+
+**Checkout bursts** (`-scenario checkout`, each shopper places 3 orders at once):
+
+| Shoppers | Orders | Result |
+| --- | --- | --- |
+| 120 | 360 | All accepted at 97 checkouts/s. Saga p50 8.2 s, p99 10.6 s. |
+| 200 | 600 | All accepted. Saga p50 13.9 s. |
+| 400 (before fix) | 1,200 | 39 got HTTP 503, but 12 of those orders had in fact been placed (ghost orders). See bug 2. |
+| 400 (after fix) | 1,200 | All 1,200 accepted and 1,200 in the database. Checkout p99 13 s under overload. Saga p50 49 s. |
+
+**Storefront server rendering** (`tests/performance` against `:3000`, concurrency 32). The Next.js process is CPU-bound at about 1.2 cores while the backends sit idle. The redesigned shell is heavier than the old one. The figures below compare the old and new storefront side by side on the same stack, in noisy conditions:
+
+| Page | Before (6f14a05) | After | HTML before → after |
+| --- | --- | --- | --- |
+| `/` | 16–24 req/s | 10–15 req/s | 133 → 330 KB |
+| `/search?category=Teknologji` | 27–44 | 19–24 | 83 → 188 KB |
+| `/products/{id}` | 44–49 | 28–33 | 47 → 109 KB |
+| `/merchants` | 58–74 | 43–46 | 26 → 68 KB |
+
+Two changes recovered part of this:
+- Lean product props for client components, so descriptions and spec tables are no longer serialised once per card.
+- The mega menu now renders only while open.
+
+The bigger lever is page caching (ISR). Pages are rendered per request even though their catalog data is already cached for 60 s. See "Follow-ups".
+
+## Chaos
+
+Each run sent a burst of 360 COD orders, then killed a dependency 3 s in.
+
+| Fault | Downtime | Outcome |
+| --- | --- | --- |
+| `docker compose kill orders` | about 2 min | All 360 confirmed after restart, 0 duplicate orders, 360 reservations and 360 payment requests (exactly one each). |
+| `docker kill` Kafka broker | 21 s | All 360 confirmed within about 75 s; the outbox drained to 0 unpublished rows. |
+| `docker kill orders-db` | 15 s | All 360 confirmed, 0 duplicates. |
+
+No chaos run added messages to any dead-letter queue after the bug 1 fix.
+
+## Soak
+
+The soak ran for 10 minutes: 16 browse workers plus 200 shoppers, 600 orders in total.
+- Browse: 1,030 rps combined, p99 under 90 ms, 0 errors.
+- Total container memory went from 3,842 MiB to 3,447 MiB. Only `orders-db` grew, by 47 MiB of buffer cache.
+- 51 of 600 checkouts failed in the opening burst. These were gateway 5 s timeouts, and they led to bug 2.
+
+## Bugs found and fixed
+
+1. **Order workflow events dead-lettered under normal load**
+   - **Where:** `services/order-processing`
+   - **What happened:** OrderPlaced and ReservationMade for the same order were consumed at the same moment. Both found no workflow row, because `SELECT … FOR UPDATE` cannot lock a missing row, so both inserted. The loser failed on `order_workflows_pkey`. Unique violations count as permanent, so the event went straight to the DLQ: 43 inventory and 25 orders messages built up over the day's runs.
+   - **Customer impact:** none seen. Later events carried every workflow to READY_FOR_FULFILMENT, but a status change was being dropped.
+   - **Fix:** `INSERT … ON CONFLICT DO NOTHING`, then lock and update. Regression test `TestConcurrentFirstTransitionsForOneOrderBothApply` reproduced the failure before the fix and passes 3/3 under `-race` after it. The DLQs stayed flat through every later run.
+2. **Customers told "checkout failed" for orders that were placed**
+   - **Where:** gateway, checkout, pricing and storefront
+   - **What happened:** at about 200 or more simultaneous checkouts, the gateway's 5 s upstream timeout answered 503 while checkout still committed. In the 400-shopper burst, 12 such ghost orders were created.
+   - **Fixes:**
+     - The gateway gives `/v1/checkouts` the 25 s budget already used for payment routes.
+     - The storefront route's budget went from 10 s to 18 s, so the time limits now get longer from the inside out (gateway, then storefront API, then browser).
+     - The checkout page shows an Albanian "safe to retry" message for 5xx and "in progress" errors. The retry reuses the idempotency key, so it returns the existing order. Previously the page showed the gateway's English text.
+     - Pricing now returns gRPC status codes (`Unavailable`, `NotFound`, `FailedPrecondition`), and checkout maps outages and timeouts to 503 instead of 409/422. A pricing timeout used to be reported as "quote could not be consumed", which tells the client not to retry.
+   - **Tests:** `TestCheckoutUsesSlowUpstreamBudget`, `TestPricingUnavailableSeparatesOutagesFromRejections` and `TestUseQuoteErrorCodes`.
+   - **Result:** after the fix, the 400-shopper burst had 1,200 accepted and 1,200 in the database.
+3. **Storefront accessibility**
+   - **What happened:** the 404, error and draft-unavailable pages had no `h1`; the browser E2E structural checks caught it.
+   - **Fix:** `EmptyState` now takes a heading level.
+
+## Open items
+
+- **Duplicate `h1` on the product page:** seen twice in 12 browser E2E runs, both on the mobile product page, both times showing the product title twice. It doesn't reproduce in isolation, so it's probably a transient state while the page streams. The E2E now records where each `h1` sits if it happens again.
+- **Load generator on the test host:** stress numbers past about 1,400 rps are limited by the shared 8-vCPU host and Docker Desktop's port forwarding, not by the services. A meaningful capacity test needs the load generator on separate hardware.
+- **govulncheck not run:** it needs downloading `golang.org/x/vuln`, which is pending approval. CI runs it.
+
+## Follow-ups (not done)
+
+- **Page caching:** use ISR or segment caching for home, category, search and product pages (`revalidate` of about 60 s). The catalog data behind them is already cached for 60 s, so freshness doesn't change, and rendering CPU is the storefront's limit.
+- **Ratings on product cards:** add a reviews summary endpoint so cards can show ratings.
+- **Search images:** store `imageUrls` in the search index so the storefront stops filling them in with up to 24 catalog lookups per search page.
+- **Harness error reasons:** `tests/load` prints failure reasons only to stderr. Summarising them per status code in the report would have shortened bug 2's diagnosis.
+
+## How to rerun
+
+```powershell
+go test ./...
+cd web; npm test; npm run lint; npm run build; npm run test:e2e
+powershell -File tests\compose-smoke.ps1
+go run ./tests/load -scenario all -duration 60s -concurrency 32 -customers 120
+python tests/load/stages.py 3
+go run ./tests/load -scenario checkout -duration 60s -customers 400
+```
+
+Race and integration tests, as CI runs them, in a throwaway container:
+
+```powershell
+docker network create sc-itest
+docker run -d --name sc-itest-pg --network sc-itest -e POSTGRES_USER=shopclass -e POSTGRES_PASSWORD=integration postgres:17-alpine
+docker run --rm --network sc-itest -v ${PWD}:/src -v $(go env GOMODCACHE):/go/pkg/mod -w /src -e GOPROXY=off -e CGO_ENABLED=1 `
+  -e TEST_DATABASE_URL="postgres://shopclass:integration@sc-itest-pg:5432/postgres?sslmode=disable" `
+  golang:1.27.3 sh -c 'go test -race -tags integration -count=1 $(go list ./... | grep -v /web/)'
+```

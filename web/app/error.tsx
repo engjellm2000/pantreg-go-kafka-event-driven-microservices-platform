@@ -20,6 +20,7 @@ export default function ErrorPage({
     <main className="container-page py-10 sm:py-16" role="alert">
       <div className="mx-auto max-w-xl rounded-xl border border-line bg-surface">
         <EmptyState
+          as="h1"
           icon={<AlertTriangle aria-hidden="true" />}
           title="Faqja nuk u ngarkua"
           description="Provo përsëri. Nëse problemi vazhdon, rifresko faqen ose kthehu në faqen kryesore."

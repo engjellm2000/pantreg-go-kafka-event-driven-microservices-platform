@@ -22,6 +22,7 @@ export default async function Home({ searchParams }: {
   ]);
   if (previewDraft && !homepageConfiguration) {
     return <main className="container-page py-16"><EmptyState
+      as="h1"
       title="Drafti nuk mund të shfaqet."
       description="Kontrollo që je hyrë si administrator dhe provo ta ruash draftin përsëri."
       action={<ButtonLink href="/admin/landing" variant="primary">Kthehu te redaktori</ButtonLink>}
@@ -53,7 +54,7 @@ export default async function Home({ searchParams }: {
       .filter((product) =>
         typeof product.compareAtPriceMinor === "number" &&
         product.compareAtPriceMinor > product.priceMinor)
-      .slice(0, 10);
+      .slice(0, 8);
   const reservedProductIds = new Set([
     ...featuredIds,
     ...offerProducts.map((product) => product.id),
@@ -69,11 +70,11 @@ export default async function Home({ searchParams }: {
     .filter((product): product is (typeof products)[number] => product !== undefined)
     .filter((product, index, list) =>
       list.findIndex((candidate) => candidate.id === product.id) === index)
-    .slice(0, 10);
+    .slice(0, 8);
   shopClassPicks.forEach((product) => reservedProductIds.add(product.id));
   const visiblePopularProducts = popularProducts
     .filter((product) => !reservedProductIds.has(product.id))
-    .slice(0, 10);
+    .slice(0, 8);
   const productShelves = categoryTree
     .map(({ name: department }) => ({
       department,
@@ -81,10 +82,10 @@ export default async function Home({ searchParams }: {
         .filter((product) =>
           !reservedProductIds.has(product.id) &&
           categorySegments(product.category)[0] === department)
-        .slice(0, 10),
+        .slice(0, 8),
     }))
     .filter((shelf) => shelf.products.length > 0)
-    .slice(0, 4);
+    .slice(0, 3);
   return (
     <main className="container-page space-y-10 pb-4 pt-4 sm:space-y-12 sm:pt-6">
       <HomeHero featured={featured} previewMode={previewMode} />

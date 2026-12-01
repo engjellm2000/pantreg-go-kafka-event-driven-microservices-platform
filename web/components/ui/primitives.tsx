@@ -169,17 +169,19 @@ export function EmptyState({
   description,
   action,
   className,
+  as: Heading = "h2",
 }: {
   icon?: ReactNode;
   title: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
   className?: string;
+  as?: "h1" | "h2" | "h3";
 }) {
   return (
     <div className={cn("flex flex-col items-center px-6 py-14 text-center", className)}>
       {icon && <div className="mb-4 grid size-14 place-items-center rounded-full bg-brand-50 text-brand-700 [&_svg]:size-7">{icon}</div>}
-      <h2 className="text-lg font-semibold text-ink">{title}</h2>
+      <Heading className="text-lg font-semibold text-ink">{title}</Heading>
       {description && <p className="mt-1 max-w-md text-sm text-muted">{description}</p>}
       {action && <div className="mt-5 flex flex-wrap justify-center gap-2">{action}</div>}
     </div>

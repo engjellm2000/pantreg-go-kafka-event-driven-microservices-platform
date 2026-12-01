@@ -99,7 +99,8 @@ export default function CategoryNavigation() {
             if (event.pointerType !== "touch") scheduleClose();
           }}
         >
-          <div className="flex w-[min(1000px,calc(100vw-4rem))] overflow-hidden rounded-lg border border-line bg-surface shadow-popover">
+          {/* Rendered only while open: the panel is large and every page would otherwise ship it hidden. */}
+          {isOpen && <div className="flex w-[min(1000px,calc(100vw-4rem))] overflow-hidden rounded-lg border border-line bg-surface shadow-popover">
             <div className="w-64 shrink-0 border-r border-line bg-canvas py-2">
               <p className="px-4 pb-1 pt-2 text-[11.5px] font-semibold uppercase tracking-wide text-muted">Departamentet</p>
               <ul>
@@ -161,7 +162,7 @@ export default function CategoryNavigation() {
                 <Link className="text-ink-soft hover:text-brand-700" href="/seller">Apliko si shitës</Link>
               </div>
             </div>
-          </div>
+          </div>}
         </div>
       </div>
     </nav>

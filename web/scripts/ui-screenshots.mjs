@@ -9,14 +9,12 @@
 //        SHOTS_SIGN_IN=admin also grants the local ADMIN role (docker compose,
 //        like tests/compose-smoke.ps1), enrols TOTP and approves it as a seller.
 //        SHOTS_PAGES=name=/path,name2=/path2 overrides the page list.
-import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { launchChrome, sleep } from "./cdp.mjs";
 
 const outDir = resolve(process.argv[2] ?? "screenshots");
 const base = (process.argv[3] ?? "http://localhost:3000").replace(/\/$/, "");
-const chromePath = process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const defaultPages = [
   ["home", "/"],
   ["search", "/search?q=apple"],
@@ -37,66 +35,8 @@ const viewports = [
   { name: "mobile", width: 390, height: 844, mobile: true, scale: 2 },
 ];
 
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 mkdirSync(outDir, { recursive: true });
-const profile = mkdtempSync(join(tmpdir(), "shopclass-cdp-"));
-const port = 9300 + Math.floor(Math.random() * 500);
-const chrome = spawn(chromePath, [
-  "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
-  `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "about:blank",
-], { stdio: "ignore" });
-
-async function target() {
-  for (let attempt = 0; attempt < 50; attempt++) {
-    try {
-      const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-      const page = list.find((entry) => entry.type === "page");
-      if (page) return page.webSocketDebuggerUrl;
-    } catch { /* Chrome still starting */ }
-    await sleep(200);
-  }
-  throw new Error("Chrome did not expose a debugging target");
-}
-
-const socket = new WebSocket(await target());
-await new Promise((ready) => socket.addEventListener("open", ready, { once: true }));
-let nextId = 0;
-const pending = new Map();
-const listeners = new Set();
-socket.addEventListener("message", (event) => {
-  const message = JSON.parse(event.data);
-  if (message.id && pending.has(message.id)) {
-    const { resolve: done, reject } = pending.get(message.id);
-    pending.delete(message.id);
-    if (message.error) reject(new Error(message.error.message));
-    else done(message.result);
-  } else if (message.method) {
-    for (const listener of listeners) listener(message);
-  }
-});
-const send = (method, params = {}) => new Promise((done, reject) => {
-  const id = ++nextId;
-  pending.set(id, { resolve: done, reject });
-  socket.send(JSON.stringify({ id, method, params }));
-});
-const waitFor = (method, timeout = 30_000) => new Promise((done) => {
-  const timer = setTimeout(() => { listeners.delete(listener); done(null); }, timeout);
-  const listener = (message) => {
-    if (message.method === method) { clearTimeout(timer); listeners.delete(listener); done(message); }
-  };
-  listeners.add(listener);
-});
-const evaluate = async (expression) =>
-  (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result.value;
-
-await send("Page.enable");
-await send("Runtime.enable");
-
-async function go(url) {
-  const loaded = waitFor("Page.loadEventFired");
-  await send("Page.navigate", { url });
-  await loaded;
-}
+const { send, evaluate, go, close } = await launchChrome();
 
 const signInScript = (firstName) => `(async () => {
   const rnd = crypto.randomUUID().replace(/-/g, "");
@@ -180,7 +120,4 @@ for (const viewport of viewports) {
   }
 }
 
-socket.close();
-chrome.kill();
-await sleep(500);
-try { rmSync(profile, { recursive: true, force: true }); } catch { /* Chrome may still hold files */ }
+await close();

@@ -8,6 +8,7 @@ import HomeCarousel, { SectionHeading } from "./home-carousel";
 import MerchantAvatar from "./merchant-avatar";
 import type { MerchantProfile } from "./merchant-directory";
 import ProductArtwork from "./product-artwork";
+import { clientProduct } from "./client-product";
 import ProductCard, { ProductPriceLine } from "./product-card";
 import ProductDiscovery from "./product-discovery";
 
@@ -67,7 +68,7 @@ export function HomeHero({
             className="group flex flex-col overflow-hidden rounded-xl border border-line bg-surface hover:shadow-raised lg:flex-row lg:items-center"
           >
             <span className="relative block aspect-[4/3] shrink-0 lg:aspect-square lg:h-full lg:w-[45%]">
-              <ProductArtwork product={product} />
+              <ProductArtwork product={clientProduct(product)} />
             </span>
             <span className="flex min-w-0 flex-col gap-1 p-3.5 sm:p-4">
               <span className="text-[12px] font-semibold uppercase tracking-wide text-brand-700">

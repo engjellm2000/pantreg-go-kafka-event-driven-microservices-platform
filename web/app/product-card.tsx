@@ -7,6 +7,7 @@ import type { StoreProduct } from "./cart-provider";
 import FavoriteButton from "./favorite-button";
 import { formatPrice } from "./format-price";
 import ProductArtwork from "./product-artwork";
+import { clientProduct } from "./client-product";
 
 export function discountPercent(product: Pick<StoreProduct, "priceMinor" | "compareAtPriceMinor">) {
   const compareAt = product.compareAtPriceMinor;
@@ -57,6 +58,7 @@ export default function ProductCard({
   showCart?: boolean;
 }) {
   const href = `/products/${encodeURIComponent(product.id)}`;
+  const lean = clientProduct(product);
   const discount = discountPercent(product);
   const delivery = deliveryEstimateLabel(product);
 
@@ -64,13 +66,13 @@ export default function ProductCard({
     <article className={cn("group relative flex min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-surface transition-shadow hover:shadow-raised", className)}>
       <div className="relative aspect-square border-b border-line">
         <Link href={href} className="absolute inset-0" tabIndex={-1} aria-hidden="true">
-          <ProductArtwork product={product} />
+          <ProductArtwork product={lean} />
         </Link>
         <div className="pointer-events-none absolute left-2 top-2 flex flex-col items-start gap-1">
           {discount > 0 && <Badge tone="deal">-{discount}%</Badge>}
         </div>
         <div className="absolute right-2 top-2 z-10">
-          <FavoriteButton product={product} compact />
+          <FavoriteButton product={lean} compact />
         </div>
       </div>
       <div className="flex flex-1 flex-col gap-1.5 p-3 sm:p-3.5">
@@ -101,7 +103,7 @@ export default function ProductCard({
         </div>
         {showCart && (
           <div className="relative z-10 pt-2">
-            <CartButton product={product} compact disabled={previewMode} size="sm" />
+            <CartButton product={lean} compact disabled={previewMode} size="sm" />
           </div>
         )}
       </div>

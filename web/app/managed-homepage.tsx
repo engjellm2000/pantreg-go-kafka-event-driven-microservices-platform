@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import type { StoreProduct } from "./cart-provider";
 import ProductDiscovery from "./product-discovery";
+import { clientProduct } from "./client-product";
 import { categoryHref, categoryPathMatches } from "./category-tree";
 import type { HomepageConfiguration, HomepageSection } from "./homepage-content";
 import type { MerchantProfile } from "./merchant-directory";
@@ -40,7 +41,7 @@ function sectionProducts(
       .map((productId) => productsById.get(productId))
       .filter((product): product is StoreProduct => product !== undefined);
   }
-  return products.filter((product) => !alreadyShown.has(product.id)).slice(0, 10);
+  return products.filter((product) => !alreadyShown.has(product.id)).slice(0, 8);
 }
 
 function renderSection(
@@ -158,7 +159,7 @@ function renderSection(
     return (
       <ProductDiscovery
         key={section.id}
-        relatedProducts={recommendations}
+        relatedProducts={recommendations.slice(0, 6).map(clientProduct)}
         idPrefix={section.id}
         recentTitle={section.title}
         recentDescription={section.description || "Produktet që ke parë në këtë pajisje."}

@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "node --test app/api/seller/listing-id.test.mts app/api/correlation.test.mts app/api/request-limits.test.mts app/category-tree.test.mts app/format-price.test.mts security-headers.test.mts"
+    "test": "node --test app/api/seller/listing-id.test.mts app/api/correlation.test.mts app/api/request-limits.test.mts app/category-tree.test.mts app/format-price.test.mts security-headers.test.mts",
+    "test:e2e": "node scripts/e2e-storefront.mjs",
+    "screenshots": "node scripts/ui-screenshots.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.0",
