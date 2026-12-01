@@ -755,7 +755,10 @@ func (s *service) releaseForCancelledOrder(ctx context.Context, eventID, orderID
 	if tag.RowsAffected() == 0 {
 		return tx.Commit(ctx)
 	}
-	rows, err := tx.Query(ctx, "UPDATE reservations SET status='RELEASED' WHERE order_id=$1 AND status='ACTIVE' RETURNING id,product_id,quantity", orderID)
+	// A cash-on-delivery authorization can confirm the hold just before the
+	// customer's cancellation arrives; the order is still cancelled, so a
+	// CONFIRMED hold is released too. FULFILLED (shipped) stock is not.
+	rows, err := tx.Query(ctx, "UPDATE reservations SET status='RELEASED' WHERE order_id=$1 AND status IN ('ACTIVE','CONFIRMED') RETURNING id,product_id,quantity", orderID)
 	if err != nil {
 		return err
 	}

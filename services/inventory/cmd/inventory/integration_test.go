@@ -45,3 +45,37 @@ func TestStockModelNeverOversells(t *testing.T) {
 		t.Fatalf("after dispatch on_hand=%d reserved=%d; want 6/0", onHand, reserved)
 	}
 }
+
+// A cash-on-delivery authorization confirms the hold just before the customer
+// cancels (seen in tests/race). The cancellation must still release it;
+// releasing only ACTIVE holds left the unit reserved forever for an order
+// that no longer exists. Shipped (FULFILLED) stock is never released.
+func TestCancellationReleasesConfirmedHold(t *testing.T) {
+	ctx := context.Background()
+	s := &service{db: testdb.New(t, migrations, "migrations")}
+	if _, status, msg := setOnHand(ctx, s.db, "p1", 5); msg != "" {
+		t.Fatalf("set stock: %d %s", status, msg)
+	}
+	for _, order := range []string{"confirmed", "shipped"} {
+		if _, ok, err := s.reserveLinesForOrder(ctx, order, []request{{OrderID: order, ProductID: "p1", Quantity: 1}}, "c"); err != nil || !ok {
+			t.Fatalf("reserve %s: %v %v", order, ok, err)
+		}
+	}
+	_, _ = s.db.Exec(ctx, `UPDATE reservations SET status='CONFIRMED' WHERE order_id='confirmed'`)
+	_, _ = s.db.Exec(ctx, `UPDATE reservations SET status='FULFILLED' WHERE order_id='shipped'`)
+
+	if err := s.releaseForCancelledOrder(ctx, "cancel-1", "confirmed"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.releaseForCancelledOrder(ctx, "cancel-2", "shipped"); err != nil {
+		t.Fatal(err)
+	}
+	var confirmed, shipped string
+	_ = s.db.QueryRow(ctx, `SELECT status FROM reservations WHERE order_id='confirmed'`).Scan(&confirmed)
+	_ = s.db.QueryRow(ctx, `SELECT status FROM reservations WHERE order_id='shipped'`).Scan(&shipped)
+	var reserved int
+	_ = s.db.QueryRow(ctx, `SELECT reserved FROM stock WHERE product_id='p1'`).Scan(&reserved)
+	if confirmed != "RELEASED" || shipped != "FULFILLED" || reserved != 1 {
+		t.Fatalf("confirmed=%s shipped=%s reserved=%d; want RELEASED/FULFILLED/1", confirmed, shipped, reserved)
+	}
+}
