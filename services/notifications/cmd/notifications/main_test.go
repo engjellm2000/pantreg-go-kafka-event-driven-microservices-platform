@@ -97,4 +97,17 @@ func TestOrderURL(t *testing.T) {
 	if orderID, ok := ordertracking.Verify(secret, token, now.Add(ordertracking.Lifetime-time.Minute)); !ok || orderID != "o1" {
 		t.Fatalf("guest link token = %q %v, want o1 valid until the lifetime ends", orderID, ok)
 	}
+	if _, ok := ordertracking.VerifyDocuments(secret, token, now); ok {
+		t.Fatal("order email link downloads documents")
+	}
+	documents, err := url.QueryUnescape(strings.TrimPrefix(orderDocumentsURL("o1", "guest-abc", now), prefix))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if orderID, ok := ordertracking.VerifyDocuments(secret, documents, now); !ok || orderID != "o1" {
+		t.Fatalf("refund email link = %q %v, want a documents link for o1", orderID, ok)
+	}
+	if got := orderDocumentsURL("o1", "customer-1", now); got != "https://shop.example/account" {
+		t.Fatalf("documents link for an account customer = %q", got)
+	}
 }

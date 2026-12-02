@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"sort"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"github.com/shopclass/commerce/contracts"
 	"github.com/shopclass/commerce/platform/eventbus"
 	"github.com/shopclass/commerce/platform/ids"
+	"github.com/shopclass/commerce/platform/ordertracking"
 )
 
 // Invoicing rules:
@@ -303,30 +305,51 @@ func issueDraftsForOrder(ctx context.Context, tx pgx.Tx, orderID, correlationID 
 		return err
 	}
 	issuedAt := time.Now().UTC()
-	numbers, recipient := []string{}, ""
+	numbers, recipient, customerID := []string{}, "", ""
 	for _, id := range draftIDs {
 		doc, err := issueDocument(ctx, tx, id, correlationID, issuedAt)
 		if err != nil {
 			return err
 		}
 		numbers = append(numbers, doc.Number)
-		recipient = doc.Recipient
+		recipient, customerID = doc.Recipient, doc.CustomerID
 	}
 	if len(numbers) == 0 || recipient == "" {
 		return nil
 	}
-	return queueEmail(ctx, tx, recipient, correlationID, orderID,
-		"Fatura jote nga ShopClass "+strings.Join(numbers, ", "),
-		"Faturat e porosise sate jane gati: "+strings.Join(numbers, ", ")+". Hyr ne llogari per t'i shkarkuar: ")
+	list := strings.Join(numbers, ", ")
+	return queueEmail(ctx, tx, recipient, correlationID, orderID, "Fatura jote nga ShopClass "+list,
+		documentsURL(orderID, customerID, time.Now()),
+		"Faturat e porosise sate jane gati: "+list+". Hyr ne llogari per t'i shkarkuar: ",
+		"Faturat e porosisë sate janë gati: "+list+". Shkarkoji këtu: ")
 }
 
-func queueEmail(ctx context.Context, tx pgx.Tx, recipient, correlationID, key, subject, bodyPrefix string) error {
+// documentsURL is where an invoice email sends a guest: a signed link that
+// downloads the order's documents (see platform/ordertracking). It is "" for
+// customers with an account, and when links are not configured; they are
+// sent to their account.
+func documentsURL(orderID, customerID string, now time.Time) string {
+	secret := ordertracking.Secret()
+	publicURL := strings.TrimRight(os.Getenv("APP_PUBLIC_URL"), "/")
+	if secret == "" || publicURL == "" || !strings.HasPrefix(customerID, "guest-") {
+		return ""
+	}
+	return publicURL + "/orders/track?t=" + url.QueryEscape(ordertracking.SignDocuments(secret, orderID, now.Add(ordertracking.Lifetime)))
+}
+
+// queueEmail sends accountText followed by the account URL, or, when the
+// customer is a guest with a documents link, guestText followed by the link.
+func queueEmail(ctx context.Context, tx pgx.Tx, recipient, correlationID, key, subject, guestLink, accountText, guestText string) error {
 	publicURL := strings.TrimRight(os.Getenv("APP_PUBLIC_URL"), "/")
 	if publicURL == "" {
 		return errors.New("APP_PUBLIC_URL is required to send invoice email")
 	}
+	body := accountText + publicURL + "/account"
+	if guestLink != "" {
+		body = guestText + guestLink
+	}
 	email := contracts.NewEvent(ctx, contracts.EmailRequested, "invoicing", "invoice", key, correlationID, "",
-		contracts.EmailRequestedData{Recipient: recipient, Subject: subject, Body: bodyPrefix + publicURL + "/account"}, time.Now().UTC())
+		contracts.EmailRequestedData{Recipient: recipient, Subject: subject, Body: body}, time.Now().UTC())
 	return queue(ctx, tx, "commerce.notifications.v1", email.ID, email.Key, email, email.OccurredAt)
 }
 
@@ -407,7 +430,9 @@ func creditForRefund(ctx context.Context, tx pgx.Tx, data contracts.PaymentRefun
 		}
 		if doc.Recipient != "" {
 			if err := queueEmail(ctx, tx, doc.Recipient, correlationID, creditID, "Nota e kreditit "+doc.Number,
-				"Rimbursimi yt u regjistrua me noten e kreditit "+doc.Number+". Dokumenti eshte ne llogarine tende: "); err != nil {
+				documentsURL(doc.OrderID, doc.CustomerID, time.Now()),
+				"Rimbursimi yt u regjistrua me noten e kreditit "+doc.Number+". Dokumenti eshte ne llogarine tende: ",
+				"Rimbursimi yt u regjistrua me notën e kreditit "+doc.Number+". Shkarkoje këtu: "); err != nil {
 				return err
 			}
 		}

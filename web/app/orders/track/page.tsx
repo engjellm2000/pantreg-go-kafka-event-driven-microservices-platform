@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import {
-  AlertCircle, CheckCircle2, ClipboardCheck, Copy, Loader2, Mail, PackageOpen, PackageSearch, RefreshCw, Search,
+  AlertCircle, CheckCircle2, ClipboardCheck, Copy, Download, Loader2, Mail, PackageOpen, PackageSearch, RefreshCw, Search,
 } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Alert, Badge, Field, Input } from "@/components/ui/primitives";
@@ -20,6 +20,29 @@ type TrackedOrder = {
   createdAt?: string;
   lines?: OrderLine[];
 };
+
+type OrderDocument = {
+  id: string;
+  number?: string;
+  documentType?: "INVOICE" | "CREDIT_NOTE";
+  issuerName?: string;
+  totalMinor: number;
+  currency: string;
+};
+
+/**
+ * Whether a link token says it opens the order's invoices and credit notes
+ * (sent in invoice and refund emails). Only a hint to skip a pointless
+ * request: the invoicing service checks the signed scope itself.
+ */
+function isDocumentsLink(token: string) {
+  try {
+    const payload = token.split(".")[0].replace(/-/g, "+").replace(/_/g, "/");
+    return atob(payload).endsWith("|documents");
+  } catch {
+    return false;
+  }
+}
 
 function orderLabel(status: string) {
   return ({
@@ -44,6 +67,7 @@ export default function GuestOrderTrackingPage() {
   const [checked, setChecked] = useState(false);
   const [copied, setCopied] = useState("");
   const [linkToken, setLinkToken] = useState("");
+  const [documents, setDocuments] = useState<OrderDocument[]>([]);
 
   // The URL and the locally saved order key exist only in the browser, so read
   // them after hydration (reading during render left the fields empty on a
@@ -74,6 +98,7 @@ export default function GuestOrderTrackingPage() {
     setError("");
     setChecked(true);
     setOrder(null);
+    setDocuments([]);
     try {
       const response = await fetch(`/api/orders/track?t=${encodeURIComponent(token)}`, { cache: "no-store" });
       if (!response.ok) {
@@ -83,6 +108,14 @@ export default function GuestOrderTrackingPage() {
         return;
       }
       setOrder(await response.json() as TrackedOrder);
+      if (isDocumentsLink(token)) {
+        // The order is shown either way; if this fails the documents stay
+        // reachable from the email.
+        const documentsResponse = await fetch(`/api/orders/track/documents?t=${encodeURIComponent(token)}`, { cache: "no-store" })
+          .catch(() => null);
+        const items = documentsResponse?.ok ? await documentsResponse.json().catch(() => []) as OrderDocument[] : [];
+        setDocuments(Array.isArray(items) ? items : []);
+      }
     } catch {
       setError("Nuk u lidhëm me shërbimin e porosive. Provo përsëri.");
     } finally {
@@ -146,6 +179,7 @@ export default function GuestOrderTrackingPage() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setLinkToken("");
+    setDocuments([]);
     void lookup(reference, key);
   }
 
@@ -248,6 +282,33 @@ export default function GuestOrderTrackingPage() {
                       <span className="tabular">{formatPrice(order.totalMinor, order.currency ?? "EUR")}</span>
                     </p>
                   )}
+                </div>
+              )}
+              {documents.length > 0 && (
+                <div className="border-t border-line px-5 py-3">
+                  <h2 className="text-[14px] font-bold text-ink">Faturat dhe notat e kreditit</h2>
+                  <ul className="mt-2 divide-y divide-line">
+                    {documents.map((document) => (
+                      <li key={document.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13.5px]">
+                        <span>
+                          <span className="font-semibold text-ink">
+                            {document.documentType === "CREDIT_NOTE" ? "Notë krediti " : "Fatura "}{document.number}
+                          </span>
+                          {document.issuerName && <span className="block text-[12.5px] text-muted">Shitësi: {document.issuerName}</span>}
+                        </span>
+                        <span className="flex items-center gap-3">
+                          <span className="tabular font-semibold text-ink">{formatPrice(document.totalMinor, document.currency)}</span>
+                          <a
+                            className="inline-flex items-center gap-1.5 font-semibold text-brand-700 hover:underline"
+                            href={`/api/orders/track/documents/${encodeURIComponent(document.id)}?t=${encodeURIComponent(linkToken)}`}
+                            aria-label={`Shkarko PDF ${document.documentType === "CREDIT_NOTE" ? "e notës së kreditit" : "e faturës"} ${document.number ?? ""}`}
+                          >
+                            <Download className="size-4" aria-hidden="true" /> PDF
+                          </a>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
               <div className="border-t border-line px-5 py-3">

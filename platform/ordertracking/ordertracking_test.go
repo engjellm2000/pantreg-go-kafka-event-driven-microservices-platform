@@ -1,6 +1,8 @@
 package ordertracking
 
 import (
+	"encoding/base64"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -54,5 +56,33 @@ func TestSecretRequiresMinimumLength(t *testing.T) {
 	t.Setenv("ORDER_TRACKING_SECRET", secret)
 	if Secret() != secret {
 		t.Fatal("valid secret rejected")
+	}
+}
+
+// A documents token also tracks the order; a plain token never downloads
+// documents, and the scope cannot be added without the secret.
+func TestDocumentsScope(t *testing.T) {
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	documents := SignDocuments(secret, "order-1", now.Add(time.Hour))
+	if id, ok := VerifyDocuments(secret, documents, now); !ok || id != "order-1" {
+		t.Fatalf("VerifyDocuments = %q %v", id, ok)
+	}
+	if id, ok := Verify(secret, documents, now); !ok || id != "order-1" {
+		t.Fatalf("documents token does not track: %q %v", id, ok)
+	}
+	plain := Sign(secret, "order-1", now.Add(time.Hour))
+	if _, ok := VerifyDocuments(secret, plain, now); ok {
+		t.Fatal("plain token downloads documents")
+	}
+	_, plainSignature, _ := strings.Cut(plain, ".")
+	widened := base64.RawURLEncoding.EncodeToString([]byte("order-1|"+strconv.FormatInt(now.Add(time.Hour).Unix(), 10)+"|documents")) + "." + plainSignature
+	if _, ok := VerifyDocuments(secret, widened, now); ok {
+		t.Fatal("scope added to a plain token was accepted")
+	}
+	if _, ok := VerifyDocuments(secret, SignDocuments(secret, "order-1", now.Add(-time.Second)), now); ok {
+		t.Fatal("expired documents token accepted")
+	}
+	if _, ok := Verify(secret, sign(secret, "order-1|"+strconv.FormatInt(now.Add(time.Hour).Unix(), 10)+"|admin"), now); ok {
+		t.Fatal("unknown scope accepted")
 	}
 }

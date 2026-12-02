@@ -476,7 +476,7 @@ Two gaps were fixed.
 Order emails were already sent for every step: placed (with items), confirmed, paid, dispatched (with courier and tracking number), delivered, cancelled, failed and refunded.
 
 **Gap fixed: every email linked to `/account`.** Guests have no account. Guest tracking needs the order key, which exists only in the browser that placed the order, so a guest reading the email on their phone could not open their order.
-- Guest emails now link to `/orders/track?t=<token>`. Customers with an account keep the account link. Emails affected: placed, confirmed, paid, cancelled, failed, dispatched, delivered and refunded. The invoice email still links to the account (not changed).
+- Guest emails now link to `/orders/track?t=<token>`. Customers with an account keep the account link. Emails affected: placed, confirmed, paid, cancelled, failed, dispatched, delivered and refunded. Invoice emails are covered in the next section.
 - **How the token works:** it carries the order ID and an expiry, signed with HMAC-SHA256 under `ORDER_TRACKING_SECRET` (`platform/ordertracking`). It lasts 90 days, which covers delivery and the return window.
 - **Signing and checking:** the secret must be at least 32 characters. Without it, emails fall back to the account link and the endpoint answers 404.
 - **What the link opens:** `GET /v1/order-tracking` (orders, through the gateway) returns that one order read-only: status, lines and total, with no customer ID, contact details or address, and `Cache-Control: no-store`. An invalid, tampered, expired or unknown link answers 404.
@@ -492,6 +492,41 @@ Order emails were already sent for every step: placed (with items), confirmed, p
   - the link from the email opened the order in a browser with no saved order key;
   - a tampered link showed the Albanian error and no order;
   - the API answered 200 with no customer field, and 404 when tampered.
+- Full race and integration suite, smoke and all 28 E2E steps pass.
+
+## Invoices and credit notes for guests
+
+**Gap fixed: guests could not download their invoices.** Invoice and credit note emails (sent by invoicing) said "sign in to download" and linked to `/account`.
+- **Documents links:** guest invoice and credit note emails now carry a *documents* link, a tracking link whose signed payload adds `|documents`. It opens the same tracking page, which then lists the order's issued invoices and credit notes with a PDF download for each.
+- **Refund email:** the refund email from notifications names the credit note, so it now sends a documents link too.
+- **Plain links stay limited:** the plain tracking link in the other order emails still shows only status and items. Invoices carry the buyer's name and address, so a forwarded "where is my order" link does not reveal them.
+- **Scope checks:**
+  - the scope is inside the signature, so it cannot be added to a plain link;
+  - orders accepts both kinds;
+  - invoicing accepts only documents links (`GET /v1/invoice-documents`, `GET /v1/invoice-documents/{id}/pdf`) and serves only issued documents of the order the link names;
+  - anything else answers 404, with `Cache-Control: no-store`.
+- Customers with an account keep the account link and its existing wording. Invoicing now needs `ORDER_TRACKING_SECRET` too; without it, invoice emails keep the account link.
+- **Deploy order:** orders must be updated before invoicing and notifications start sending documents links. An older orders service rejects the new payload, so the tracking page would show "invalid link". This was seen live before orders was rebuilt.
+- **Lifetime:** like tracking links, documents links last 90 days. After that a guest needs support to get a copy.
+
+**Tests:**
+- `TestDocumentsScope`:
+  - a documents link also tracks;
+  - a plain link never downloads documents;
+  - adding the scope to a plain link's payload fails;
+  - expired links and unknown scopes are rejected.
+- `TestGuestDocumentLinks` (integration):
+  - guest invoice and credit note emails carry a documents link for the order, and the account customer's email keeps the account link;
+  - the list shows exactly the order's two invoices and two credit notes, since a partial refund is split across both issuers;
+  - the PDF downloads;
+  - another order's invoice through this link, a plain link, an expired link, another secret, a bare payload, an empty link and a missing secret all return 404.
+- `TestOrderURL`: order emails get plain links, and the refund email gets a documents link.
+- **Live:**
+  - an E2E guest COD order was dispatched and delivered, which made it paid and invoiced;
+  - its invoice email carried a documents link and no account link;
+  - through the web proxy, the list returned the order's invoice and the PDF downloaded (`%PDF`);
+  - the plain link from the same order's confirmation email got 404 from the documents endpoint;
+  - in the browser, the page showed "Faturat dhe notat e kreditit" with the invoice and a working PDF link.
 - Full race and integration suite, smoke and all 28 E2E steps pass.
 
 ## Open items

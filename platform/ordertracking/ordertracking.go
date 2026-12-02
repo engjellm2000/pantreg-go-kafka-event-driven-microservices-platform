@@ -4,9 +4,14 @@
 // they ordered from. Order emails therefore carry a link with a token that
 // grants read-only access to that one order until it expires. The token is
 // <payload>.<signature>, both base64url: the payload is "<orderID>|<unix
-// expiry>", the signature HMAC-SHA256 over a versioned prefix and the
-// payload, with ORDER_TRACKING_SECRET shared by notifications (signs) and
-// orders (verifies).
+// expiry>[|documents]", the signature HMAC-SHA256 over a versioned prefix
+// and the payload, with ORDER_TRACKING_SECRET shared by the services that
+// sign (notifications, invoicing) and verify (orders, invoicing).
+//
+// A plain token shows the order's status and items. A documents token, sent
+// with invoices and credit notes, also downloads the order's issued
+// documents, which carry the buyer's name and address; a plain token
+// forwarded to someone else does not reveal those.
 package ordertracking
 
 import (
@@ -37,40 +42,68 @@ func Secret() string {
 	return secret
 }
 
-// Sign returns a token for orderID valid until expires.
+const documentsScope = "documents"
+
+// Sign returns a token that tracks orderID until expires.
 func Sign(secret, orderID string, expires time.Time) string {
-	payload := orderID + "|" + strconv.FormatInt(expires.Unix(), 10)
+	return sign(secret, orderID+"|"+strconv.FormatInt(expires.Unix(), 10))
+}
+
+// SignDocuments returns a token that tracks orderID and downloads its issued
+// invoices and credit notes until expires.
+func SignDocuments(secret, orderID string, expires time.Time) string {
+	return sign(secret, orderID+"|"+strconv.FormatInt(expires.Unix(), 10)+"|"+documentsScope)
+}
+
+// Verify returns the order ID a token (plain or documents) tracks, if the
+// token was signed with secret and has not expired at now.
+func Verify(secret, token string, now time.Time) (string, bool) {
+	orderID, _, ok := verify(secret, token, now)
+	return orderID, ok
+}
+
+// VerifyDocuments is Verify for documents tokens only.
+func VerifyDocuments(secret, token string, now time.Time) (string, bool) {
+	orderID, documents, ok := verify(secret, token, now)
+	if !ok || !documents {
+		return "", false
+	}
+	return orderID, true
+}
+
+func sign(secret, payload string) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(payload)) + "." +
 		base64.RawURLEncoding.EncodeToString(signature(secret, payload))
 }
 
-// Verify returns the order ID a token grants access to, if the token was
-// signed with secret and has not expired at now.
-func Verify(secret, token string, now time.Time) (string, bool) {
+func verify(secret, token string, now time.Time) (orderID string, documents, ok bool) {
 	if len(secret) < minSecretLength || len(token) > 512 {
-		return "", false
+		return "", false, false
 	}
 	encodedPayload, encodedSignature, found := strings.Cut(token, ".")
 	if !found {
-		return "", false
+		return "", false, false
 	}
 	payloadBytes, err := base64.RawURLEncoding.DecodeString(encodedPayload)
 	if err != nil {
-		return "", false
+		return "", false, false
 	}
 	given, err := base64.RawURLEncoding.DecodeString(encodedSignature)
 	if err != nil || !hmac.Equal(given, signature(secret, string(payloadBytes))) {
-		return "", false
+		return "", false, false
 	}
-	orderID, expiry, found := strings.Cut(string(payloadBytes), "|")
-	if !found || orderID == "" || len(orderID) > 128 {
-		return "", false
+	fields := strings.Split(string(payloadBytes), "|")
+	if len(fields) < 2 || len(fields) > 3 || fields[0] == "" || len(fields[0]) > 128 {
+		return "", false, false
 	}
-	unix, err := strconv.ParseInt(expiry, 10, 64)
+	if len(fields) == 3 && fields[2] != documentsScope {
+		return "", false, false
+	}
+	unix, err := strconv.ParseInt(fields[1], 10, 64)
 	if err != nil || !now.Before(time.Unix(unix, 0)) {
-		return "", false
+		return "", false, false
 	}
-	return orderID, true
+	return fields[0], len(fields) == 3, true
 }
 
 func signature(secret, payload string) []byte {

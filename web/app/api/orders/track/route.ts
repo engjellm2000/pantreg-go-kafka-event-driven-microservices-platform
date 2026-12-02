@@ -1,13 +1,12 @@
 import { applyCorrelationHeaders } from "../../correlation";
+import { linkToken } from "./token";
 
 const trackRequestTimeoutMs = 5_000;
-// Tokens are "<base64url>.<base64url>"; anything else is not worth a request.
-const tokenPattern = /^[A-Za-z0-9_-]{1,400}\.[A-Za-z0-9_-]{1,100}$/;
 
 /** One order, from the signed tracking link in an order email (no sign-in). */
 export async function GET(request: Request) {
-  const token = new URL(request.url).searchParams.get("t") ?? "";
-  if (!tokenPattern.test(token)) {
+  const token = linkToken(request);
+  if (!token) {
     return Response.json({ error: "tracking link is invalid or has expired" }, { status: 404 });
   }
   const gateway = process.env.COMMERCE_GATEWAY_URL ?? "http://localhost:8080";

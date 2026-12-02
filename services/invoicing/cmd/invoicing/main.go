@@ -9,7 +9,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -94,6 +93,8 @@ func main() {
 	mux.HandleFunc("GET /v1/invoices", a.list)
 	mux.HandleFunc("GET /v1/invoices/{id}", a.get)
 	mux.HandleFunc("GET /v1/invoices/{id}/pdf", a.pdf)
+	mux.HandleFunc("GET /v1/invoice-documents", a.linkedDocuments)
+	mux.HandleFunc("GET /v1/invoice-documents/{id}/pdf", a.linkedDocumentPDF)
 	if err := httpx.Serve(ctx, httpx.NewServer(":8092", httpx.Correlation(principal.Protect(httpx.WithPoolAndOutboxMetrics(mux, os.Getenv("METRICS_TOKEN"), db))))); err != nil {
 		log.Fatal(err)
 	}
@@ -312,13 +313,5 @@ func (a *app) pdf(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, status, message)
 		return
 	}
-	if len(content) == 0 {
-		httpx.Error(w, http.StatusNotFound, "issued invoice PDF not found")
-		return
-	}
-	w.Header().Set("Content-Type", "application/pdf")
-	w.Header().Set("Content-Disposition", "attachment; filename=\""+number+".pdf\"")
-	w.Header().Set("Content-Length", strconv.Itoa(len(content)))
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(content)
+	writePDF(w, number, content)
 }

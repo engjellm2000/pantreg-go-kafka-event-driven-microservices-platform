@@ -45,12 +45,23 @@ func accountURL() string {
 // for ordertracking.Lifetime); customers with an account, and every order
 // when ORDER_TRACKING_SECRET is not set, get the account page.
 func orderURL(orderID, customerID string, now time.Time) string {
+	return guestLink(orderID, customerID, now, ordertracking.Sign)
+}
+
+// orderDocumentsURL is orderURL for an email that promises the order's
+// documents (the refund email names the credit note): the guest link also
+// downloads its invoices and credit notes.
+func orderDocumentsURL(orderID, customerID string, now time.Time) string {
+	return guestLink(orderID, customerID, now, ordertracking.SignDocuments)
+}
+
+func guestLink(orderID, customerID string, now time.Time, sign func(string, string, time.Time) string) string {
 	secret := ordertracking.Secret()
 	if secret == "" || !strings.HasPrefix(customerID, "guest-") {
 		return accountURL()
 	}
 	return strings.TrimRight(os.Getenv("APP_PUBLIC_URL"), "/") + "/orders/track?t=" +
-		url.QueryEscape(ordertracking.Sign(secret, orderID, now.Add(ordertracking.Lifetime)))
+		url.QueryEscape(sign(secret, orderID, now.Add(ordertracking.Lifetime)))
 }
 
 // enqueue stores one email for delivery, idempotently.
@@ -258,7 +269,7 @@ func consumePaymentLifecycle(ctx context.Context, a *app, brokers []string) {
 			return enqueue(ctx, tx, "payment-refunded:"+event.ID, contact.Email,
 				"Rimbursimi për porosinë "+shortOrder(event.Data.OrderID)+" | ShopClass",
 				greeting(contact.Name)+"\n\nU rimbursuan "+money(event.Data.AmountMinor, event.Data.Currency)+
-					" për porosinë "+shortOrder(event.Data.OrderID)+". Detajet dhe nota e kreditit: "+orderURL(event.Data.OrderID, contact.CustomerID, time.Now()))
+					" për porosinë "+shortOrder(event.Data.OrderID)+". Detajet dhe nota e kreditit: "+orderDocumentsURL(event.Data.OrderID, contact.CustomerID, time.Now()))
 		})
 	})
 	if err != nil {

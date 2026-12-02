@@ -639,6 +639,9 @@ services:
       INVOICE_PLATFORM_TAX_NUMBER: ${INVOICE_PLATFORM_TAX_NUMBER:-}
       INVOICE_PLATFORM_ADDRESS: ${INVOICE_PLATFORM_ADDRESS:-}
       APP_PUBLIC_URL: "${APP_PUBLIC_URL:-http://localhost:3000}"
+      # Signs/verifies the document links in guest invoice emails (32+ chars).
+      # Unset: emails link to the account page and /v1/invoice-documents answers 404.
+      ORDER_TRACKING_SECRET: ${ORDER_TRACKING_SECRET:-}
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8092/readyz"]
       interval: 10s
