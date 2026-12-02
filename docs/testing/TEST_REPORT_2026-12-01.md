@@ -337,10 +337,7 @@ Saga times are measured by polling every second, so 1.0 s means "confirmed by th
 
 **Mail to reserved test domains is skipped.** Load tests place real orders whose emails go to `load@example.test`. Before this change, notifications sent them through whatever `SMTP_HOST` was configured: about 58,000 undeliverable emails went through the configured external provider during testing. Recipients in domains reserved for testing and documentation are now recorded as `SKIPPED` and never handed to SMTP. Those domains are the `.test`, `.example`, `.invalid` and `.localhost` TLDs and `example.com/net/org` (RFC 2606, RFC 6761). After deployment, the 6,193 queued load-test emails moved to `SKIPPED` and none were sent. Tests: `TestReservedDomain`, plus skipped recipients in `TestDeliveryDrainsBacklogConcurrently`, which also checks they never reach the SMTP server.
 
-**Also found, not changed (no effect on the saga):**
-- The outbox purge in each service scans the whole outbox. In orders it takes about 1 s per run, while deleting nothing until rows reach retention age.
-- The orders metrics gauge `count(*) GROUP BY status` scans `orders` on every scrape, taking 15 ms at 23k rows.
-- Both grow with table size.
+**Also found, fixed later (no effect on the saga):** the outbox purge and two orders metrics scanned whole tables. See "Whole-table queries" below.
 
 ## Search cards served from the index
 
@@ -354,6 +351,22 @@ The storefront filled in search and category results with per-result catalog loo
 - **Effect today:** none visible. None of the 49 demo products has a compare-at price or delivery estimate, and all have images, so no lookups were being made. This matters once sellers set discounts.
 - **Operator note:** rows indexed before this change have no compare-at or delivery values until their product is published again.
 
+## Whole-table queries (fixed)
+
+Background queries that read whole tables, so their cost grew with data:
+
+| Query | Before | After |
+| --- | --- | --- |
+| Outbox purge (all 16 services with an outbox, every 10 min) | full scan: 97 ms idle, 981 ms average under load, at 82k rows | `outbox_published_idx` (partial, published rows): 0.04 ms |
+| `orders_created_last_hour` (denominator of the failure-ratio alert) | walked the whole customer index: 3.4 ms | `orders_created_idx`: 0.07 ms |
+| `orders_by_status`, now `orders_open_by_status` | full scan on every scrape: 29 ms at 27k orders | counts only orders not yet final (pending states, CONFIRMED, REFUND_REQUESTED) |
+
+- **Outbox size:** the outbox keeps `OUTBOX_RETENTION_HOURS` (72) of history, so it is bounded by traffic, not small. At about 60 events/s it holds roughly 15 million rows, which the purge used to read in full every 10 minutes.
+- **Large existing tables:** build the index with `CREATE INDEX CONCURRENTLY outbox_published_idx ...` first; the migration's `IF NOT EXISTS` then does nothing.
+- **Why the status gauge was cut down:** counting every order by status is always proportional to the table. Exact constant-cost counts would need per-status counter rows, which every order transition would contend on. Completed outcomes (PAID, FAILED, CANCELLED, REFUNDED) only grow, nothing reads that gauge (no alert or dashboard), and their rates are the `*_last_hour` gauges. So the renamed gauge counts open orders only.
+- **Local data caveat:** locally the open-orders gauge still scans, because 26,977 of 27,307 orders are CONFIRMED. Load-test orders are never delivered. With a real lifecycle, CONFIRMED orders move on within days and the open set stays small.
+- **Migrations:** 17 new ones, applied on the Compose stack. The integration suite applies every migration twice per service.
+
 ## Open items
 
 - **Load generator on the test host:** stress numbers past about 1,400 rps are limited by the shared 8-vCPU host and Docker Desktop's port forwarding, not by the services. A meaningful capacity test needs the load generator on separate hardware.
@@ -361,7 +374,6 @@ The storefront filled in search and category results with per-result catalog loo
 
 ## Follow-ups (not done)
 
-- **Linear scans:** add an index or a cheaper query for the outbox purge and the orders status gauge before tables reach millions of rows.
 - **Harness error reasons:** `tests/load` prints failure reasons only to stderr. Summarising them per status code in the report would have shortened bug 2's diagnosis.
 
 ## How to rerun

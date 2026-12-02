@@ -118,8 +118,13 @@ func main() {
 	m.HandleFunc("GET /v1/orders/{id}", a.get)
 	m.HandleFunc("POST /v1/orders/{id}/cancel", a.cancel)
 	if err := httpx.Serve(ctx, httpx.NewServer(":8083", httpx.Correlation(principal.Protect(httpx.WithServiceMetrics(m, os.Getenv("METRICS_TOKEN"), db,
-		httpx.Gauge{Name: "orders_by_status", Help: "Orders per status.", Label: "status",
-			Query: `SELECT status, count(*)::float8 FROM orders GROUP BY status`},
+		// Only orders still moving are counted: completed outcomes (PAID, FAILED,
+		// CANCELLED, REFUNDED) grow forever, so counting them read the whole
+		// table on every scrape. Their rates are the *_last_hour gauges.
+		httpx.Gauge{Name: "orders_open_by_status", Help: "Orders per status that is not final yet.", Label: "status",
+			Query: `SELECT status, count(*)::float8 FROM orders
+				WHERE status IN ('PENDING_INVENTORY','PENDING_FRAUD_REVIEW','PENDING_PAYMENT','PENDING_FINANCE_APPROVAL','CONFIRMED','REFUND_REQUESTED')
+				GROUP BY status`},
 		httpx.Gauge{Name: "orders_oldest_in_progress_seconds", Help: "Age of the oldest order still awaiting inventory, fraud or payment.",
 			Query: `SELECT '', COALESCE(EXTRACT(EPOCH FROM now()-min(created_at)),0)::float8 FROM orders
 				WHERE status IN ('PENDING_INVENTORY','PENDING_FRAUD_REVIEW','PENDING_PAYMENT')`},
