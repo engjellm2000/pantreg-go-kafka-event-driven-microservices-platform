@@ -985,7 +985,7 @@ func consumeCheckouts(ctx context.Context, a *app, brokers []string) {
 				return err
 			}
 		}
-		orderEvent := contracts.NewEvent(ctx, contracts.OrderPlaced, "orders", "order", orderID, event.CorrelationID, event.ID, contracts.OrderPlacedData{OrderID: orderID, CheckoutID: event.Data.CheckoutID, CustomerID: event.Data.CustomerID, ProductID: event.Data.ProductID, Quantity: event.Data.Quantity, TotalMinor: event.Data.TotalMinor, Currency: event.Data.Currency, Lines: lines, Contact: event.Data.Contact, Delivery: event.Data.Delivery, Breakdown: event.Data.Breakdown}, time.Now().UTC())
+		orderEvent := contracts.NewEvent(ctx, contracts.OrderPlaced, "orders", "order", orderID, event.CorrelationID, event.ID, contracts.OrderPlacedData{OrderID: orderID, CheckoutID: event.Data.CheckoutID, QuoteID: event.Data.QuoteID, CustomerID: event.Data.CustomerID, ProductID: event.Data.ProductID, Quantity: event.Data.Quantity, TotalMinor: event.Data.TotalMinor, Currency: event.Data.Currency, Lines: lines, Contact: event.Data.Contact, Delivery: event.Data.Delivery, Breakdown: event.Data.Breakdown}, time.Now().UTC())
 		payload, _ := json.Marshal(orderEvent)
 		if _, err = tx.Exec(ctx, "INSERT INTO outbox(id,topic,event_key,payload,occurred_at) VALUES($1,$2,$3,$4,$5)",
 			orderEvent.ID, "commerce.orders.v1", orderID, payload, orderEvent.OccurredAt); err != nil {

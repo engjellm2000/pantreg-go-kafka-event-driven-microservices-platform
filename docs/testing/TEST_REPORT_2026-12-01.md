@@ -433,6 +433,44 @@ Its only tests were two unit tests of input checks.
   The journey creates a verified customer through the gateway, which needs `IDENTITY_DEV_EXPOSE_TOKENS=true`. E2E now has 28 steps.
 - `E2E_VERBOSE=1` reports waits over 2 s. It found a 30 s stall caused by the test itself: navigating to the same URL with only a hash change fires no load event, and `go()` waits up to 30 s for one.
 
+## Coupons: uses returned on failed orders, per-customer limit
+
+Coupons already existed:
+- admin create, list and deactivate;
+- percent or fixed amount, minimum order, start and end dates, a total use limit;
+- a checkout code field;
+- a race scenario with 25 shoppers on a 3-use code.
+
+Two gaps were fixed.
+
+**Bug fixed: failed and cancelled orders used up coupons.** A use is counted when checkout consumes the quote, before inventory, fraud and payment run. When the order then failed or the customer cancelled, the use stayed spent. A "first 100 orders" code ran out on orders that never happened, and the shopper could not try again.
+- Every redemption is now a row in `coupon_redemptions` (migration `005_coupon_redemptions`).
+- `OrderPlaced` carries the `quoteId` (additive). Pricing consumes `commerce.orders.v1`: `OrderPlaced` links the order to its redemption, and `OrderFailed` or `OrderCancelled` returns the use (`released_at`, with the reason).
+- A use is returned exactly once: events are de-duplicated, and a redemption is released once even if both a failure and a cancellation arrive. Events of one order share a partition key, so `OrderPlaced` always comes first.
+- Refunds after delivery keep the use.
+- Redemptions made before this change have no row and are never returned.
+
+**New: per-customer limit (`maxPerCustomer`).** For example, WELCOME10 once per customer.
+- Checked at quote time, for immediate feedback, and enforced at checkout while the coupon row is locked by the redemption update. Concurrent checkouts of one code are serialized, so the count is exact.
+- It counts the customer's standing uses, so a failed order frees the customer's use too.
+- Guest customer IDs are derived per checkout, so a limit cannot hold for guests. Coupons with a per-customer limit ask guests to sign in.
+- The admin form has the new field, and every field in that form now has an accessible name.
+
+**Shopper-facing messages:**
+- Pricing's coupon errors were shown to shoppers in English. They are now Albanian (`coupon-messages.ts`).
+- Checkout passes coupon refusal reasons on, instead of the generic "quote could not be consumed".
+
+**Tests:**
+- `TestCouponUseReturnedWhenOrderFailsOrIsCancelled`: a use is returned once; redelivered and duplicate endings change nothing; orders without a coupon and confirmed orders keep their uses; the returned use can be quoted again.
+- `TestCouponPerCustomerLimit`: guests are refused; a second use is refused; another customer is unaffected; a failure frees the use.
+- `TestCouponPerCustomerLimitHoldsUnderConcurrentCheckouts`: 10 quotes from one customer, all checked out at once, give exactly 1 accepted and 9 refused.
+- `TestQuoteRefusalPassesOnlyCouponReasons`, plus web unit tests for the messages.
+- Live race scenario `coupon-return`, against the Compose stack, through the whole event chain:
+  - a one-use coupon on an out-of-stock order is returned within seconds (`OrderFailed: insufficient stock`);
+  - the next shopper can quote with it;
+  - a once-per-customer coupon refuses the same customer's second use.
+- The existing `coupon` scenario still passes: 3 of 25 accepted, 3 redemptions.
+
 ## Open items
 
 - **Load generator on the test host:** stress numbers past about 1,400 rps are limited by the shared 8-vCPU host and Docker Desktop's port forwarding, not by the services. A meaningful capacity test needs the load generator on separate hardware.

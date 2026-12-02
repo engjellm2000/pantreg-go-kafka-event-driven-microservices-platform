@@ -6,7 +6,7 @@ import { formatPrice } from "../format-price";
 type FoundUser = { id: string; email: string; displayName: string; verified: boolean; mfaEnabled: boolean; roles: string[] };
 type Coupon = {
   code: string; percentBps?: number; amountMinor?: number; currency?: string; minSubtotalMinor: number;
-  endsAt?: string; maxRedemptions?: number; redemptions: number; active: boolean;
+  endsAt?: string; maxRedemptions?: number; maxPerCustomer?: number; redemptions: number; active: boolean;
 };
 
 const staffRoles = ["SUPPORT_AGENT", "FINANCE_AGENT", "WAREHOUSE_AGENT", "ADMIN", "SUPER_ADMIN"];
@@ -92,12 +92,14 @@ export function Coupons() {
     const kind = String(form.get("kind"));
     const value = Number(String(form.get("value") ?? "").replace(",", "."));
     const maxRedemptions = Number(form.get("maxRedemptions") || 0);
+    const maxPerCustomer = Number(form.get("maxPerCustomer") || 0);
     const endsAt = String(form.get("endsAt") ?? "");
     const payload: Record<string, unknown> = {
       code: String(form.get("code") ?? "").toUpperCase(),
       minSubtotalMinor: Math.round(Number(String(form.get("minSubtotal") || "0").replace(",", ".")) * 100),
       ...(kind === "percent" ? { percentBps: Math.round(value * 100) } : { amountMinor: Math.round(value * 100), currency: "EUR" }),
       ...(maxRedemptions > 0 ? { maxRedemptions } : {}),
+      ...(maxPerCustomer > 0 ? { maxPerCustomer } : {}),
       ...(endsAt ? { endsAt: new Date(endsAt).toISOString() } : {}),
     };
     const response = await fetch("/api/admin/coupons/create", {
@@ -120,12 +122,13 @@ export function Coupons() {
   return <section>
     <h2 className="admin-section-heading">Kuponët</h2>
     <form className="order-actions" onSubmit={create}>
-      <input name="code" required maxLength={40} placeholder="KODI" pattern="[A-Za-z0-9_-]+" />
-      <select name="kind" defaultValue="percent"><option value="percent">%</option><option value="amount">€</option></select>
-      <input name="value" required inputMode="decimal" placeholder="Vlera" />
-      <input name="minSubtotal" inputMode="decimal" placeholder="Porosia min. (€)" />
-      <input name="maxRedemptions" type="number" min={1} placeholder="Përdorime max." />
-      <input name="endsAt" type="datetime-local" />
+      <input name="code" required maxLength={40} placeholder="KODI" pattern="[A-Za-z0-9_-]+" aria-label="Kodi i kuponit" />
+      <select name="kind" defaultValue="percent" aria-label="Lloji i zbritjes"><option value="percent">%</option><option value="amount">€</option></select>
+      <input name="value" required inputMode="decimal" placeholder="Vlera" aria-label="Vlera e zbritjes" />
+      <input name="minSubtotal" inputMode="decimal" placeholder="Porosia min. (€)" aria-label="Porosia minimale në euro" />
+      <input name="maxRedemptions" type="number" min={1} placeholder="Përdorime max." aria-label="Përdorime gjithsej (maksimumi)" />
+      <input name="maxPerCustomer" type="number" min={1} placeholder="Për klient max." aria-label="Përdorime për klient (maksimumi); kërkon llogari" title="Kërkon që klienti të jetë i kyçur" />
+      <input name="endsAt" type="datetime-local" aria-label="Skadon më" />
       <button className="outline-button" type="submit">Krijo</button>
     </form>
     {error && <p className="form-error" role="alert">{error}</p>}
@@ -135,7 +138,8 @@ export function Coupons() {
         <h3>{coupon.code}</h3>
         <p>{coupon.percentBps ? `${coupon.percentBps / 100}%` : formatPrice(coupon.amountMinor ?? 0, coupon.currency ?? "EUR")}
           {coupon.minSubtotalMinor > 0 ? ` · min. ${formatPrice(coupon.minSubtotalMinor, "EUR")}` : ""}
-          {` · përdorur ${coupon.redemptions}${coupon.maxRedemptions ? `/${coupon.maxRedemptions}` : ""}`}</p>
+          {` · përdorur ${coupon.redemptions}${coupon.maxRedemptions ? `/${coupon.maxRedemptions}` : ""}`}
+          {coupon.maxPerCustomer ? ` · ${coupon.maxPerCustomer} për klient` : ""}</p>
       </div>
       {coupon.active && <div className="invoice-actions"><button className="text-button" type="button" onClick={() => void deactivate(coupon.code)}>Çaktivizo</button></div>}
     </article>)}</div>

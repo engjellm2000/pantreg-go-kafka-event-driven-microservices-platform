@@ -532,9 +532,85 @@ func cancelRace(admin *client) result {
 	return result{name, ok, detail}
 }
 
+// couponReturn: a one-use coupon spent on an order that then fails (no stock)
+// is returned to the pool and works for the next shopper; a once-per-customer
+// coupon refuses the same customer's second use. Runs the whole event chain:
+// orders -> OrderPlaced(quoteId) / OrderFailed -> pricing.
+func couponReturn(admin *client) result {
+	name := "coupon use returned when the order fails; per-customer limit"
+	product, err := eurProduct(admin, 2)
+	if err != nil {
+		return result{name, false, err.Error()}
+	}
+	if err := setAvailable(admin, product, 0); err != nil {
+		return result{name, false, err.Error()}
+	}
+	once := "ONEUSE" + strings.ToUpper(token())
+	if _, err := admin.do("POST", "/v1/admin/coupons", map[string]any{"code": once, "percentBps": 1000, "maxRedemptions": 1}, nil, nil); err != nil {
+		return result{name, false, err.Error()}
+	}
+	shoppers, err := customers(3)
+	if err != nil {
+		return result{name, false, err.Error()}
+	}
+	q, err := placeQuote(shoppers[0], product, once)
+	if err != nil {
+		return result{name, false, "first quote: " + err.Error()}
+	}
+	checkoutID, r, err := checkout(shoppers[0], q.ID, uuid())
+	if err != nil || checkoutID == "" {
+		return result{name, false, fmt.Sprintf("checkout: %v %d", err, r.status)}
+	}
+	// The order can fail and the use come back within a second, so check the
+	// redemption record (which stays) rather than the counter at this moment.
+	if recorded, _ := psql("pricing", "SELECT count(*) FROM coupon_redemptions WHERE quote_id='"+q.ID+"' AND code='"+once+"'"); recorded != "1" {
+		return result{name, false, "no redemption recorded at checkout: " + recorded}
+	}
+	orders, err := settledOrders(shoppers[0], []string{checkoutID})
+	if err != nil || orders[checkoutID].Status != "FAILED" {
+		return result{name, false, fmt.Sprintf("order did not fail for lack of stock: %v %+v", err, orders[checkoutID])}
+	}
+	returned := false
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		if used, _ := psql("pricing", "SELECT redemptions FROM coupons WHERE code='"+once+"'"); used == "0" {
+			returned = true
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if !returned {
+		return result{name, false, "use not returned within 30 s of the order failing"}
+	}
+	if _, err := placeQuote(shoppers[1], product, once); err != nil {
+		return result{name, false, "returned use not available to the next shopper: " + err.Error()}
+	}
+
+	plenty, err := plentiful(admin)
+	if err != nil {
+		return result{name, false, err.Error()}
+	}
+	welcome := "WELCOME" + strings.ToUpper(token())
+	if _, err := admin.do("POST", "/v1/admin/coupons", map[string]any{"code": welcome, "percentBps": 1000, "maxPerCustomer": 1}, nil, nil); err != nil {
+		return result{name, false, err.Error()}
+	}
+	first, err := placeQuote(shoppers[2], plenty, welcome)
+	if err != nil {
+		return result{name, false, "per-customer first quote: " + err.Error()}
+	}
+	if id, r, err := checkout(shoppers[2], first.ID, uuid()); err != nil || id == "" {
+		return result{name, false, fmt.Sprintf("per-customer checkout: %v %d", err, r.status)}
+	}
+	_, secondErr := placeQuote(shoppers[2], plenty, welcome)
+	if secondErr == nil || !strings.Contains(secondErr.Error(), "already used") {
+		return result{name, false, fmt.Sprintf("second use by the same customer was not refused: %v", secondErr)}
+	}
+	return result{name, true, "use returned after OrderFailed; next shopper quoted; second use by same customer refused"}
+}
+
 func main() {
 	flag.StringVar(&gateway, "gateway", "http://127.0.0.1:8080", "gateway base URL")
-	scenario := flag.String("scenario", "all", "all | oversell | same-key | quote-reuse | coupon | cancel")
+	scenario := flag.String("scenario", "all", "all | oversell | same-key | quote-reuse | coupon | coupon-return | cancel")
 	stock := flag.Int("stock", 5, "units available in the oversell scenario")
 	buyers := flag.Int("buyers", 40, "simultaneous buyers in the oversell scenario")
 	flag.Parse()
@@ -552,6 +628,7 @@ func main() {
 		{"same-key", func() result { return sameKey(admin) }},
 		{"quote-reuse", func() result { return quoteReuse(admin) }},
 		{"coupon", func() result { return couponCap(admin) }},
+		{"coupon-return", func() result { return couponReturn(admin) }},
 		{"cancel", func() result { return cancelRace(admin) }},
 	}
 	failures := 0

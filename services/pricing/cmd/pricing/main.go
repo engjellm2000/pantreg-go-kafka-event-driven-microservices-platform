@@ -142,6 +142,7 @@ func main() {
 	}()
 	go relay(ctx, db, strings.Split(requiredEnv("KAFKA_BOOTSTRAP_SERVERS"), ","))
 	go consumeCatalog(ctx, app, strings.Split(requiredEnv("KAFKA_BOOTSTRAP_SERVERS"), ","))
+	go consumeOrders(ctx, app, strings.Split(requiredEnv("KAFKA_BOOTSTRAP_SERVERS"), ","))
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", app.health)
 	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, r *http.Request) { httpx.JSON(w, 200, map[string]string{"status": "ok"}) })
@@ -220,11 +221,29 @@ func (a *pricingApp) consumeQuote(ctx context.Context, quoteID, customerID strin
 		return "quote is not active"
 	}
 	if couponCode != "" {
-		tag, err := tx.Exec(ctx, `UPDATE coupons SET redemptions=redemptions+1
+		// The UPDATE locks the coupon row, so concurrent redemptions of one
+		// code are serialized and the per-customer count below is exact.
+		var maxPerCustomer *int64
+		err := tx.QueryRow(ctx, `UPDATE coupons SET redemptions=redemptions+1
 			WHERE code=$1 AND active AND (max_redemptions IS NULL OR redemptions<max_redemptions)
-			AND (ends_at IS NULL OR ends_at>now())`, couponCode)
-		if err != nil || tag.RowsAffected() != 1 {
+			AND (ends_at IS NULL OR ends_at>now())
+			RETURNING max_per_customer`, couponCode).Scan(&maxPerCustomer)
+		if err != nil {
 			return "coupon is no longer available; request a new quote"
+		}
+		if maxPerCustomer != nil {
+			var standing int64
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM coupon_redemptions
+				WHERE code=$1 AND customer_id=$2 AND released_at IS NULL`, couponCode, customerID).Scan(&standing); err != nil {
+				return "pricing database unavailable"
+			}
+			if (coupon{MaxPerCustomer: maxPerCustomer}).customerLimitReached(standing) {
+				return errCouponUsedByCustomer.Error()
+			}
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO coupon_redemptions(quote_id,code,customer_id) VALUES($1,$2,$3)`,
+			quoteID, couponCode, customerID); err != nil {
+			return "quote could not be consumed"
 		}
 	}
 	if _, err := tx.Exec(ctx, "UPDATE quotes SET status='USED' WHERE id=$1", quoteID); err != nil {
@@ -519,6 +538,24 @@ func (a *pricingApp) createQuote(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, 422, err.Error())
 			return
 		}
+		if found.MaxPerCustomer != nil {
+			// Guest IDs are new for every checkout, so a per-customer limit
+			// can only hold for signed-in customers.
+			if req.CustomerID == "" || strings.HasPrefix(req.CustomerID, "guest-") {
+				httpx.Error(w, 422, errCouponNeedsAccount.Error())
+				return
+			}
+			var standing int64
+			if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM coupon_redemptions
+				WHERE code=$1 AND customer_id=$2 AND released_at IS NULL`, found.Code, req.CustomerID).Scan(&standing); err != nil {
+				httpx.Error(w, 500, "could not read coupon")
+				return
+			}
+			if found.customerLimitReached(standing) {
+				httpx.Error(w, 422, errCouponUsedByCustomer.Error())
+				return
+			}
+		}
 	}
 	quoteTotals := applyTotals(lines, shippingRuleFromEnv(), discount)
 	total := quoteTotals.TotalMinor
@@ -618,8 +655,8 @@ func getQuoteTx(ctx context.Context, tx pgx.Tx, id string) (quote, error) {
 func loadCoupon(ctx context.Context, tx pgx.Tx, code string) (coupon, error) {
 	var c coupon
 	err := tx.QueryRow(ctx, `SELECT code,percent_bps,amount_minor,COALESCE(currency,''),min_subtotal_minor,starts_at,ends_at,
-		max_redemptions,redemptions,active FROM coupons WHERE code=$1`, code).Scan(&c.Code, &c.PercentBps, &c.AmountMinor,
-		&c.Currency, &c.MinSubtotalMinor, &c.StartsAt, &c.EndsAt, &c.MaxRedemptions, &c.Redemptions, &c.Active)
+		max_redemptions,max_per_customer,redemptions,active FROM coupons WHERE code=$1`, code).Scan(&c.Code, &c.PercentBps, &c.AmountMinor,
+		&c.Currency, &c.MinSubtotalMinor, &c.StartsAt, &c.EndsAt, &c.MaxRedemptions, &c.MaxPerCustomer, &c.Redemptions, &c.Active)
 	return c, err
 }
 
@@ -685,6 +722,7 @@ type couponRequest struct {
 	StartsAt         *time.Time `json:"startsAt"`
 	EndsAt           *time.Time `json:"endsAt"`
 	MaxRedemptions   *int64     `json:"maxRedemptions"`
+	MaxPerCustomer   *int64     `json:"maxPerCustomer"`
 }
 
 func (a *pricingApp) createCoupon(w http.ResponseWriter, r *http.Request) {
@@ -702,14 +740,15 @@ func (a *pricingApp) createCoupon(w http.ResponseWriter, r *http.Request) {
 	amountValid := req.AmountMinor > 0 && req.PercentBps == 0 && len(req.Currency) == 3
 	if !ok || code == "" || !(percentValid || amountValid) || req.MinSubtotalMinor < 0 ||
 		(req.MaxRedemptions != nil && *req.MaxRedemptions < 1) ||
+		(req.MaxPerCustomer != nil && *req.MaxPerCustomer < 1) ||
 		(req.StartsAt != nil && req.EndsAt != nil && !req.EndsAt.After(*req.StartsAt)) {
 		httpx.Error(w, 400, "coupon needs a code and either percentBps (1-10000) or amountMinor with currency")
 		return
 	}
-	tag, err := a.db.Exec(r.Context(), `INSERT INTO coupons(code,percent_bps,amount_minor,currency,min_subtotal_minor,starts_at,ends_at,max_redemptions,created_by)
-		VALUES($1,$2,$3,NULLIF(upper($4),''),$5,$6,$7,$8,$9) ON CONFLICT(code) DO NOTHING`,
+	tag, err := a.db.Exec(r.Context(), `INSERT INTO coupons(code,percent_bps,amount_minor,currency,min_subtotal_minor,starts_at,ends_at,max_redemptions,max_per_customer,created_by)
+		VALUES($1,$2,$3,NULLIF(upper($4),''),$5,$6,$7,$8,$9,$10) ON CONFLICT(code) DO NOTHING`,
 		code, req.PercentBps, req.AmountMinor, req.Currency, req.MinSubtotalMinor, req.StartsAt, req.EndsAt, req.MaxRedemptions,
-		r.Header.Get("X-Customer-ID"))
+		req.MaxPerCustomer, r.Header.Get("X-Customer-ID"))
 	if err != nil {
 		httpx.Error(w, 500, "could not save coupon")
 		return
@@ -727,7 +766,7 @@ func (a *pricingApp) listCoupons(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := a.db.Query(r.Context(), `SELECT code,percent_bps,amount_minor,COALESCE(currency,''),min_subtotal_minor,starts_at,ends_at,
-		max_redemptions,redemptions,active FROM coupons ORDER BY created_at DESC LIMIT 200`)
+		max_redemptions,max_per_customer,redemptions,active FROM coupons ORDER BY created_at DESC LIMIT 200`)
 	if err != nil {
 		httpx.Error(w, 500, "could not read coupons")
 		return
@@ -737,7 +776,7 @@ func (a *pricingApp) listCoupons(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var c coupon
 		if err := rows.Scan(&c.Code, &c.PercentBps, &c.AmountMinor, &c.Currency, &c.MinSubtotalMinor, &c.StartsAt, &c.EndsAt,
-			&c.MaxRedemptions, &c.Redemptions, &c.Active); err != nil {
+			&c.MaxRedemptions, &c.MaxPerCustomer, &c.Redemptions, &c.Active); err != nil {
 			httpx.Error(w, 500, "could not read coupons")
 			return
 		}
@@ -766,4 +805,78 @@ func (a *pricingApp) deactivateCoupon(w http.ResponseWriter, r *http.Request) {
 
 func relay(ctx context.Context, db *pgxpool.Pool, brokers []string) {
 	eventbus.RunOutboxRelay(ctx, db, brokers)
+}
+
+// consumeOrders returns coupon uses for orders that never happened.
+func consumeOrders(ctx context.Context, a *pricingApp, brokers []string) {
+	err := eventbus.Consume(ctx, brokers, "commerce.orders.v1", "pricing-orders-v1", a.handleOrderEvent)
+	if err != nil {
+		slog.Error("orders consumer stopped", "error", err)
+	}
+}
+
+// handleOrderEvent links an order to the coupon redemption of its quote
+// (OrderPlaced) and returns that use when the order fails or is cancelled.
+// Events of one order share a partition key, so OrderPlaced is handled
+// before its OrderFailed or OrderCancelled. Refunds after delivery are not
+// cancellations: the coupon was used. Each use is returned at most once.
+func (a *pricingApp) handleOrderEvent(ctx context.Context, raw []byte) error {
+	var envelope struct {
+		ID   string `json:"id"`
+		Type string `json:"type"`
+		Data struct {
+			OrderID string `json:"orderId"`
+			QuoteID string `json:"quoteId"`
+			Reason  string `json:"reason"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return eventbus.Permanent(fmt.Errorf("decode order event: %w", err))
+	}
+	switch envelope.Type {
+	case contracts.OrderPlaced, contracts.OrderFailed, contracts.OrderCancelled:
+	default:
+		return nil
+	}
+	if envelope.ID == "" || envelope.Data.OrderID == "" {
+		return eventbus.Permanent(errors.New("order event needs an ID and an order ID"))
+	}
+	tx, err := a.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, "INSERT INTO processed_events(event_id) VALUES($1) ON CONFLICT DO NOTHING", envelope.ID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return tx.Commit(ctx)
+	}
+	if envelope.Type == contracts.OrderPlaced {
+		if envelope.Data.QuoteID != "" {
+			if _, err := tx.Exec(ctx, `UPDATE coupon_redemptions SET order_id=$2
+				WHERE quote_id=$1 AND order_id IS NULL`, envelope.Data.QuoteID, envelope.Data.OrderID); err != nil {
+				return err
+			}
+		}
+		return tx.Commit(ctx)
+	}
+	reason := envelope.Type[strings.LastIndex(envelope.Type, ".")+1:]
+	if envelope.Data.Reason != "" {
+		reason += ": " + envelope.Data.Reason
+	}
+	var code string
+	err = tx.QueryRow(ctx, `UPDATE coupon_redemptions SET released_at=now(),release_reason=left($2,200)
+		WHERE order_id=$1 AND released_at IS NULL RETURNING code`, envelope.Data.OrderID, reason).Scan(&code)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return tx.Commit(ctx) // no coupon on this order, or already returned
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE coupons SET redemptions=redemptions-1 WHERE code=$1 AND redemptions>0`, code); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

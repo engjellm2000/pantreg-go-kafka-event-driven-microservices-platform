@@ -15,6 +15,7 @@ import { formatPrice } from "../format-price";
 import ProductArtwork from "../product-artwork";
 import { PriceReferenceNote } from "../product-price";
 import { getDeliveryAmounts } from "../delivery";
+import { couponMessage } from "../coupon-messages";
 
 type PaymentMethod = "cod" | "raiffeisen" | "nlb" | "raiffeisen-keste" | "teb" | "procredit";
 
@@ -132,7 +133,7 @@ export default function CheckoutForm() {
           const body = await response.json();
           if (!response.ok) {
             setPreview(null);
-            setPreviewError(body.error ?? "");
+            setPreviewError(couponMessage(body.error) ?? body.error ?? "");
             return;
           }
           setPreview(body as QuotePreview);
@@ -350,7 +351,7 @@ export default function CheckoutForm() {
           ? "Porosia nuk u konfirmua në kohë. Provo përsëri: nuk do të krijohet porosi e dyfishtë."
           : response.status === 409 || response.status === 422
             ? "Çmimi ose oferta ndryshoi ndërkohë. Rifresko faqen dhe provo përsëri."
-            : result.error ?? "Nuk mundëm ta regjistrojmë porosinë. Provo përsëri.");
+            : couponMessage(result.error) ?? result.error ?? "Nuk mundëm ta regjistrojmë porosinë. Provo përsëri.");
         return;
       }
       if (rememberDetails && !signedIn) {

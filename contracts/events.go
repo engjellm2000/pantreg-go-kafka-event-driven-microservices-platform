@@ -176,8 +176,11 @@ type ReservationData struct {
 }
 
 type OrderPlacedData struct {
-	OrderID       string              `json:"orderId"`
-	CheckoutID    string              `json:"checkoutId,omitempty"`
+	OrderID    string `json:"orderId"`
+	CheckoutID string `json:"checkoutId,omitempty"`
+	// QuoteID is the pricing quote the order was placed from; pricing links
+	// the order to its coupon redemption with it.
+	QuoteID       string              `json:"quoteId,omitempty"`
 	CustomerID    string              `json:"customerId"`
 	ProductID     string              `json:"productId"`
 	Quantity      int                 `json:"quantity"`

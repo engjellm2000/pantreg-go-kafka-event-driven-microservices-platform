@@ -72,11 +72,26 @@ type coupon struct {
 	StartsAt         *time.Time `json:"startsAt,omitempty"`
 	EndsAt           *time.Time `json:"endsAt,omitempty"`
 	MaxRedemptions   *int64     `json:"maxRedemptions,omitempty"`
-	Redemptions      int64      `json:"redemptions"`
-	Active           bool       `json:"active"`
+	// MaxPerCustomer limits how many standing uses one customer may have; a
+	// use returned by a failed or cancelled order does not count.
+	MaxPerCustomer *int64 `json:"maxPerCustomer,omitempty"`
+	Redemptions    int64  `json:"redemptions"`
+	Active         bool   `json:"active"`
 }
 
 var errCouponNotApplicable = errors.New("coupon is not valid for this order")
+
+// errCouponUsedByCustomer: the customer has reached the per-customer limit.
+var errCouponUsedByCustomer = errors.New("you have already used this coupon")
+
+// errCouponNeedsAccount: a per-customer limit needs a signed-in customer.
+var errCouponNeedsAccount = errors.New("sign in to use this coupon")
+
+// customerLimitReached reports whether a customer with this many standing
+// uses may not redeem the coupon again.
+func (c coupon) customerLimitReached(standingUses int64) bool {
+	return c.MaxPerCustomer != nil && standingUses >= *c.MaxPerCustomer
+}
 
 // discountFor returns the coupon discount on a merchandise subtotal.
 func (c coupon) discountFor(subtotal int64, currency string, now time.Time) (int64, error) {

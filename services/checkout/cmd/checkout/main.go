@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"io"
 	"log"
 	"log/slog"
 	"net/http"
@@ -82,6 +83,16 @@ const pricingRPCTimeout = 3 * time.Second
 // pricingUnavailable reports whether a pricing RPC failed for a reason a
 // retry can fix (timeout, outage), as opposed to pricing rejecting the quote.
 // Those map to 503 rather than 409/422, so clients retry instead of giving up.
+// quoteRefusal is the message shown when pricing refuses to consume a quote.
+// Coupon reasons (used up, already used by this customer, sign in required)
+// are written for shoppers and passed on; anything else stays generic.
+func quoteRefusal(pricingMessage string) string {
+	if strings.Contains(strings.ToLower(pricingMessage), "coupon") {
+		return pricingMessage
+	}
+	return "quote could not be consumed"
+}
+
 func pricingUnavailable(err error) bool {
 	switch status.Code(err) {
 	case codes.Unavailable, codes.DeadlineExceeded, codes.ResourceExhausted, codes.Aborted:
@@ -382,7 +393,7 @@ func (a *app) start(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if rpcErr != nil {
-			httpx.Error(w, 409, "quote could not be consumed")
+			httpx.Error(w, 409, quoteRefusal(status.Convert(rpcErr).Message()))
 			return
 		}
 	} else {
@@ -397,9 +408,15 @@ func (a *app) start(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, 503, "pricing service unavailable")
 			return
 		}
+		var refusal struct {
+			Error string `json:"error"`
+		}
+		if useResponse.StatusCode != 200 {
+			_ = json.NewDecoder(io.LimitReader(useResponse.Body, 4096)).Decode(&refusal)
+		}
 		useResponse.Body.Close()
 		if useResponse.StatusCode != 200 {
-			httpx.Error(w, 409, "quote could not be consumed")
+			httpx.Error(w, 409, quoteRefusal(refusal.Error))
 			return
 		}
 	}

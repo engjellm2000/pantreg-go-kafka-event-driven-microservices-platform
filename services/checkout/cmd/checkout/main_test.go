@@ -44,3 +44,17 @@ func TestNormalizedPaymentMethod(t *testing.T) {
 		}
 	}
 }
+
+func TestQuoteRefusalPassesOnlyCouponReasons(t *testing.T) {
+	for message, want := range map[string]string{
+		"you have already used this coupon":                  "you have already used this coupon",
+		"coupon is no longer available; request a new quote": "coupon is no longer available; request a new quote",
+		"quote is not active":                                "quote could not be consumed",
+		"pricing database unavailable":                       "quote could not be consumed",
+		"":                                                   "quote could not be consumed",
+	} {
+		if got := quoteRefusal(message); got != want {
+			t.Errorf("quoteRefusal(%q) = %q, want %q", message, got, want)
+		}
+	}
+}
