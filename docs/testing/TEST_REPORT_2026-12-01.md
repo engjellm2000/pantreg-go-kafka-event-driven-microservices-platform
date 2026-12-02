@@ -622,6 +622,49 @@ Order emails were already sent for every step: placed (with items), confirmed, p
 
 - **Load generator on the test host:** stress numbers past about 1,400 rps are limited by the shared 8-vCPU host and Docker Desktop's port forwarding, not by the services. A meaningful capacity test needs the load generator on separate hardware.
 
+## Security review: sign-in-free order links
+
+**Scope:** everything a signed order link reaches without signing in:
+- order tracking (`/v1/order-tracking`);
+- invoice and credit note downloads (`/v1/invoice-documents`);
+- return status and requests (`/v1/return-links`);
+- the storefront routes in front of them, and the shared `ORDER_TRACKING_SECRET`.
+
+| # | Finding | Severity | Status |
+|---|---|---|---|
+| 1 | Working link tokens were stored in traces | Medium | **Fixed** |
+| 2 | The public example secret is not refused in production | Low (deployment) | Follow-up, applies to every secret |
+| 3 | A single link cannot be revoked; rotating the secret ends all links | Low | Accepted |
+| 4 | Stored email bodies contain working links | Low | Accepted |
+| 5 | The link stays in the browser's history | Info | Accepted |
+
+**1. Tokens in traces (fixed).** The gateway's client spans recorded `url.full`, including the query string. Every proxied call through a link therefore put a working token into Jaeger, where anyone who can read traces could open the order, download its invoices (name and address) and file a return.
+- Live, Jaeger held 38 such spans from this session's tests.
+- The same applied to OAuth `code`/`state` on the identity callback.
+- Server spans record only the path. There are no access logs with URLs, and the storefront does not log URLs.
+- **Fix:** `TracingTransport` overwrites `url.full` on the client span, keeping parameter names and replacing every value with `REDACTED`. All values are redacted, not a list of keys, so new parameters are covered too.
+- **Tests:** `TestTracingTransportRedactsQueryValues` checks that the upstream still receives the query unchanged, that the span shows `?limit=REDACTED&t=REDACTED`, and that URLs without a query are untouched.
+- **Live:** after the gateway rebuild, the tracking, documents and return-status calls show `t=REDACTED` in Jaeger.
+- **Cleanup:** spans recorded before the fix stay in the local in-memory Jaeger until it restarts. The branch was never deployed.
+
+**2. Example secret.** `.env.example` ships `ORDER_TRACKING_SECRET=development-only-…`. A deployment that copied it would let anyone sign links for any order ID. The same holds for every other example secret (`AUTH_GATEWAY_SECRET`, `PAYMENT_WEBHOOK_SECRET`, …), and none is guarded today. The fitting fix is project-wide: refuse `development-only` values when `APP_PUBLIC_URL` is https.
+
+**3. Revocation.** A leaked link works until it expires (90 days). The only revocation is rotating the secret, which ends every guest link at once; there is no second key for a gradual rotation.
+
+**4. Email bodies.** `notifications.email_deliveries.body` keeps each email, link included, so read access to that database grants the linked orders. This is equivalent to access to the mailbox the link was sent to.
+
+**5. Browser history.** The link stays in the address bar and history. Removing it from the URL would break reloading and bookmarking the page.
+
+**Checked, nothing found:**
+- **Signature checks:** HMAC-SHA256 with domain separation (`shopclass:order-tracking:v1:`). The comparison takes the same time whatever the input (`hmac.Equal`). Token and order-ID lengths are bounded, and the secret must be at least 32 characters.
+- **Scope:** the scope is inside the signature. A plain link cannot download documents or file returns; there are tests for both.
+- **What each route reveals:**
+  - tracking: status, items and total, with no customer ID, contact details or address;
+  - documents: only issued documents of the linked order, and a PDF only if it belongs to that order;
+  - returns: no customer or operator IDs. The order comes from the link, never from the request body.
+- **Caching and referrer:** every response is `no-store`. The storefront checks the token's shape before proxying and sends no cookies. `Referrer-Policy: strict-origin-when-cross-origin` keeps the link from going to other sites.
+- **Abuse:** these routes have no gateway rate limit. A token cannot be guessed, and invalid tokens are rejected before any database access. Return requests need a documents link, allow one active request per order, and are limited to 14 days after delivery and to 16 KiB bodies.
+
 ## Load harness: failures by reason (done)
 
 `tests/load` used to report only an error count per endpoint, with the reasons scattered over stderr; that slowed bug 2's diagnosis. Its summary now ends with **failures by reason**, for each endpoint that had failures.

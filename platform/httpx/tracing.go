@@ -2,11 +2,13 @@ package httpx
 
 import (
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/shopclass/commerce/platform/tracing"
@@ -56,11 +58,43 @@ func withTracing(next http.Handler, service string) http.Handler {
 }
 
 // TracingTransport propagates the trace to upstream services and records a
-// client span per call.
+// client span per call. The span's url.full keeps query parameter names but
+// not their values: queries carry signed order links (?t=), OAuth codes and
+// search terms, and traces are kept far longer and read far more widely
+// than the requests themselves.
 func TracingTransport(base http.RoundTripper) http.RoundTripper {
-	return otelhttp.NewTransport(base,
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	return otelhttp.NewTransport(redactQueryTransport{base},
 		otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string { return "call " + spanName(r) }),
 	)
+}
+
+// redactQueryTransport runs inside otelhttp's transport, where the request
+// context holds the client span, and overwrites the url.full it recorded.
+type redactQueryTransport struct{ base http.RoundTripper }
+
+func (t redactQueryTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL != nil && r.URL.RawQuery != "" {
+		trace.SpanFromContext(r.Context()).SetAttributes(attribute.String("url.full", redactedURL(r.URL)))
+	}
+	return t.base.RoundTrip(r)
+}
+
+// redactedURL is u without credentials and with every query value replaced.
+func redactedURL(u *url.URL) string {
+	redacted := *u
+	redacted.User = nil
+	query := u.Query()
+	for key, values := range query {
+		for i := range values {
+			values[i] = "REDACTED"
+		}
+		query[key] = values
+	}
+	redacted.RawQuery = query.Encode()
+	return redacted.String()
 }
 
 // spanTraceparent renders the active span as a W3C traceparent header.
