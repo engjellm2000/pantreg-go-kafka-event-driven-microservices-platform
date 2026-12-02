@@ -1,6 +1,7 @@
 // Command load drives realistic traffic through the gateway and reports
 // latency percentiles per endpoint plus end-to-end order-saga latency
-// (checkout accepted -> order CONFIRMED).
+// (checkout accepted -> order CONFIRMED), and each endpoint's failures
+// grouped by reason (status and error message, or network error).
 //
 // Run it inside the Compose network for traffic beyond what Docker Desktop's
 // port forwarding accepts (~500 connections): -gateway http://gateway:8080 and
@@ -44,20 +45,34 @@ type stats struct {
 	mu        sync.Mutex
 	latencies map[string][]time.Duration
 	errors    map[string]int
+	// failures counts each endpoint's failures by reason (see failureReason).
+	failures map[string]map[string]int
 }
 
 func newStats() *stats {
-	return &stats{latencies: map[string][]time.Duration{}, errors: map[string]int{}}
+	return &stats{latencies: map[string][]time.Duration{}, errors: map[string]int{}, failures: map[string]map[string]int{}}
 }
 
-func (s *stats) record(name string, d time.Duration, ok bool) {
+// record counts a request: its latency when err is nil, else its failure
+// reason.
+func (s *stats) record(name string, d time.Duration, err error) {
+	if err != nil {
+		s.fail(name, failureReason(err))
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if ok {
-		s.latencies[name] = append(s.latencies[name], d)
-	} else {
-		s.errors[name]++
+	s.latencies[name] = append(s.latencies[name], d)
+}
+
+func (s *stats) fail(name, reason string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.errors[name]++
+	if s.failures[name] == nil {
+		s.failures[name] = map[string]int{}
 	}
+	s.failures[name][reason]++
 }
 
 func percentile(sorted []time.Duration, p float64) time.Duration {
@@ -68,7 +83,7 @@ func percentile(sorted []time.Duration, p float64) time.Duration {
 	return sorted[index]
 }
 
-func (s *stats) report(elapsed time.Duration) {
+func (s *stats) report(w io.Writer, elapsed time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	names := map[string]bool{}
@@ -83,14 +98,15 @@ func (s *stats) report(elapsed time.Duration) {
 		ordered = append(ordered, name)
 	}
 	sort.Strings(ordered)
-	fmt.Printf("%-22s %8s %8s %9s %9s %9s %7s\n", "endpoint", "ok", "rps", "p50", "p95", "p99", "errors")
+	fmt.Fprintf(w, "%-22s %8s %8s %9s %9s %9s %7s\n", "endpoint", "ok", "rps", "p50", "p95", "p99", "errors")
 	for _, name := range ordered {
 		values := append([]time.Duration(nil), s.latencies[name]...)
 		sort.Slice(values, func(i, j int) bool { return values[i] < values[j] })
-		fmt.Printf("%-22s %8d %8.1f %9s %9s %9s %7d\n", name, len(values), float64(len(values))/elapsed.Seconds(),
+		fmt.Fprintf(w, "%-22s %8d %8.1f %9s %9s %9s %7d\n", name, len(values), float64(len(values))/elapsed.Seconds(),
 			percentile(values, .5).Round(time.Millisecond), percentile(values, .95).Round(time.Millisecond),
 			percentile(values, .99).Round(time.Millisecond), s.errors[name])
 	}
+	writeFailures(w, s.failures)
 }
 
 type client struct {
@@ -127,7 +143,7 @@ func (c *client) do(method, path string, body any, headers map[string]string, ou
 		_ = json.Unmarshal(raw, out)
 	}
 	if response.StatusCode >= 300 {
-		return response.StatusCode, fmt.Errorf("%s %s -> %d: %s", method, path, response.StatusCode, strings.TrimSpace(string(raw)))
+		return response.StatusCode, &httpError{method: method, path: path, status: response.StatusCode, body: strings.TrimSpace(string(raw))}
 	}
 	return response.StatusCode, nil
 }
@@ -267,7 +283,7 @@ func browse(c *client, products []product, s *stats, deadline time.Time) {
 			name, path = "GET /v1/search/suggest", "/v1/search/suggestions?q="+searchTerms[mrand.IntN(len(searchTerms))][:3]
 		}
 		_, err := c.do("GET", path, nil, nil, nil)
-		s.record(name, time.Since(start), err == nil)
+		s.record(name, time.Since(start), err)
 	}
 }
 
@@ -308,7 +324,7 @@ func shopper(c *client, products []product, s *stats, deadline time.Time, maxOrd
 		}
 		_, err := c.do("POST", "/v1/quotes", map[string]any{"idempotencyKey": key, "currency": "EUR", "lines": lines},
 			map[string]string{"Idempotency-Key": key}, &quote)
-		s.record("POST /v1/quotes", time.Since(start), err == nil)
+		s.record("POST /v1/quotes", time.Since(start), err)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			continue
@@ -321,7 +337,7 @@ func shopper(c *client, products []product, s *stats, deadline time.Time, maxOrd
 			"contact":  map[string]string{"name": "Load Tester", "email": "load@example.test", "phone": "+38344000000"},
 			"delivery": map[string]string{"address": "Rruga Load 1", "city": "Prishtine"}},
 			map[string]string{"Idempotency-Key": key}, &checkout)
-		s.record("POST /v1/checkouts", time.Since(start), err == nil)
+		s.record("POST /v1/checkouts", time.Since(start), err)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			continue
@@ -361,7 +377,12 @@ func pollSagas(c *client, s *stats, accepted <-chan pendingOrder, done *sync.Wai
 			CheckoutID string `json:"checkoutId"`
 			Status     string `json:"status"`
 		}
-		if _, err := c.do("GET", "/v1/orders", nil, nil, &orders); err == nil {
+		_, err := c.do("GET", "/v1/orders", nil, nil, &orders)
+		if err != nil {
+			// A failed poll is retried; count it so the summary shows it.
+			s.fail("GET /v1/orders (poll)", failureReason(err))
+		}
+		if err == nil {
 			byCheckout := map[string]string{}
 			for _, o := range orders {
 				byCheckout[o.CheckoutID] = o.Status
@@ -370,14 +391,14 @@ func pollSagas(c *client, s *stats, accepted <-chan pendingOrder, done *sync.Wai
 			for _, p := range pending {
 				switch byCheckout[p.checkoutID] {
 				case "CONFIRMED", "PAID":
-					s.record("saga checkout->CONFIRMED", time.Since(p.accepted), true)
+					s.record("saga checkout->CONFIRMED", time.Since(p.accepted), nil)
 				case "FAILED", "CANCELLED", "PENDING_FRAUD_REVIEW":
 					fmt.Fprintf(os.Stderr, "saga ended in %s for checkout %s\n", byCheckout[p.checkoutID], p.checkoutID)
-					s.record("saga checkout->CONFIRMED", 0, false)
+					s.fail("saga checkout->CONFIRMED", "ended "+byCheckout[p.checkoutID])
 				default:
 					if time.Since(p.accepted) > 3*time.Minute {
 						fmt.Fprintf(os.Stderr, "saga timed out for checkout %s\n", p.checkoutID)
-						s.record("saga checkout->CONFIRMED", 0, false)
+						s.fail("saga checkout->CONFIRMED", "not final after 3m")
 						continue
 					}
 					remaining = append(remaining, p)
@@ -448,5 +469,5 @@ func main() {
 	}
 	fmt.Printf("\nscenario=%s duration=%s browse-concurrency=%d customers=%d checkout-rate=%s\n",
 		*scenario, elapsed.Round(time.Second), *concurrency, len(shoppers), pace)
-	s.report(elapsed)
+	s.report(os.Stdout, elapsed)
 }

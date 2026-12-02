@@ -622,9 +622,24 @@ Order emails were already sent for every step: placed (with items), confirmed, p
 
 - **Load generator on the test host:** stress numbers past about 1,400 rps are limited by the shared 8-vCPU host and Docker Desktop's port forwarding, not by the services. A meaningful capacity test needs the load generator on separate hardware.
 
-## Follow-ups (not done)
+## Load harness: failures by reason (done)
 
-- **Harness error reasons:** `tests/load` prints failure reasons only to stderr. Summarising them per status code in the report would have shortened bug 2's diagnosis.
+`tests/load` used to report only an error count per endpoint, with the reasons scattered over stderr; that slowed bug 2's diagnosis. Its summary now ends with **failures by reason**, for each endpoint that had failures.
+- **HTTP failures:** status plus the service's `error` message, e.g. `HTTP 503: upstream service unavailable`. The raw body is not used, so IDs in bodies don't split the groups.
+- **Network errors:** grouped by kind: timeout, connection refused, connection reset, connection closed (EOF).
+- **Saga failures:** by end state, e.g. `ended FAILED`, `ended PENDING_FRAUD_REVIEW`, `not final after 3m`.
+- **Order polls:** failed polls of `GET /v1/orders` while waiting for sagas were not counted before; they now appear as `GET /v1/orders (poll)`.
+- **Layout:** most frequent first, top 5 per endpoint, the rest as "other reasons". Nothing is printed when every request succeeded. The per-request stderr lines are unchanged.
+
+**Tests:**
+- `TestFailureReason`: status with and without an `error` message, a truncated long message, and each network error kind.
+- `TestClientFailuresAreGrouped`: a real client against a test server, where a 409 keeps its message and a client timeout reads "timeout".
+- `TestFailureSummaryKeepsTopReasons`: ordering, top 5 plus "other reasons", empty output.
+- All pass, also with `-race`.
+- **Live:**
+  - a 20 s mixed run with no failures printed no failures section;
+  - an 18 s browse run with the search container stopped for 5 s printed `GET /v1/search (119)` and `GET /v1/search/suggest (46)`, all `HTTP 503: upstream service unavailable`, with the other endpoints unaffected.
+  - Search was started again and is healthy.
 
 ## How to rerun
 
