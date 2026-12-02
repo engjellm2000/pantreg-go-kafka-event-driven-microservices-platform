@@ -10,7 +10,7 @@ They cover branch `feat/storefront-redesign`, which is the storefront redesign p
 | --- | --- |
 | Go format and vet | Clean |
 | Go unit tests (`go test ./...`) | All packages pass |
-| Go race detector and integration tests against Postgres (`-race -tags integration`, in `golang:1.27.3` plus `postgres:17-alpine`) | 28/28 packages pass. Integration tests ran rather than skipped: 45 passes in orders, payments, inventory and eventbus alone. |
+| Go race detector and integration tests against Postgres (`-race -tags integration`, in `golang:1.27.4` plus `postgres:17-alpine`) | 28/28 packages pass. Integration tests ran rather than skipped: 45 passes in orders, payments, inventory and eventbus alone. |
 | Storefront unit tests, lint, typecheck, `next build` | 15/15 tests pass; lint, typecheck and build are clean |
 | `npm audit --omit=dev` | 0 vulnerabilities. The full audit shows 1 critical issue in dev-only `cross-spawn` (via eslint), which predates this work. |
 | API end to end (`tests/compose-smoke.ps1`) | Pass. Covers seller → listing → COD checkout → fulfilment → delivered → paid → invoiced → commission accrued. |
@@ -383,10 +383,26 @@ Background queries that read whole tables, so their cost grew with data:
 - **Local data caveat:** locally the open-orders gauge still scans, because 26,977 of 27,307 orders are CONFIRMED. Load-test orders are never delivered. With a real lifecycle, CONFIRMED orders move on within days and the open set stays small.
 - **Migrations:** 17 new ones, applied on the Compose stack. The integration suite applies every migration twice per service.
 
+## Vulnerability scan (govulncheck)
+
+`govulncheck` v1.10.0, vulnerability database of 2026-11-24, symbol-level scan of the whole module.
+
+| Built with | Result |
+| --- | --- |
+| Go 1.27.1 (this machine's toolchain) | 13 reachable standard-library vulnerabilities, all fixed in Go 1.27.2–1.27.4: `net/http` and its HTTP/2 package (including GO-2026-6859, an HTTP/1 server crash, fixed in 1.27.4), `crypto/tls`, `crypto/x509`, `net/textproto`, `html/template`. Two more in imported packages are not reachable. No third-party module findings. |
+| Go 1.27.4 (what `golang:1.27-alpine` resolved to locally) | **No vulnerabilities found** |
+
+The images were clean, but only because the cached floating `golang:1.27-alpine` happened to be 1.27.4. Now Go 1.27.4 is required:
+
+- `go.mod` declares `go 1.27.4`. Older toolchains either switch to 1.27.4 (`GOTOOLCHAIN=auto`, as happened here) or refuse to build. The official images set `GOTOOLCHAIN=local`, so they refuse rather than ship a vulnerable binary.
+- All 20 Dockerfiles and the CI key-generation step use `golang:1.27.4-alpine`. CI's `setup-go` reads the version from `go.mod`.
+- Race and integration tests run in `golang:1.27.4`.
+- After the change, govulncheck on this machine also reports **No vulnerabilities found**, and all 20 rebuilt service binaries report `go1.27.4` (`go version` on each). CI keeps running govulncheck on every push.
+- **Rebuild note:** changing the base image invalidates every build cache. Building all 20 images in parallel twice crashed Docker Desktop's builder (`error reading from server: EOF`); building four at a time worked.
+
 ## Open items
 
 - **Load generator on the test host:** stress numbers past about 1,400 rps are limited by the shared 8-vCPU host and Docker Desktop's port forwarding, not by the services. A meaningful capacity test needs the load generator on separate hardware.
-- **govulncheck not run:** it needs downloading `golang.org/x/vuln`, which is pending approval. CI runs it.
 
 ## Follow-ups (not done)
 
@@ -411,5 +427,5 @@ docker network create sc-itest
 docker run -d --name sc-itest-pg --network sc-itest -e POSTGRES_USER=shopclass -e POSTGRES_PASSWORD=integration postgres:17-alpine
 docker run --rm --network sc-itest -v ${PWD}:/src -v $(go env GOMODCACHE):/go/pkg/mod -w /src -e GOPROXY=off -e CGO_ENABLED=1 `
   -e TEST_DATABASE_URL="postgres://shopclass:integration@sc-itest-pg:5432/postgres?sslmode=disable" `
-  golang:1.27.3 sh -c 'go test -race -tags integration -count=1 $(go list ./... | grep -v /web/)'
+  golang:1.27.4 sh -c 'go test -race -tags integration -count=1 $(go list ./... | grep -v /web/)'
 ```
