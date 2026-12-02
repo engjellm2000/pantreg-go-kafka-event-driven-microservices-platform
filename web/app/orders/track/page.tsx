@@ -43,12 +43,23 @@ export default function GuestOrderTrackingPage() {
   const [error, setError] = useState("");
   const [checked, setChecked] = useState(false);
   const [copied, setCopied] = useState("");
+  const [linkToken, setLinkToken] = useState("");
 
   // The URL and the locally saved order key exist only in the browser, so read
   // them after hydration (reading during render left the fields empty on a
   // server-rendered page load).
   useEffect(() => {
-    const initialReference = new URLSearchParams(window.location.search).get("reference")?.trim() ?? "";
+    const params = new URLSearchParams(window.location.search);
+    // A signed link from an order email opens the order directly.
+    const token = params.get("t")?.trim() ?? "";
+    if (token) {
+      queueMicrotask(() => {
+        setLinkToken(token);
+        void lookupByLink(token);
+      });
+      return;
+    }
+    const initialReference = params.get("reference")?.trim() ?? "";
     if (!initialReference) return;
     const initialKey = getGuestOrderTracking(initialReference)?.key ?? "";
     queueMicrotask(() => {
@@ -57,6 +68,27 @@ export default function GuestOrderTrackingPage() {
       if (initialKey) void lookup(initialReference, initialKey);
     });
   }, []);
+
+  async function lookupByLink(token: string) {
+    setLoading(true);
+    setError("");
+    setChecked(true);
+    setOrder(null);
+    try {
+      const response = await fetch(`/api/orders/track?t=${encodeURIComponent(token)}`, { cache: "no-store" });
+      if (!response.ok) {
+        setError(response.status === 404
+          ? "Lidhja e gjurmimit nuk është e vlefshme ose ka skaduar. Përdor referencën dhe çelësin e porosisë, ose hyr në llogari."
+          : "Statusi i porosisë nuk u ngarkua tani. Provo përsëri.");
+        return;
+      }
+      setOrder(await response.json() as TrackedOrder);
+    } catch {
+      setError("Nuk u lidhëm me shërbimin e porosive. Provo përsëri.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function lookup(checkoutId: string, idempotencyKey: string) {
     if (!checkoutId.trim() || !idempotencyKey.trim()) {
@@ -113,6 +145,7 @@ export default function GuestOrderTrackingPage() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setLinkToken("");
     void lookup(reference, key);
   }
 
@@ -218,7 +251,7 @@ export default function GuestOrderTrackingPage() {
                 </div>
               )}
               <div className="border-t border-line px-5 py-3">
-                <Button variant="ghost" size="sm" disabled={loading} onClick={() => void lookup(reference, key)}>
+                <Button variant="ghost" size="sm" disabled={loading} onClick={() => void (linkToken ? lookupByLink(linkToken) : lookup(reference, key))}>
                   <RefreshCw aria-hidden="true" /> Rifresko statusin
                 </Button>
               </div>

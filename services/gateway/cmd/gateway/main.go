@@ -131,6 +131,7 @@ func main() {
 		{"/v1/products", "http://catalog:8081"},
 		{"/v1/homepage", "http://catalog:8081"},
 		{"/v1/orders", "http://orders:8083"},
+		{"/v1/order-tracking", "http://orders:8083"},
 		{"/v1/stock", "http://inventory:8082"},
 		{"/v1/stock-alerts", "http://inventory:8082"},
 		{"/v1/provider-webhooks", "http://payments:8084"},

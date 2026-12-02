@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/shopclass/commerce/contracts"
 	"github.com/shopclass/commerce/platform/eventbus"
+	"github.com/shopclass/commerce/platform/ordertracking"
 )
 
 // Transactional lifecycle emails. Each email's delivery key is
@@ -19,6 +22,7 @@ import (
 type orderContact struct {
 	Email, Name, Currency string
 	TotalMinor            int64
+	CustomerID            string
 }
 
 func shortOrder(orderID string) string {
@@ -34,6 +38,19 @@ func money(minor int64, currency string) string {
 
 func accountURL() string {
 	return strings.TrimRight(os.Getenv("APP_PUBLIC_URL"), "/") + "/account"
+}
+
+// orderURL is where an order email sends the customer. Guests have no account
+// to sign in to, so they get a signed tracking link to that one order (valid
+// for ordertracking.Lifetime); customers with an account, and every order
+// when ORDER_TRACKING_SECRET is not set, get the account page.
+func orderURL(orderID, customerID string, now time.Time) string {
+	secret := ordertracking.Secret()
+	if secret == "" || !strings.HasPrefix(customerID, "guest-") {
+		return accountURL()
+	}
+	return strings.TrimRight(os.Getenv("APP_PUBLIC_URL"), "/") + "/orders/track?t=" +
+		url.QueryEscape(ordertracking.Sign(secret, orderID, now.Add(ordertracking.Lifetime)))
 }
 
 // enqueue stores one email for delivery, idempotently.
@@ -67,8 +84,8 @@ func (a *app) withEvent(ctx context.Context, eventID string, fn func(pgx.Tx) err
 
 func contactFor(ctx context.Context, tx pgx.Tx, orderID string) (orderContact, bool, error) {
 	var c orderContact
-	err := tx.QueryRow(ctx, `SELECT email,name,total_minor,currency FROM order_contacts WHERE order_id=$1`, orderID).
-		Scan(&c.Email, &c.Name, &c.TotalMinor, &c.Currency)
+	err := tx.QueryRow(ctx, `SELECT email,name,total_minor,currency,COALESCE(customer_id,'') FROM order_contacts WHERE order_id=$1`, orderID).
+		Scan(&c.Email, &c.Name, &c.TotalMinor, &c.Currency, &c.CustomerID)
 	if err == pgx.ErrNoRows {
 		return c, false, nil
 	}
@@ -100,9 +117,9 @@ func consumeOrderLifecycle(ctx context.Context, a *app, brokers []string) {
 				return err
 			}
 			return a.withEvent(ctx, envelope.ID, func(tx pgx.Tx) error {
-				if _, err := tx.Exec(ctx, `INSERT INTO order_contacts(order_id,email,name,total_minor,currency) VALUES($1,$2,$3,$4,$5)
+				if _, err := tx.Exec(ctx, `INSERT INTO order_contacts(order_id,email,name,total_minor,currency,customer_id) VALUES($1,$2,$3,$4,$5,NULLIF($6,''))
 					ON CONFLICT(order_id) DO NOTHING`, placed.OrderID, placed.Contact.Email, placed.Contact.Name,
-					placed.TotalMinor, strings.ToUpper(placed.Currency)); err != nil {
+					placed.TotalMinor, strings.ToUpper(placed.Currency), placed.CustomerID); err != nil {
 					return err
 				}
 				lines := []string{}
@@ -117,7 +134,7 @@ func consumeOrderLifecycle(ctx context.Context, a *app, brokers []string) {
 					"Porosia "+shortOrder(placed.OrderID)+" u pranua | ShopClass",
 					greeting(placed.Contact.Name)+"\n\nE pranuam porosinë "+shortOrder(placed.OrderID)+":\n"+strings.Join(lines, "\n")+
 						"\n\nGjithsej: "+money(placed.TotalMinor, strings.ToUpper(placed.Currency))+
-						"\nDo të të njoftojmë kur të konfirmohet dhe të niset.\n\nNdiq porosinë: "+accountURL())
+						"\nDo të të njoftojmë kur të konfirmohet dhe të niset.\n\nNdiq porosinë: "+orderURL(placed.OrderID, placed.CustomerID, time.Now()))
 			})
 		case contracts.OrderConfirmed:
 			return a.orderEmail(ctx, envelope.ID, order.OrderID, "order-confirmed", "Porosia %s u konfirmua | ShopClass",
@@ -150,7 +167,7 @@ func (a *app) orderEmail(ctx context.Context, eventID, orderID, template, subjec
 		}
 		text := fmt.Sprintf(body, shortOrder(orderID), money(contact.TotalMinor, contact.Currency))
 		return enqueue(ctx, tx, template+":"+eventID, contact.Email, fmt.Sprintf(subject, shortOrder(orderID)),
-			greeting(contact.Name)+"\n\n"+text+"\n\nDetajet: "+accountURL())
+			greeting(contact.Name)+"\n\n"+text+"\n\nDetajet: "+orderURL(orderID, contact.CustomerID, time.Now()))
 	})
 }
 
@@ -180,7 +197,7 @@ func consumeFulfilmentLifecycle(ctx context.Context, a *app, brokers []string) {
 					return enqueue(ctx, tx, "shipment-dispatched:"+envelope.ID, contact.Email,
 						"Porosia "+shortOrder(data.OrderID)+" u nis | ShopClass",
 						greeting(contact.Name)+"\n\nNjë pako nga porosia "+shortOrder(data.OrderID)+" u nis drejt teje."+tracking+
-							"\n\nNdiq dërgesën: "+accountURL())
+							"\n\nNdiq dërgesën: "+orderURL(data.OrderID, contact.CustomerID, time.Now()))
 				})
 			case "READY":
 				return a.withEvent(ctx, envelope.ID, func(tx pgx.Tx) error {
@@ -241,7 +258,7 @@ func consumePaymentLifecycle(ctx context.Context, a *app, brokers []string) {
 			return enqueue(ctx, tx, "payment-refunded:"+event.ID, contact.Email,
 				"Rimbursimi për porosinë "+shortOrder(event.Data.OrderID)+" | ShopClass",
 				greeting(contact.Name)+"\n\nU rimbursuan "+money(event.Data.AmountMinor, event.Data.Currency)+
-					" për porosinë "+shortOrder(event.Data.OrderID)+". Nota e kreditit është në llogarinë tënde: "+accountURL())
+					" për porosinë "+shortOrder(event.Data.OrderID)+". Detajet dhe nota e kreditit: "+orderURL(event.Data.OrderID, contact.CustomerID, time.Now()))
 		})
 	})
 	if err != nil {

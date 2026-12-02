@@ -471,6 +471,29 @@ Two gaps were fixed.
   - a once-per-customer coupon refuses the same customer's second use.
 - The existing `coupon` scenario still passes: 3 of 25 accepted, 3 redemptions.
 
+## Shipping notifications: signed tracking links for guests
+
+Order emails were already sent for every step: placed (with items), confirmed, paid, dispatched (with courier and tracking number), delivered, cancelled, failed and refunded.
+
+**Gap fixed: every email linked to `/account`.** Guests have no account. Guest tracking needs the order key, which exists only in the browser that placed the order, so a guest reading the email on their phone could not open their order.
+- Guest emails now link to `/orders/track?t=<token>`. Customers with an account keep the account link. Emails affected: placed, confirmed, paid, cancelled, failed, dispatched, delivered and refunded. The invoice email still links to the account (not changed).
+- **How the token works:** it carries the order ID and an expiry, signed with HMAC-SHA256 under `ORDER_TRACKING_SECRET` (`platform/ordertracking`). It lasts 90 days, which covers delivery and the return window.
+- **Signing and checking:** the secret must be at least 32 characters. Without it, emails fall back to the account link and the endpoint answers 404.
+- **What the link opens:** `GET /v1/order-tracking` (orders, through the gateway) returns that one order read-only: status, lines and total, with no customer ID, contact details or address, and `Cache-Control: no-store`. An invalid, tampered, expired or unknown link answers 404.
+- **Storefront:** `/api/orders/track` checks the token's shape before calling the gateway. The tracking page opens the order straight from the link and refreshes through it. A bad link gets an Albanian message pointing to the reference/key form and the account. The site's `strict-origin-when-cross-origin` referrer policy keeps the token from leaking to other sites.
+- `order_contacts` now stores the customer ID (migration `005_contact_customer`), so later emails know whether the order was a guest's. Contacts stored before this change get the account link.
+
+**Tests:**
+- `platform/ordertracking`: sign and verify, rejection at expiry, another order's payload with this signature, another secret, a cut signature, malformed and oversized tokens, a short secret.
+- `TestOrderTrackingLink` (integration): a valid link returns the order without the customer and with no-store; tampered, foreign, expired, unknown, payload-only and empty links, and a missing secret, return 404.
+- `TestOrderURL`: no secret gives the account link; an account customer gets the account link; a guest gets a link that verifies to the order.
+- **Live:**
+  - the E2E's two guest orders got tracking links in their placed and confirmed emails, and the smoke test's account orders kept account links;
+  - the link from the email opened the order in a browser with no saved order key;
+  - a tampered link showed the Albanian error and no order;
+  - the API answered 200 with no customer field, and 404 when tampered.
+- Full race and integration suite, smoke and all 28 E2E steps pass.
+
 ## Open items
 
 - **Load generator on the test host:** stress numbers past about 1,400 rps are limited by the shared 8-vCPU host and Docker Desktop's port forwarding, not by the services. A meaningful capacity test needs the load generator on separate hardware.

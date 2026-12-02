@@ -1,9 +1,12 @@
 package main
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/shopclass/commerce/platform/ordertracking"
 )
 
 func TestValidAddress(t *testing.T) {
@@ -63,5 +66,35 @@ func TestReservedDomain(t *testing.T) {
 		if got := reservedDomain(address); got != want {
 			t.Errorf("reservedDomain(%q) = %v, want %v", address, got, want)
 		}
+	}
+}
+
+// Guests get a signed tracking link to their order; customers with an
+// account, and everyone when no secret is configured, get the account page.
+func TestOrderURL(t *testing.T) {
+	t.Setenv("APP_PUBLIC_URL", "https://shop.example/")
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+
+	t.Setenv("ORDER_TRACKING_SECRET", "")
+	if got := orderURL("o1", "guest-abc", now); got != "https://shop.example/account" {
+		t.Fatalf("without a secret = %q, want the account page", got)
+	}
+
+	const secret = "0123456789abcdef0123456789abcdef-test"
+	t.Setenv("ORDER_TRACKING_SECRET", secret)
+	if got := orderURL("o1", "customer-1", now); got != "https://shop.example/account" {
+		t.Fatalf("customer with an account = %q, want the account page", got)
+	}
+	got := orderURL("o1", "guest-abc", now)
+	prefix := "https://shop.example/orders/track?t="
+	if !strings.HasPrefix(got, prefix) {
+		t.Fatalf("guest link = %q", got)
+	}
+	token, err := url.QueryUnescape(strings.TrimPrefix(got, prefix))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if orderID, ok := ordertracking.Verify(secret, token, now.Add(ordertracking.Lifetime-time.Minute)); !ok || orderID != "o1" {
+		t.Fatalf("guest link token = %q %v, want o1 valid until the lifetime ends", orderID, ok)
 	}
 }

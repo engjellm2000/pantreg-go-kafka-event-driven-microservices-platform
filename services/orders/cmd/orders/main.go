@@ -15,6 +15,7 @@ import (
 	"github.com/shopclass/commerce/platform/httpx"
 	"github.com/shopclass/commerce/platform/ids"
 	"github.com/shopclass/commerce/platform/migrate"
+	"github.com/shopclass/commerce/platform/ordertracking"
 	"github.com/shopclass/commerce/platform/principal"
 	"log"
 	"net/http"
@@ -116,6 +117,7 @@ func main() {
 	m.HandleFunc("GET /readyz", a.health)
 	m.HandleFunc("GET /v1/orders", a.list)
 	m.HandleFunc("GET /v1/orders/{id}", a.get)
+	m.HandleFunc("GET /v1/order-tracking", a.track)
 	m.HandleFunc("POST /v1/orders/{id}/cancel", a.cancel)
 	if err := httpx.Serve(ctx, httpx.NewServer(":8083", httpx.Correlation(principal.Protect(httpx.WithServiceMetrics(m, os.Getenv("METRICS_TOKEN"), db,
 		// Only orders still moving are counted: completed outcomes (PAID, FAILED,
@@ -160,6 +162,35 @@ func (a *app) health(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.JSON(w, 200, map[string]string{"status": "ok"})
 }
+
+// track returns one order to whoever holds a valid tracking link (sent in
+// the order emails), without an account: guests have no other way to follow
+// an order from another device. Read-only; the customer ID is left out. An
+// invalid, expired or unknown link is a plain 404, and the endpoint answers
+// 404 when ORDER_TRACKING_SECRET is not configured.
+func (a *app) track(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	secret := ordertracking.Secret()
+	orderID, ok := ordertracking.Verify(secret, r.URL.Query().Get("t"), time.Now())
+	if !ok {
+		httpx.Error(w, 404, "tracking link is invalid or has expired")
+		return
+	}
+	o, err := scanOrder(a.db.QueryRow(r.Context(), "SELECT "+orderColumns+" FROM orders WHERE id=$1", orderID))
+	if err != nil {
+		status, message := orderLookupError(err)
+		httpx.Error(w, status, message)
+		return
+	}
+	single := []order{o}
+	if err := a.attachLines(r.Context(), single); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "database unavailable")
+		return
+	}
+	single[0].CustomerID = ""
+	httpx.JSON(w, 200, single[0])
+}
+
 func (a *app) get(w http.ResponseWriter, r *http.Request) {
 	customerID := r.Header.Get("X-Customer-ID")
 	if customerID == "" {
