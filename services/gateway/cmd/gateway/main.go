@@ -157,6 +157,7 @@ func main() {
 		{"/v1/admin/fraud", "http://fraud:8099"},
 		{"/v1/admin/returns", "http://fulfilment:8094"},
 		{"/v1/returns", "http://fulfilment:8094"},
+		{"/v1/return-links", "http://fulfilment:8094"},
 		{"/v1/invoices", "http://invoicing:8092"},
 		{"/v1/invoice-documents", "http://invoicing:8092"},
 		{"/v1/fulfilments", "http://fulfilment:8094"},

@@ -6,6 +6,7 @@ import { formatPrice } from "../../../format-price";
 import { OrderLineList, orderDate, type OrderLine } from "../../../order-lines";
 import OrderReviews from "../../../order-reviews";
 import BuyAgainButton from "../../../buy-again";
+import { returnReasonLabel, returnReasons, returnStatusLabel, type ReturnRequest } from "../../../return-requests";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 
@@ -29,16 +30,6 @@ type Fulfilment = {
   trackingNumber?: string;
   city?: string;
   updatedAt?: string;
-};
-
-type ReturnRequest = {
-  id: string;
-  orderId: string;
-  reason: string;
-  details?: string;
-  status: "REQUESTED" | "APPROVED" | "REJECTED";
-  decisionNote?: string;
-  createdAt: string;
 };
 
 function orderLabel(status: string) {
@@ -361,14 +352,6 @@ export default function OrderDetailPage() {
   );
 }
 
-const returnReasons = [
-  ["DAMAGED", "Artikulli është dëmtuar"],
-  ["WRONG_ITEM", "Mora artikullin e gabuar"],
-  ["NOT_AS_DESCRIBED", "Artikulli nuk përputhet me përshkrimin"],
-  ["CHANGED_MIND", "Ndryshova mendje"],
-  ["OTHER", "Arsye tjetër"],
-];
-
 function ReturnRequestPanel({
   orderId,
   request,
@@ -394,9 +377,9 @@ function ReturnRequestPanel({
       {request ? (
         <div className="return-summary" role="status">
           <strong>
-            Kërkesa {request.status === "REQUESTED" ? "në shqyrtim" : request.status === "APPROVED" ? "u miratua" : "u refuzua"}
+            {returnStatusLabel(request.status)}
           </strong>
-          <span>{returnReasons.find(([code]) => code === request.reason)?.[1] ?? request.reason}</span>
+          <span>{returnReasonLabel(request.reason)}</span>
           {request.decisionNote && <p>{request.decisionNote}</p>}
         </div>
       ) : (

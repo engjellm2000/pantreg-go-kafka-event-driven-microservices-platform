@@ -507,7 +507,7 @@ Order emails were already sent for every step: placed (with items), confirmed, p
   - anything else answers 404, with `Cache-Control: no-store`.
 - Customers with an account keep the account link and its existing wording. Invoicing now needs `ORDER_TRACKING_SECRET` too; without it, invoice emails keep the account link.
 - **Deploy order:** orders must be updated before invoicing and notifications start sending documents links. An older orders service rejects the new payload, so the tracking page would show "invalid link". This was seen live before orders was rebuilt.
-- **Lifetime:** like tracking links, documents links last 90 days. After that a guest needs support to get a copy.
+- **Lifetime:** like tracking links, documents links last 90 days. After that a guest needs support to get a copy (or, from the next section, to request a return).
 
 **Tests:**
 - `TestDocumentsScope`:
@@ -528,6 +528,36 @@ Order emails were already sent for every step: placed (with items), confirmed, p
   - the plain link from the same order's confirmation email got 404 from the documents endpoint;
   - in the browser, the page showed "Faturat dhe notat e kreditit" with the invoice and a working PDF link.
 - Full race and integration suite, smoke and all 28 E2E steps pass.
+
+## Returns for guests
+
+**Gap fixed: guests could not request a return.** `POST /v1/returns` needs a signed-in customer. The delivered email told every customer to request the return "nga llogaria jote", which guests do not have.
+- **Endpoints:** fulfilment has `GET` and `POST /v1/return-links?t=<documents link>`.
+  - `GET` answers whether the order is delivered, plus its latest return request.
+  - `POST` opens a return request for the link's order, as the guest who placed it (the shipments' customer ID).
+  - An order ID in the request body is ignored.
+- **Same checks as signed-in customers:** the order must be delivered, the reason must be one of the five codes, details are at most 1,000 characters, and only one active request per order is allowed. Both paths share `requestReturn`.
+- **Operators:** guest requests land in the same `return_requests` table and admin queue, with no change to review, receipt or refund.
+- **Who can request:** only documents links can (see the previous section). A forwarded plain tracking link cannot.
+- **Delivered email:** for guests it now carries a documents link, worded "Faturat dhe kërkesa për kthim". Account customers keep the account wording.
+- **Tracking page:** for a documents link and a delivered order, it shows "Kërko kthim" with the reason and details form, or the request's status once one exists.
+- **Bug fixed in passing:** the account pages did not know the `RECEIVED` return status. The order page showed a received return as "u refuzua", and the returns list showed no status. Reasons and statuses now come from one module, `return-requests.ts`, and `RECEIVED` reads "Produkti u pranua".
+- **Not enforced (unchanged):** the delivered email promises 14 days to request a return, but neither path checks the delivery date. Guests are held to the same rules as account customers.
+
+**Tests:**
+- `TestGuestReturnLinks` (integration):
+  - not delivered: the status says so and a request answers 409;
+  - after delivery: an unknown reason is refused, and a request with another order's ID in the body is stored for the link's order, under the guest, with the reason normalised and the details trimmed;
+  - a second active request answers 409, and the status shows the request without the customer ID;
+  - plain, expired, other-secret, unknown-order and empty links, and a missing secret, answer 404;
+  - the signed-in path still refuses another customer's order and accepts the owner's.
+- `TestDeliveredText`: guests get a documents link and no account wording; account customers get the account link.
+- Web: `return-requests.test.mts` (all four statuses labelled), typecheck and lint clean, 23 unit tests.
+- **Live:**
+  - a fresh E2E guest order was delivered, and its delivered email carried the return link and no account link;
+  - in the browser, the form was filled and sent, and the page showed "Në shqyrtim";
+  - after a reload the status stayed, and the row is stored under the guest with status `REQUESTED`.
+- Full race and integration suite (31 packages), smoke (including its signed-in return steps) and all 28 E2E steps pass.
 
 ## Open items
 

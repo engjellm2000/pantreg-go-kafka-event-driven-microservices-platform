@@ -136,6 +136,8 @@ func main() {
 	m.HandleFunc("PATCH /v1/admin/shipments/{id}/status", s.adminUpdateShipment)
 	m.HandleFunc("GET /v1/returns", s.listReturns)
 	m.HandleFunc("POST /v1/returns", s.createReturn)
+	m.HandleFunc("GET /v1/return-links", s.linkedReturn)
+	m.HandleFunc("POST /v1/return-links", s.createLinkedReturn)
 	m.HandleFunc("GET /v1/admin/returns", s.listAdminReturns)
 	m.HandleFunc("PATCH /v1/admin/returns/{id}", s.reviewReturn)
 	m.HandleFunc("POST /v1/admin/returns/{id}/receive", s.receiveReturn)
@@ -578,54 +580,57 @@ func (s *service) createReturn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	request.OrderID = strings.TrimSpace(request.OrderID)
+	result, status, message := s.requestReturn(r.Context(), customerID, request)
+	if status != 201 {
+		httpx.Error(w, status, message)
+		return
+	}
+	httpx.JSON(w, 201, result)
+}
+
+// requestReturn opens a return request for a delivered order of customerID.
+// It answers the HTTP status and, on failure, the error message.
+func (s *service) requestReturn(ctx context.Context, customerID string, request returnCreateRequest) (returnRequest, int, string) {
 	request.Reason = normalizedReturnReason(request.Reason)
 	request.Details = strings.TrimSpace(request.Details)
 	if request.OrderID == "" || request.Reason == "" || len(request.Details) > 1000 {
-		httpx.Error(w, 400, "valid order and return reason are required")
-		return
+		return returnRequest{}, 400, "valid order and return reason are required"
 	}
 
-	tx, err := s.db.Begin(r.Context())
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		httpx.Error(w, 503, "database unavailable")
-		return
+		return returnRequest{}, 503, "database unavailable"
 	}
-	defer tx.Rollback(r.Context())
+	defer tx.Rollback(ctx)
 
 	var owned, delivered int
-	if err := tx.QueryRow(r.Context(), `SELECT count(*), count(*) FILTER (WHERE status='DELIVERED')
+	if err := tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE status='DELIVERED')
 		FROM shipments WHERE order_id=$1 AND customer_id=$2`, request.OrderID, customerID).Scan(&owned, &delivered); err != nil {
-		httpx.Error(w, http.StatusServiceUnavailable, "database unavailable")
-		return
+		return returnRequest{}, 503, "database unavailable"
 	}
 	if owned == 0 {
-		httpx.Error(w, 404, "delivered order not found")
-		return
+		return returnRequest{}, 404, "delivered order not found"
 	}
 	if delivered == 0 {
-		httpx.Error(w, 409, "returns are available only for delivered orders")
-		return
+		return returnRequest{}, 409, "returns are available only for delivered orders"
 	}
 
-	result, err := scanReturnRequest(tx.QueryRow(r.Context(),
+	result, err := scanReturnRequest(tx.QueryRow(ctx,
 		`INSERT INTO return_requests(id,order_id,customer_id,reason,details,status)
 		 VALUES($1,$2,$3,$4,$5,'REQUESTED')
 		 ON CONFLICT (order_id) WHERE status IN ('REQUESTED','APPROVED') DO NOTHING
 		 RETURNING `+returnColumns,
 		ids.New(), request.OrderID, customerID, request.Reason, request.Details))
 	if errors.Is(err, pgx.ErrNoRows) {
-		httpx.Error(w, 409, "this order already has an active return request")
-		return
+		return returnRequest{}, 409, "this order already has an active return request"
 	}
 	if err != nil {
-		httpx.Error(w, http.StatusServiceUnavailable, "database unavailable")
-		return
+		return returnRequest{}, 503, "database unavailable"
 	}
-	if err := tx.Commit(r.Context()); err != nil {
-		httpx.Error(w, http.StatusServiceUnavailable, "database unavailable")
-		return
+	if err := tx.Commit(ctx); err != nil {
+		return returnRequest{}, 503, "database unavailable"
 	}
-	httpx.JSON(w, 201, result)
+	return result, 201, ""
 }
 
 const returnColumns = `id,order_id,customer_id,reason,details,status,decision_note,COALESCE(decided_by,''),decided_at,created_at,updated_at`

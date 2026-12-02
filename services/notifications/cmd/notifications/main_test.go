@@ -111,3 +111,30 @@ func TestOrderURL(t *testing.T) {
 		t.Fatalf("documents link for an account customer = %q", got)
 	}
 }
+
+// The delivered email sends a guest to the documents link to request a
+// return, and an account customer to the account.
+func TestDeliveredText(t *testing.T) {
+	t.Setenv("APP_PUBLIC_URL", "https://shop.example")
+	const secret = "0123456789abcdef0123456789abcdef-test"
+	t.Setenv("ORDER_TRACKING_SECRET", secret)
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+
+	account := deliveredText("o1", orderContact{CustomerID: "customer-1", TotalMinor: 1000, Currency: "EUR"}, now)
+	if !strings.Contains(account, "nga llogaria jote") || !strings.HasSuffix(account, "https://shop.example/account") {
+		t.Fatalf("account customer = %q", account)
+	}
+	guest := deliveredText("o1", orderContact{CustomerID: "guest-abc", TotalMinor: 1000, Currency: "EUR"}, now)
+	prefix := "Faturat dhe kërkesa për kthim: https://shop.example/orders/track?t="
+	at := strings.Index(guest, prefix)
+	if at < 0 || strings.Contains(guest, "llogari") {
+		t.Fatalf("guest = %q", guest)
+	}
+	token, err := url.QueryUnescape(guest[at+len(prefix):])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if orderID, ok := ordertracking.VerifyDocuments(secret, token, now); !ok || orderID != "o1" {
+		t.Fatalf("guest link = %q %v, want a documents link for o1", orderID, ok)
+	}
+}

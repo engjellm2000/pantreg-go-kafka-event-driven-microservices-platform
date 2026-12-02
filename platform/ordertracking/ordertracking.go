@@ -6,12 +6,14 @@
 // <payload>.<signature>, both base64url: the payload is "<orderID>|<unix
 // expiry>[|documents]", the signature HMAC-SHA256 over a versioned prefix
 // and the payload, with ORDER_TRACKING_SECRET shared by the services that
-// sign (notifications, invoicing) and verify (orders, invoicing).
+// sign (notifications, invoicing) and verify (orders, invoicing,
+// fulfilment).
 //
 // A plain token shows the order's status and items. A documents token, sent
-// with invoices and credit notes, also downloads the order's issued
-// documents, which carry the buyer's name and address; a plain token
-// forwarded to someone else does not reveal those.
+// once the order is delivered or invoiced (delivered, invoice, credit note
+// and refund emails), also downloads the order's issued documents, which
+// carry the buyer's name and address, and requests a return. A plain token
+// forwarded to someone else can do neither.
 package ordertracking
 
 import (

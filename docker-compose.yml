@@ -673,6 +673,9 @@ services:
       <<: *metrics-env
       DATABASE_URL: postgres://fulfilment:${FULFILMENT_DB_PASSWORD:-${POSTGRES_PASSWORD}}@fulfilment-db:5432/fulfilment?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Verifies the documents links guests use to request returns (32+ chars).
+      # Unset: /v1/return-links answers 404 and guests contact support.
+      ORDER_TRACKING_SECRET: ${ORDER_TRACKING_SECRET:-}
       SELLERS_URL: http://sellers:8093
       AUTH_GATEWAY_SECRET: ${AUTH_GATEWAY_SECRET:?copy .env.example to .env}
     healthcheck:

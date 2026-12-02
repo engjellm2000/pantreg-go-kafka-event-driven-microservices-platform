@@ -48,11 +48,23 @@ func orderURL(orderID, customerID string, now time.Time) string {
 	return guestLink(orderID, customerID, now, ordertracking.Sign)
 }
 
-// orderDocumentsURL is orderURL for an email that promises the order's
-// documents (the refund email names the credit note): the guest link also
-// downloads its invoices and credit notes.
+// orderDocumentsURL is orderURL for the emails a guest needs once the order
+// is delivered (delivered, refund): the link also downloads its invoices and
+// credit notes and requests a return.
 func orderDocumentsURL(orderID, customerID string, now time.Time) string {
 	return guestLink(orderID, customerID, now, ordertracking.SignDocuments)
+}
+
+// deliveredText is the delivered email's message. A guest's link is a
+// documents link: the return request is made from it, as there is no account.
+func deliveredText(orderID string, contact orderContact, now time.Time) string {
+	text := fmt.Sprintf("Porosia %s (%s) u dorëzua. Faleminderit që bleve në ShopClass! ",
+		shortOrder(orderID), money(contact.TotalMinor, contact.Currency))
+	link := orderDocumentsURL(orderID, contact.CustomerID, now)
+	if link == accountURL() {
+		return text + "Ke 14 ditë për të kërkuar kthim nga llogaria jote.\n\nDetajet: " + link
+	}
+	return text + "Ke 14 ditë për të kërkuar kthim. Faturat dhe kërkesa për kthim: " + link
 }
 
 func guestLink(orderID, customerID string, now time.Time, sign func(string, string, time.Time) string) string {
@@ -241,8 +253,15 @@ func consumeFulfilmentLifecycle(ctx context.Context, a *app, brokers []string) {
 			if err := json.Unmarshal(envelope.Data, &data); err != nil {
 				return err
 			}
-			return a.orderEmail(ctx, envelope.ID, data.OrderID, "order-delivered", "Porosia %s u dorëzua | ShopClass",
-				"Porosia %s (%s) u dorëzua. Faleminderit që bleve në ShopClass! Ke 14 ditë për të kërkuar kthim nga llogaria jote.")
+			return a.withEvent(ctx, envelope.ID, func(tx pgx.Tx) error {
+				contact, ok, err := contactFor(ctx, tx, data.OrderID)
+				if err != nil || !ok {
+					return err
+				}
+				return enqueue(ctx, tx, "order-delivered:"+envelope.ID, contact.Email,
+					fmt.Sprintf("Porosia %s u dorëzua | ShopClass", shortOrder(data.OrderID)),
+					greeting(contact.Name)+"\n\n"+deliveredText(data.OrderID, contact, time.Now()))
+			})
 		default:
 			return nil
 		}

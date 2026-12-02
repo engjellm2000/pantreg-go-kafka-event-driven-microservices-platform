@@ -2,14 +2,15 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import {
-  AlertCircle, CheckCircle2, ClipboardCheck, Copy, Download, Loader2, Mail, PackageOpen, PackageSearch, RefreshCw, Search,
+  AlertCircle, CheckCircle2, ClipboardCheck, Copy, Download, Loader2, Mail, PackageOpen, PackageSearch, RefreshCw, RotateCcw, Search,
 } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { Alert, Badge, Field, Input } from "@/components/ui/primitives";
+import { Alert, Badge, Field, Input, NativeSelect, Textarea } from "@/components/ui/primitives";
 import { cn } from "@/lib/cn";
 import { getGuestOrderTracking } from "../../cart-provider";
 import { formatPrice } from "../../format-price";
 import { OrderLineList, orderDate, type OrderLine } from "../../order-lines";
+import { returnReasonLabel, returnReasons, returnStatusLabel, type ReturnRequest } from "../../return-requests";
 
 type TrackedOrder = {
   id: string;
@@ -30,10 +31,12 @@ type OrderDocument = {
   currency: string;
 };
 
+type LinkedReturn = { delivered: boolean; request: ReturnRequest | null };
+
 /**
- * Whether a link token says it opens the order's invoices and credit notes
- * (sent in invoice and refund emails). Only a hint to skip a pointless
- * request: the invoicing service checks the signed scope itself.
+ * Whether a link token says it opens the order's invoices, credit notes and
+ * return request (sent in delivered, invoice and refund emails). Only a hint
+ * to skip pointless requests: the services check the signed scope themselves.
  */
 function isDocumentsLink(token: string) {
   try {
@@ -68,6 +71,7 @@ export default function GuestOrderTrackingPage() {
   const [copied, setCopied] = useState("");
   const [linkToken, setLinkToken] = useState("");
   const [documents, setDocuments] = useState<OrderDocument[]>([]);
+  const [linkedReturn, setLinkedReturn] = useState<LinkedReturn | null>(null);
 
   // The URL and the locally saved order key exist only in the browser, so read
   // them after hydration (reading during render left the fields empty on a
@@ -99,6 +103,7 @@ export default function GuestOrderTrackingPage() {
     setChecked(true);
     setOrder(null);
     setDocuments([]);
+    setLinkedReturn(null);
     try {
       const response = await fetch(`/api/orders/track?t=${encodeURIComponent(token)}`, { cache: "no-store" });
       if (!response.ok) {
@@ -111,10 +116,14 @@ export default function GuestOrderTrackingPage() {
       if (isDocumentsLink(token)) {
         // The order is shown either way; if this fails the documents stay
         // reachable from the email.
-        const documentsResponse = await fetch(`/api/orders/track/documents?t=${encodeURIComponent(token)}`, { cache: "no-store" })
-          .catch(() => null);
+        const query = `?t=${encodeURIComponent(token)}`;
+        const [documentsResponse, returnResponse] = await Promise.all([
+          fetch(`/api/orders/track/documents${query}`, { cache: "no-store" }).catch(() => null),
+          fetch(`/api/orders/track/returns${query}`, { cache: "no-store" }).catch(() => null),
+        ]);
         const items = documentsResponse?.ok ? await documentsResponse.json().catch(() => []) as OrderDocument[] : [];
         setDocuments(Array.isArray(items) ? items : []);
+        if (returnResponse?.ok) setLinkedReturn(await returnResponse.json().catch(() => null) as LinkedReturn | null);
       }
     } catch {
       setError("Nuk u lidhëm me shërbimin e porosive. Provo përsëri.");
@@ -180,6 +189,7 @@ export default function GuestOrderTrackingPage() {
     event.preventDefault();
     setLinkToken("");
     setDocuments([]);
+    setLinkedReturn(null);
     void lookup(reference, key);
   }
 
@@ -311,6 +321,13 @@ export default function GuestOrderTrackingPage() {
                   </ul>
                 </div>
               )}
+              {linkedReturn?.delivered && (
+                <GuestReturn
+                  token={linkToken}
+                  request={linkedReturn.request}
+                  onRequested={(request) => setLinkedReturn({ delivered: true, request })}
+                />
+              )}
               <div className="border-t border-line px-5 py-3">
                 <Button variant="ghost" size="sm" disabled={loading} onClick={() => void (linkToken ? lookupByLink(linkToken) : lookup(reference, key))}>
                   <RefreshCw aria-hidden="true" /> Rifresko statusin
@@ -337,5 +354,92 @@ export default function GuestOrderTrackingPage() {
         </aside>
       </div>
     </main>
+  );
+}
+
+/** The return request of a delivered order, opened from a documents link. */
+function GuestReturn({ token, request, onRequested }: {
+  token: string;
+  request: ReturnRequest | null;
+  onRequested: (request: ReturnRequest) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const [details, setDetails] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!reason) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/orders/track/returns?t=${encodeURIComponent(token)}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ reason, details }),
+      });
+      if (!response.ok) {
+        setError(response.status === 409
+          ? "Kjo porosi tashmë ka një kërkesë aktive ose nuk kualifikohet për kthim."
+          : response.status === 404
+            ? "Lidhja nuk është më e vlefshme. Na kontakto për kthimin."
+            : "Kërkesa nuk u dërgua. Provo përsëri.");
+        return;
+      }
+      onRequested(await response.json() as ReturnRequest);
+    } catch {
+      setError("Lidhja dështoi. Të dhënat mbetën në formular; provo përsëri.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="border-t border-line px-5 py-4" aria-labelledby="guest-return-title">
+      <h2 id="guest-return-title" className="flex items-center gap-2 text-[14px] font-bold text-ink">
+        <RotateCcw className="size-4" aria-hidden="true" /> Kërko kthim
+      </h2>
+      {request ? (
+        <div className="mt-2 text-[13.5px]" role="status">
+          <Badge tone={request.status === "REJECTED" ? "danger" : request.status === "REQUESTED" ? "brand" : "success"}>
+            {returnStatusLabel(request.status)}
+          </Badge>
+          <p className="mt-2 text-muted">{returnReasonLabel(request.reason)}{request.details ? ` · ${request.details}` : ""}</p>
+          {request.decisionNote && <p className="mt-1 text-ink">{request.decisionNote}</p>}
+        </div>
+      ) : (
+        <form onSubmit={submit} className="mt-3 space-y-3">
+          <p className="text-[13px] text-muted">Porosia e dorëzuar mund të shqyrtohet për kthim. Ky hap nuk nis automatikisht rimbursimin.</p>
+          <Field label="Arsyeja e kthimit" htmlFor="guest-return-reason">
+            <NativeSelect
+              id="guest-return-reason"
+              required
+              value={reason}
+              disabled={busy}
+              onChange={(event) => setReason(event.target.value)}
+            >
+              <option value="">Zgjidh arsyen</option>
+              {returnReasons.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+            </NativeSelect>
+          </Field>
+          <Field label="Detaje (opsionale)" htmlFor="guest-return-details">
+            <Textarea
+              id="guest-return-details"
+              rows={3}
+              maxLength={1000}
+              value={details}
+              disabled={busy}
+              onChange={(event) => setDetails(event.target.value)}
+            />
+          </Field>
+          {error && <Alert tone="danger" role="alert"><AlertCircle aria-hidden="true" />{error}</Alert>}
+          <Button type="submit" variant="secondary" disabled={busy || !reason}>
+            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
+            {busy ? "Po dërgohet…" : "Dërgo kërkesën"}
+          </Button>
+        </form>
+      )}
+    </section>
   );
 }

@@ -14,22 +14,13 @@ import type { StoreProduct } from "../cart-provider";
 import { SecurityPanel } from "./security-panel";
 import { OrderLineThumbnail, orderDate, type AccountOrder } from "../order-lines";
 import BuyAgainButton from "../buy-again";
+import { returnReasonLabel, returnStatusLabel, type ReturnRequest } from "../return-requests";
 import {
   BellRing, ChevronRight, FileText, Heart, KeyRound, LifeBuoy, MapPin, Package, RotateCcw, ShieldCheck, Star, Store, UserRound,
   type LucideIcon,
 } from "lucide-react";
 
 type Tab = "profile" | "orders" | "saved" | "reviews" | "stock-alerts" | "invoices" | "returns" | "addresses" | "password" | "security" | "support";
-type ReturnRequest = {
-  id: string;
-  orderId: string;
-  reason: string;
-  details?: string;
-  status: "REQUESTED" | "APPROVED" | "REJECTED";
-  decisionNote?: string;
-  createdAt: string;
-};
-
 const tabs: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "profile", label: "Të dhënat personale", icon: UserRound },
   { id: "orders", label: "Porositë", icon: Package },
@@ -353,18 +344,8 @@ function Invoices({ invoices }: { invoices: Invoice[] }) { return <>
 </> }
 
 function Returns({ requests }: { requests: ReturnRequest[] }) {
-  const reasonLabel = (reason: string) => ({
-    DAMAGED: "Artikulli është dëmtuar",
-    WRONG_ITEM: "Mora artikullin e gabuar",
-    NOT_AS_DESCRIBED: "Artikulli nuk përputhet me përshkrimin",
-    CHANGED_MIND: "Ndryshova mendje",
-    OTHER: "Arsye tjetër",
-  } as Record<string, string>)[reason] ?? reason;
-  const statusLabel = (status: ReturnRequest["status"]) => ({
-    REQUESTED: "Në shqyrtim",
-    APPROVED: "Kthimi u miratua",
-    REJECTED: "Kërkesa u refuzua",
-  })[status];
+  const reasonLabel = returnReasonLabel;
+  const statusLabel = returnStatusLabel;
 
   return <>
     <div className="panel-title"><h2>Kthime & rimbursime</h2></div>
