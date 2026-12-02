@@ -262,6 +262,23 @@ func consumeFulfilmentLifecycle(ctx context.Context, a *app, brokers []string) {
 					fmt.Sprintf("Porosia %s u dorëzua | ShopClass", shortOrder(data.OrderID)),
 					greeting(contact.Name)+"\n\n"+deliveredText(data.OrderID, contact, time.Now()))
 			})
+		case contracts.ReturnRequested, contracts.ReturnDecided, contracts.ReturnReceived:
+			// ReturnReceivedData carries the same identifying fields.
+			var data contracts.ReturnStatusData
+			if err := json.Unmarshal(envelope.Data, &data); err != nil {
+				return err
+			}
+			return a.withEvent(ctx, envelope.ID, func(tx pgx.Tx) error {
+				contact, ok, err := contactFor(ctx, tx, data.OrderID)
+				if err != nil || !ok {
+					return err
+				}
+				subject, text, send := returnEmail(envelope.Type, data, contact, time.Now())
+				if !send {
+					return nil
+				}
+				return enqueue(ctx, tx, "return:"+envelope.ID, contact.Email, subject, greeting(contact.Name)+"\n\n"+text)
+			})
 		default:
 			return nil
 		}

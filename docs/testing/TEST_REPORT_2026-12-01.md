@@ -584,6 +584,40 @@ Order emails were already sent for every step: placed (with items), confirmed, p
   - The account page's deadline text was not checked in the browser; it uses the same helper and field.
 - Full race and integration suite (31 packages), smoke and all 28 E2E steps pass.
 
+## Return emails
+
+**Gap fixed: returns sent no email.** Nothing was sent when a customer requested a return, when an operator approved or rejected it, or when the goods arrived back. Customers, and especially guests, had to keep reopening the page to learn the outcome.
+- **New events:** fulfilment publishes `ReturnRequested` when a request is opened (signed in or by guest link) and `ReturnDecided` when an operator approves or rejects it. The data is `ReturnStatusData`: return, order, customer, status, reason and the operator's note.
+  - Both are queued in the same transaction as the change.
+  - They are keyed by order, so they stay in order with the order's other fulfilment events.
+  - The review endpoint now runs in a transaction for this.
+  - The four other consumers of `commerce.fulfilment.v1` ignore event types they do not handle; checked.
+- **Emails from notifications** (`returns.go`):
+  - **Request received:** the reason, and a note that review comes first and the refund is not automatic.
+  - **Approved:** the operator's note if any, and that the refund follows once the product arrives and is checked.
+  - **Rejected:** the operator's note (required for rejections) and the support address.
+  - **Goods received:** that the refund is being prepared. The existing refund email follows when it is paid.
+- **Links:** guests get their documents link, so the page shows the request's status; account customers get the account link. Each email is sent once per event (de-duplicated by event ID).
+- **Not covered:** the approval email does not say how to send the product back, because there is no defined process in the system to describe. Operators can put instructions in the approval note, which the email includes.
+
+**Tests:**
+- `TestReturnEmails`:
+  - subjects and texts for all four emails, with the reason label and the trimmed note;
+  - no note line when there is no note;
+  - a guest link that verifies as a documents link for the order, and the account link for account customers;
+  - nothing sent for an undecided status or an unrelated event.
+- `TestReturnStatusEvents` (integration):
+  - a refused request queues nothing;
+  - guest and signed-in requests each queue one `ReturnRequested` with the right data and key;
+  - a rejection queues one `ReturnDecided` with the trimmed note;
+  - a second decision (409) and a rejection without a note (400) queue nothing more.
+- **Live:** a fresh delivered guest order went through the whole flow.
+  - The return was requested through the link in the delivered email.
+  - An admin approved it with a note and recorded the goods as received.
+  - Each step produced its email with the guest's documents link and no account link.
+  - The last link opened the page showing "Produkti u pranua", the reason, the details and the operator's note.
+- Full race and integration suite (31 packages), smoke and all 28 E2E steps pass.
+
 ## Open items
 
 - **Load generator on the test host:** stress numbers past about 1,400 rps are limited by the shared 8-vCPU host and Docker Desktop's port forwarding, not by the services. A meaningful capacity test needs the load generator on separate hardware.

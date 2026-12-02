@@ -43,6 +43,10 @@ const (
 	FulfilmentUpdated      = "commerce.fulfilment.v1.FulfilmentUpdated"
 	// OrderDelivered: every shipment of the order has been delivered.
 	OrderDelivered = "commerce.fulfilment.v1.OrderDelivered"
+	// ReturnRequested: a customer asked to return a delivered order.
+	ReturnRequested = "commerce.fulfilment.v1.ReturnRequested"
+	// ReturnDecided: an operator approved or rejected a return request.
+	ReturnDecided = "commerce.fulfilment.v1.ReturnDecided"
 	// ReturnReceived: returned goods arrived back; a refund may be issued.
 	ReturnReceived       = "commerce.fulfilment.v1.ReturnReceived"
 	CartUpdated          = "commerce.cart.v1.CartUpdated"
@@ -397,6 +401,18 @@ type FulfilmentData struct {
 type OrderDeliveredData struct {
 	OrderID    string `json:"orderId"`
 	CustomerID string `json:"customerId"`
+}
+
+// ReturnStatusData describes a return request when it is opened
+// (ReturnRequested, status REQUESTED) and decided (ReturnDecided, status
+// APPROVED or REJECTED, with the operator's note for the customer).
+type ReturnStatusData struct {
+	ReturnID     string `json:"returnId"`
+	OrderID      string `json:"orderId"`
+	CustomerID   string `json:"customerId"`
+	Status       string `json:"status"`
+	Reason       string `json:"reason"`
+	DecisionNote string `json:"decisionNote,omitempty"`
 }
 
 // ReturnReceivedData describes goods received back from a customer. Restock is

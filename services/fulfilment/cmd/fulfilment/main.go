@@ -596,7 +596,7 @@ func (s *service) createReturn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	request.OrderID = strings.TrimSpace(request.OrderID)
-	result, status, message := s.requestReturn(r.Context(), customerID, request)
+	result, status, message := s.requestReturn(r.Context(), customerID, httpx.CorrelationID(r), request)
 	if status != 201 {
 		httpx.Error(w, status, message)
 		return
@@ -610,7 +610,7 @@ const returnWindowClosed = "the return window has closed"
 
 // requestReturn opens a return request for a delivered order of customerID.
 // It answers the HTTP status and, on failure, the error message.
-func (s *service) requestReturn(ctx context.Context, customerID string, request returnCreateRequest) (returnRequest, int, string) {
+func (s *service) requestReturn(ctx context.Context, customerID, correlationID string, request returnCreateRequest) (returnRequest, int, string) {
 	request.Reason = normalizedReturnReason(request.Reason)
 	request.Details = strings.TrimSpace(request.Details)
 	if request.OrderID == "" || request.Reason == "" || len(request.Details) > 1000 {
@@ -650,6 +650,10 @@ func (s *service) requestReturn(ctx context.Context, customerID string, request 
 	}
 	if err != nil {
 		return returnRequest{}, 503, "database unavailable"
+	}
+	// Notifications confirms the request to the customer.
+	if err := queueReturnStatus(ctx, tx, contracts.ReturnRequested, result, correlationID); err != nil {
+		return returnRequest{}, 503, "could not queue return event"
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return returnRequest{}, 503, "database unavailable"
@@ -787,7 +791,13 @@ func (s *service) reviewReturn(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "valid decision and review note are required")
 		return
 	}
-	result, err := scanReturnRequest(s.db.QueryRow(r.Context(),
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "database unavailable")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	result, err := scanReturnRequest(tx.QueryRow(r.Context(),
 		`UPDATE return_requests SET status=$2,decision_note=$3,decided_by=$4,decided_at=now(),updated_at=now()
 		 WHERE id=$1 AND status='REQUESTED'
 		 RETURNING `+returnColumns,
@@ -800,7 +810,25 @@ func (s *service) reviewReturn(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusServiceUnavailable, "could not review return request")
 		return
 	}
+	// Notifications tells the customer the decision.
+	if err := queueReturnStatus(r.Context(), tx, contracts.ReturnDecided, result, httpx.CorrelationID(r)); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "could not queue return event")
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "could not review return request")
+		return
+	}
 	httpx.JSON(w, 200, result)
+}
+
+// queueReturnStatus publishes a return request's new status, keyed by order
+// so it stays ordered with the order's other fulfilment events.
+func queueReturnStatus(ctx context.Context, tx pgx.Tx, eventType string, result returnRequest, correlationID string) error {
+	event := contracts.NewEvent(ctx, eventType, "fulfilment", "order", result.OrderID, correlationID, "",
+		contracts.ReturnStatusData{ReturnID: result.ID, OrderID: result.OrderID, CustomerID: result.CustomerID,
+			Status: result.Status, Reason: result.Reason, DecisionNote: result.DecisionNote}, time.Now().UTC())
+	return queue(ctx, tx, event.ID, event.Key, event, event.OccurredAt)
 }
 
 func (s *service) returnConflict(w http.ResponseWriter, r *http.Request, message string) {

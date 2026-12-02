@@ -88,7 +88,7 @@ func (s *service) createLinkedReturn(w http.ResponseWriter, r *http.Request) {
 	}
 	// The link names the order; an order ID in the body is ignored.
 	request.OrderID = orderID
-	result, status, message := s.requestReturn(r.Context(), customerID, request)
+	result, status, message := s.requestReturn(r.Context(), customerID, httpx.CorrelationID(r), request)
 	if status != http.StatusCreated {
 		httpx.Error(w, status, message)
 		return
