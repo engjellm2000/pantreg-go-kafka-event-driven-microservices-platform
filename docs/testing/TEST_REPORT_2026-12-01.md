@@ -400,6 +400,39 @@ The images were clean, but only because the cached floating `golang:1.27-alpine`
 - After the change, govulncheck on this machine also reports **No vulnerabilities found**, and all 20 rebuilt service binaries report `go1.27.4` (`go version` on each). CI keeps running govulncheck on every push.
 - **Rebuild note:** changing the base image invalidates every build cache. Building all 20 images in parallel twice crashed Docker Desktop's builder (`error reading from server: EOF`); building four at a time worked.
 
+## Wishlist ("Lista e dëshirave")
+
+The wishlist already existed:
+- a ♡ on product cards and the product page;
+- an account tab with a count badge, price, seller and add-to-cart per item, and handling for products no longer sold;
+- server storage in the cart service, with a 100-item limit;
+- a header link.
+
+Its only tests were two unit tests of input checks.
+
+**Bug fixed: a guest's ♡ was lost at sign-in.** A guest tapping ♡ went to `/login?next=/account#te-ruajtura`. After signing in they landed on an empty wishlist: the product they tapped was never saved.
+- The guest ♡ now remembers the product in `localStorage`. That survives email verification opened in another tab, and the entry expires after 30 minutes.
+- It sends the guest to sign in with `next` set to the page they were on, including any search query.
+- Once signed in, the favorites provider saves the product and confirms with a toast linking to the list. It does nothing extra if the product is already saved, and says so if the product is no longer sold.
+- Ctrl/middle-click still opens sign-in in a new tab.
+
+**Tests added:**
+- `TestWishlistLifecycle` (Postgres):
+  - saving is idempotent and per customer;
+  - the list is newest first;
+  - a bulk save skips duplicates;
+  - removal persists;
+  - guests get 401.
+- `TestWishlistLimitHoldsUnderConcurrentSaves`: with 99 saved, 20 different products saved at once give exactly one 200 and nineteen 409s, leaving exactly 100. Re-saving an existing product in a full list still succeeds.
+- Browser E2E, signed-in wishlist journey:
+  - a guest's ♡ leads to sign-in with the right `next`;
+  - after signing in through the real form, the shopper is back on the product with it saved;
+  - the account list shows it and adds it to the cart;
+  - removing it empties the list, and it stays removed after a real reload.
+
+  The journey creates a verified customer through the gateway, which needs `IDENTITY_DEV_EXPOSE_TOKENS=true`. E2E now has 28 steps.
+- `E2E_VERBOSE=1` reports waits over 2 s. It found a 30 s stall caused by the test itself: navigating to the same URL with only a hash change fires no load event, and `go()` waits up to 30 s for one.
+
 ## Open items
 
 - **Load generator on the test host:** stress numbers past about 1,400 rps are limited by the shared 8-vCPU host and Docker Desktop's port forwarding, not by the services. A meaningful capacity test needs the load generator on separate hardware.

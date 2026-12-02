@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Heart } from "lucide-react";
 import { cn } from "@/lib/cn";
 import type { StoreProduct } from "./cart-provider";
-import { useFavorites } from "./favorites-provider";
+import { rememberPendingFavorite, useFavorites } from "./favorites-provider";
 
 export default function FavoriteButton({
   product,
@@ -15,6 +16,8 @@ export default function FavoriteButton({
   compact?: boolean;
 }) {
   const { isFavorite, toggleFavorite, ready, authStatus, pendingIds } = useFavorites();
+  const pathname = usePathname();
+  const router = useRouter();
   const [saveFailed, setSaveFailed] = useState(false);
   const saved = isFavorite(product.id);
   const pending = pendingIds.includes(product.id);
@@ -28,12 +31,20 @@ export default function FavoriteButton({
   const icon = <Heart className={cn(compact ? "size-[18px]" : "size-5", saved && "fill-current")} aria-hidden="true" />;
 
   if (authStatus === "guest") {
+    // Remember the product and come back to this page after signing in; the
+    // favorites provider then saves it.
     return (
       <Link
         className={className}
-        href="/login?next=%2Faccount%23te-ruajtura"
+        href={`/login?next=${encodeURIComponent(pathname)}`}
+        onClick={(event) => {
+          rememberPendingFavorite(product.id);
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          router.push(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+        }}
         aria-label={`Hyr për të ruajtur ${product.name} te lista e dëshirave`}
-        title="Vetëm për llogari të regjistruara"
+        title="Hyr dhe produkti ruhet te lista e dëshirave"
       >
         {icon}
         {!compact && <span>Ruaje</span>}

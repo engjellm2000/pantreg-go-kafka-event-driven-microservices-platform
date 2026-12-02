@@ -6,15 +6,48 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { toast } from "sonner";
 import type { StoreProduct } from "./cart-provider";
 import { safeProductImageUrls } from "./product-images";
 
 const FAVORITES_KEY = "shopclass-favorites";
 const MAX_FAVORITES = 100;
+// A guest who taps ♡ is sent to sign in; the product is remembered here
+// (localStorage, so it survives email verification in another tab) and saved
+// once they are signed in. Stale taps are ignored.
+const PENDING_FAVORITE_KEY = "shopclass-pending-favorite";
+const PENDING_FAVORITE_TTL_MS = 30 * 60 * 1000;
+
+export function rememberPendingFavorite(productId: string) {
+  try {
+    window.localStorage.setItem(PENDING_FAVORITE_KEY, JSON.stringify({ productId, at: Date.now() }));
+  } catch {
+    // Storage unavailable: the guest signs in and saves the product again.
+  }
+}
+
+/** Returns the remembered product, if fresh, and forgets it either way. */
+function takePendingFavorite(now = Date.now()): string | null {
+  try {
+    const raw = window.localStorage.getItem(PENDING_FAVORITE_KEY);
+    if (raw === null) return null;
+    window.localStorage.removeItem(PENDING_FAVORITE_KEY);
+    const pending: unknown = JSON.parse(raw);
+    if (!pending || typeof pending !== "object") return null;
+    const { productId, at } = pending as { productId?: unknown; at?: unknown };
+    return typeof productId === "string" && productId && productId.length <= 160 &&
+      typeof at === "number" && now - at >= 0 && now - at <= PENDING_FAVORITE_TTL_MS
+      ? productId
+      : null;
+  } catch {
+    return null;
+  }
+}
 const EMPTY_PRODUCT_IDS: string[] = [];
 type FavoritesAuthStatus = "loading" | "authenticated" | "guest" | "error";
 type StoredFavorites = {
@@ -338,6 +371,39 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       return false;
     }
   }, [authStatus, items, ready, storageScope, stored, wishlist]);
+
+  // Save the product a guest tapped before signing in, once per signed-in
+  // account. The save is not cancelled by re-renders: the pending tap is
+  // already taken, so cancelling would lose it. The latest mutateFavorite is
+  // read through a ref because the list state changes while the product loads.
+  const router = useRouter();
+  const mutateRef = useRef(mutateFavorite);
+  useEffect(() => { mutateRef.current = mutateFavorite; }, [mutateFavorite]);
+  const pendingHandledScope = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ready || authStatus !== "authenticated" || !storageScope ||
+        pendingHandledScope.current === storageScope) return;
+    pendingHandledScope.current = storageScope;
+    const productId = takePendingFavorite();
+    if (!productId) return;
+    const showList = { label: "Shiko listën", onClick: () => router.push("/account#te-ruajtura") };
+    if (productIds.includes(productId)) {
+      toast.success("Produkti është tashmë te lista e dëshirave", { action: showList });
+      return;
+    }
+    void (async () => {
+      const product = await loadProduct(productId, new AbortController().signal);
+      if (!product) {
+        toast.error("Produkti që zgjodhe nuk është më në shitje.");
+        return;
+      }
+      if (await mutateRef.current(productId, product)) {
+        toast.success(`${product.name} u ruajt te lista e dëshirave`, { action: showList });
+      } else {
+        toast.error("Produkti nuk u ruajt te lista. Provo përsëri.");
+      }
+    })();
+  }, [authStatus, productIds, ready, router, storageScope]);
 
   const toggleFavorite = useCallback((product: StoreProduct) =>
     mutateFavorite(product.id, product), [mutateFavorite]);

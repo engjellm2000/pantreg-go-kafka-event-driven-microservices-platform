@@ -4,13 +4,16 @@
 // Desktop (1440px) and mobile (390px, touch) runs each:
 //   home -> header search -> product -> add to cart -> cart -> COD checkout
 //   -> confirmation -> guest order tracking (until the saga confirms it),
-// plus mobile drawer and filter sheet. Every visited page is checked for
+// plus mobile drawer and filter sheet. Then, signed in: a guest taps ♡, signs
+// in and returns to the product with it saved; the account wishlist adds it to
+// the cart and removes it. Every visited page is checked for
 // uncaught JS errors, horizontal overflow, html lang, a single h1, images
 // without alt and buttons/links without an accessible name.
 //
 // usage: node scripts/e2e-storefront.mjs [base-url]     (default http://localhost:3000)
 // Exits non-zero on the first failed step. Places real COD orders as guests,
-// so run it only against a disposable local stack.
+// so run it only against a disposable local stack. The wishlist journey also
+// creates a verified customer (needs IDENTITY_DEV_EXPOSE_TOKENS=true).
 import { launchChrome, sleep } from "./cdp.mjs";
 
 const base = (process.argv[2] ?? "http://localhost:3000").replace(/\/$/, "");
@@ -43,11 +46,16 @@ const assert = (condition, message) => { if (!condition) throw new Error(message
 
 /** Polls a page expression until it returns a truthy value. */
 async function until(expression, label, timeout = 15_000) {
-  const deadline = Date.now() + timeout;
+  const started = Date.now();
+  const deadline = started + timeout;
   let value;
   while (Date.now() < deadline) {
     value = await evaluate(`(() => { const value = (${expression}); return value && typeof value === "object" ? true : value; })()`);
-    if (value) return value;
+    if (value) {
+      // E2E_VERBOSE=1 reports slow waits, to find what makes a step slow.
+      if (process.env.E2E_VERBOSE && Date.now() - started > 2_000) console.log(`       waited ${Date.now() - started} ms for ${label}`);
+      return value;
+    }
     await sleep(250);
   }
   throw new Error(`timed out waiting for ${label}`);
@@ -280,9 +288,97 @@ async function journey(viewport) {
   }
 }
 
+/**
+ * Creates a verified customer through the gateway. Needs a dev stack with
+ * IDENTITY_DEV_EXPOSE_TOKENS=true, which returns the email verification token.
+ * The password is random and never printed.
+ */
+async function createCustomer() {
+  const gateway = (process.env.E2E_GATEWAY ?? "http://localhost:8080").replace(/\/$/, "");
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const email = `e2e-wishlist-${suffix}@e2e.test`;
+  const password = `E2e!${crypto.randomUUID()}`;
+  const post = async (path, body) => {
+    const response = await fetch(`${gateway}${path}`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+    const text = await response.text();
+    assert(response.ok, `${path}: ${response.status} ${text.slice(0, 160)}`);
+    return text ? JSON.parse(text) : {};
+  };
+  const registered = await post("/v1/auth/register", { email, password, firstName: "E2E", lastName: "Wishlist" });
+  assert(registered.verificationToken, "verification token not exposed; set IDENTITY_DEV_EXPOSE_TOKENS=true");
+  await post("/v1/auth/verify-email", { token: registered.verificationToken });
+  return { email, password };
+}
+
+/**
+ * Wishlist: a guest taps ♡, signs in, comes back to the product with it
+ * saved, then uses the list (add to cart, remove) and the removal persists.
+ */
+async function wishlistJourney() {
+  console.log("\nwishlist (desktop, signed in)");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false, maxTouchPoints: 1 });
+  await send("Network.clearBrowserCookies");
+  await go(`${base}/`);
+  await evaluate("localStorage.clear(), sessionStorage.clear(), true");
+  const productPath = `/products/${encodeURIComponent(productId)}`;
+
+  await step("guest ♡ leads to sign-in and remembers the product", async () => {
+    await go(`${base}${productPath}`);
+    await until(`document.querySelector('main [aria-label^="Hyr për të ruajtur"]')`, "guest heart");
+    await click(`document.querySelector('main [aria-label^="Hyr për të ruajtur"]')`, "guest heart");
+    await until(`location.pathname === "/login"`, "login page");
+    const next = await evaluate(`new URLSearchParams(location.search).get("next")`);
+    assert(next === productPath, `login next is ${next}, want ${productPath}`);
+    const pending = await evaluate(`JSON.parse(localStorage.getItem("shopclass-pending-favorite") ?? "null")?.productId`);
+    assert(pending === productId, `pending favorite is ${pending}`);
+  });
+
+  await step("after sign-in the product is saved and the shopper is back on it", async () => {
+    const { email, password } = await createCustomer();
+    await until(`document.querySelector('input[name="email"]')`, "login form");
+    await type('input[name="email"]', email);
+    await type('input[name="password"]', password);
+    await click(`document.querySelector("button.auth-submit")`, "sign-in button");
+    await until(`location.pathname === ${JSON.stringify(productPath)}`, "return to the product", 20_000);
+    await until(`document.body.innerText.includes("u ruajt te lista e dëshirave")`, "saved toast", 20_000);
+    await until(`document.querySelector('main [aria-pressed="true"][aria-label^="Hiq "]')`, "heart shown as saved");
+    const pending = await evaluate(`localStorage.getItem("shopclass-pending-favorite")`);
+    assert(pending === null, "pending favorite was not cleared");
+    await checkPage("product (signed in)");
+  });
+
+  await step("the account list shows it and adds it to the cart", async () => {
+    await go(`${base}/account#te-ruajtura`);
+    await until(`document.querySelector(".saved-product-card")`, "saved product card", 20_000);
+    const cards = await evaluate(`document.querySelectorAll(".saved-product-card").length`);
+    assert(cards === 1, `expected 1 saved product, found ${cards}`);
+    await checkPage("account wishlist");
+    await click(`document.querySelector('.saved-product-card [aria-label^="Shto "][aria-label$=" në shportë"]')`, "add to cart from wishlist");
+    await until(`document.body.innerText.includes("U shtua në shportë")`, "added-to-cart toast");
+  });
+
+  await step("removing it empties the list, and stays removed after reload", async () => {
+    await click(byText(".saved-product-card button", "Hiq"), "remove from wishlist");
+    await until(`document.body.innerText.includes("Nuk ke produkte të ruajtura")`, "empty wishlist");
+    // A real reload: navigating to the same URL only changes the hash (no
+    // load event), and the empty state is already on screen. The marker
+    // proves the page was replaced before the list is checked again.
+    await evaluate("window.__beforeReload = true");
+    await send("Page.reload", { ignoreCache: true });
+    await until(`!window.__beforeReload && document.readyState === "complete"`, "page reloaded");
+    await until(`document.body.innerText.includes("Nuk ke produkte të ruajtura")`, "still empty after reload", 20_000);
+    await go(`${base}${productPath}`);
+    await until(`document.querySelector('main [aria-pressed="false"][aria-label^="Ruaj "]')`, "heart shown as not saved");
+  });
+}
+
 try {
   await journey({ name: "desktop", width: 1440, height: 900, mobile: false });
   await journey({ name: "mobile", width: 390, height: 844, mobile: true });
+  await wishlistJourney();
 } catch {
   // step() already printed the failure.
 } finally {
