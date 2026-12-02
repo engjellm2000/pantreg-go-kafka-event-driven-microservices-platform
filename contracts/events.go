@@ -152,10 +152,12 @@ type ProductPublishedData struct {
 	EstimatedDeliveryMinBusinessDays *int              `json:"estimatedDeliveryMinBusinessDays,omitempty"`
 	EstimatedDeliveryMaxBusinessDays *int              `json:"estimatedDeliveryMaxBusinessDays,omitempty"`
 	PriceMinor                       int64             `json:"priceMinor"`
-	Currency                         string            `json:"currency"`
-	MerchantID                       string            `json:"merchantId"`
-	MerchantName                     string            `json:"merchantName"`
-	MerchantType                     string            `json:"merchantType"`
+	// CompareAtPriceMinor is the struck-through "was" price, when set.
+	CompareAtPriceMinor *int64 `json:"compareAtPriceMinor,omitempty"`
+	Currency            string `json:"currency"`
+	MerchantID          string `json:"merchantId"`
+	MerchantName        string `json:"merchantName"`
+	MerchantType        string `json:"merchantType"`
 	// TaxCategory: STANDARD (18%), REDUCED (8%) or EXEMPT. Empty = STANDARD.
 	TaxCategory string `json:"taxCategory,omitempty"`
 }

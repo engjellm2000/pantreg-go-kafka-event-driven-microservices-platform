@@ -1,6 +1,4 @@
 import { applyCorrelationHeaders } from "../correlation";
-import { enrichSearchItems } from "../../catalog";
-import { isSearchProduct } from "../../search-types";
 
 const searchParameters = [
   "q",
@@ -38,17 +36,9 @@ export async function GET(request: Request) {
     const headers = new Headers();
     applyCorrelationHeaders(request, headers);
     const response = await fetch(target, { headers, cache: "no-store", signal });
-    let body: BodyInit | null = response.body;
-    if (response.ok) {
-      const payload: unknown = await response.json();
-      if (payload && typeof payload === "object" && Array.isArray((payload as { items?: unknown }).items)) {
-        const items = (payload as { items: unknown[] }).items;
-        const enriched = items.every(isSearchProduct) ? await enrichSearchItems(items) : items;
-        body = JSON.stringify({ ...payload, items: enriched });
-      } else {
-        body = JSON.stringify(payload);
-      }
-    }
+    // The search index carries every field a product card shows, so results
+    // pass through unchanged.
+    const body = await response.text();
     return new Response(body, {
       status: response.status,
       headers: {

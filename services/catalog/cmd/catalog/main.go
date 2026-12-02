@@ -1102,6 +1102,7 @@ func (c *catalog) approveListing(w http.ResponseWriter, r *http.Request) {
 		httpx.CorrelationID(r), "", contracts.ProductPublishedData{
 			ProductID: p.ID, SKU: p.SKU, Name: p.Name, BrandName: p.BrandName, Description: p.Description,
 			Details: p.Details, SourceURL: p.SourceURL, Category: p.Category, ImageURLs: p.ImageURLs, PriceMinor: p.PriceMinor,
+			CompareAtPriceMinor:              p.CompareAtPriceMinor,
 			EstimatedDeliveryMinBusinessDays: p.EstimatedDeliveryMinBusinessDays,
 			EstimatedDeliveryMaxBusinessDays: p.EstimatedDeliveryMaxBusinessDays,
 			Currency:                         p.Currency, MerchantID: p.MerchantID, MerchantName: p.MerchantName,

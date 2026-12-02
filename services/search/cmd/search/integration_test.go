@@ -4,9 +4,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/shopclass/commerce/contracts"
 	"github.com/shopclass/commerce/platform/testdb"
 )
 
@@ -83,5 +88,59 @@ func TestFacetsAreScopedToOtherActiveFilters(t *testing.T) {
 	}
 	if len(partner.MerchantType) != 2 {
 		t.Fatalf("seller-type facet should ignore its own filter, got %+v", partner.MerchantType)
+	}
+}
+
+// Search and suggestions return every field a product card shows straight
+// from the index (no catalog lookups in the storefront), and a republish
+// without a compare-at price clears it.
+func TestIndexCarriesCardFields(t *testing.T) {
+	s := &service{db: testdb.New(t, migrations, "migrations")}
+	ctx := context.Background()
+	compareAt, minDays, maxDays := int64(129900), 2, 4
+	publish := func(eventID string, compare *int64) {
+		t.Helper()
+		event := contracts.NewEvent(ctx, contracts.ProductPublished, "catalog", "product", "tv-55",
+			"4bf92f3577b34da6a3ce929d0e0e4736", "", contracts.ProductPublishedData{
+				ProductID: "tv-55", SKU: "TV-55", Name: "Televizor 55 inç", BrandName: "Samsung",
+				Category: "Teknologji > Audio & video > Televizorë", ImageURLs: []string{"https://cdn.example/tv.webp"},
+				PriceMinor: 99900, CompareAtPriceMinor: compare, Currency: "EUR",
+				EstimatedDeliveryMinBusinessDays: &minDays, EstimatedDeliveryMaxBusinessDays: &maxDays,
+				MerchantID: "shopclass", MerchantName: "ShopClass", MerchantType: "OWN",
+			}, time.Now())
+		event.ID = eventID
+		if err := s.indexPublished(ctx, event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type card struct {
+		ImageURLs                        []string `json:"imageUrls"`
+		CompareAtPriceMinor              *int64   `json:"compareAtPriceMinor"`
+		EstimatedDeliveryMinBusinessDays *int     `json:"estimatedDeliveryMinBusinessDays"`
+		EstimatedDeliveryMaxBusinessDays *int     `json:"estimatedDeliveryMaxBusinessDays"`
+	}
+	get := func(handler http.HandlerFunc, target string) card {
+		t.Helper()
+		recorder := httptest.NewRecorder()
+		handler(recorder, httptest.NewRequest(http.MethodGet, target, nil))
+		var body struct{ Items []card }
+		if recorder.Code != http.StatusOK || json.Unmarshal(recorder.Body.Bytes(), &body) != nil || len(body.Items) != 1 {
+			t.Fatalf("%s: status %d body %s", target, recorder.Code, recorder.Body.String())
+		}
+		return body.Items[0]
+	}
+
+	publish("evt-1", &compareAt)
+	for _, got := range []card{get(s.search, "/v1/search?q=televizor"), get(s.suggestions, "/v1/search/suggestions?q=televizor")} {
+		if len(got.ImageURLs) != 1 || got.CompareAtPriceMinor == nil || *got.CompareAtPriceMinor != compareAt ||
+			got.EstimatedDeliveryMinBusinessDays == nil || *got.EstimatedDeliveryMinBusinessDays != 2 ||
+			got.EstimatedDeliveryMaxBusinessDays == nil || *got.EstimatedDeliveryMaxBusinessDays != 4 {
+			t.Fatalf("card fields missing: %+v", got)
+		}
+	}
+
+	publish("evt-2", nil) // discount removed
+	if got := get(s.search, "/v1/search?q=televizor"); got.CompareAtPriceMinor != nil {
+		t.Fatalf("compare-at price kept after republish without it: %d", *got.CompareAtPriceMinor)
 	}
 }

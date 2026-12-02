@@ -342,6 +342,18 @@ Saga times are measured by polling every second, so 1.0 s means "confirmed by th
 - The orders metrics gauge `count(*) GROUP BY status` scans `orders` on every scrape, taking 15 ms at 23k rows.
 - Both grow with table size.
 
+## Search cards served from the index
+
+The storefront filled in search and category results with per-result catalog lookups (`enrichSearchItems`), because the index lacked display fields. Images had since moved into the index, so the lookup ran only for imageless items. That left a silent gap: compare-at prices (the discount badge) and delivery estimates were never filled for items that had images. Search cards would drop a discount that the product page shows.
+
+- `ProductPublished` now carries `compareAtPriceMinor`; it already carried the delivery estimates.
+- The search index stores `compare_at_price_minor` and both delivery estimates (migration `003_card_fields`). Search and suggestions return them.
+- The indexer moved into `indexPublished`, so it can be tested directly.
+- `enrichSearchItems` is gone. `/api/search` and the search and category pages pass results through unchanged, so no catalog calls are made per result.
+- Test: `TestIndexCarriesCardFields`. Search and suggestions return image, compare-at price and delivery estimate, and a republish without a compare-at price clears it.
+- **Effect today:** none visible. None of the 49 demo products has a compare-at price or delivery estimate, and all have images, so no lookups were being made. This matters once sellers set discounts.
+- **Operator note:** rows indexed before this change have no compare-at or delivery values until their product is published again.
+
 ## Open items
 
 - **Load generator on the test host:** stress numbers past about 1,400 rps are limited by the shared 8-vCPU host and Docker Desktop's port forwarding, not by the services. A meaningful capacity test needs the load generator on separate hardware.
@@ -349,8 +361,6 @@ Saga times are measured by polling every second, so 1.0 s means "confirmed by th
 
 ## Follow-ups (not done)
 
-- **Image enrichment:** search results now include images, so the storefront's per-result catalog lookup (`enrichSearchItems`) only runs for items without images. It can be removed once production data is confirmed complete.
-- **Search images:** store `imageUrls` in the search index so the storefront stops filling them in with up to 24 catalog lookups per search page.
 - **Linear scans:** add an index or a cheaper query for the outbox purge and the orders status gauge before tables reach millions of rows.
 - **Harness error reasons:** `tests/load` prints failure reasons only to stderr. Summarising them per status code in the report would have shortened bug 2's diagnosis.
 

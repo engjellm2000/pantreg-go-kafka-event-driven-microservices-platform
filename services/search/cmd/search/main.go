@@ -42,6 +42,10 @@ type searchResult struct {
 	MerchantName string   `json:"merchantName"`
 	MerchantType string   `json:"merchantType"`
 	ImageURLs    []string `json:"imageUrls,omitempty"`
+	// Card fields: everything a product card shows comes from the index.
+	CompareAtPriceMinor              *int64 `json:"compareAtPriceMinor,omitempty"`
+	EstimatedDeliveryMinBusinessDays *int   `json:"estimatedDeliveryMinBusinessDays,omitempty"`
+	EstimatedDeliveryMaxBusinessDays *int   `json:"estimatedDeliveryMaxBusinessDays,omitempty"`
 }
 
 type service struct {
@@ -205,7 +209,7 @@ func (s *service) search(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	rankedColumns := "product_id,sku,name,brand_name,category,price_minor,currency,merchant_id,merchant_name,merchant_type,image_urls,updated_at"
+	rankedColumns := "product_id,sku,name,brand_name,category,price_minor,currency,merchant_id,merchant_name,merchant_type,image_urls,compare_at_price_minor,estimated_delivery_min_business_days,estimated_delivery_max_business_days,updated_at"
 	if options.sort == "name-asc" {
 		rankedColumns += ",lower(name) AS normalized_name"
 	}
@@ -237,7 +241,7 @@ func (s *service) search(w http.ResponseWriter, r *http.Request) {
 		offsetClause = ` OFFSET $` + strconv.Itoa(len(args))
 	}
 	sqlText := `WITH ranked AS (SELECT ` + rankedColumns + ` FROM search_products` + where + `)
-		SELECT product_id,sku,name,brand_name,category,price_minor,currency,merchant_id,merchant_name,merchant_type,image_urls,updated_at`
+		SELECT product_id,sku,name,brand_name,category,price_minor,currency,merchant_id,merchant_name,merchant_type,image_urls,compare_at_price_minor,estimated_delivery_min_business_days,estimated_delivery_max_business_days,updated_at`
 	if options.sort == "name-asc" {
 		sqlText += ",normalized_name"
 	}
@@ -258,7 +262,8 @@ func (s *service) search(w http.ResponseWriter, r *http.Request) {
 		scanTargets := []any{&row.result.ID, &row.result.SKU, &row.result.Name, &row.result.BrandName,
 			&row.result.Category,
 			&row.result.PriceMinor, &row.result.Currency, &row.result.MerchantID, &row.result.MerchantName,
-			&row.result.MerchantType, &row.result.ImageURLs, &row.cursor.UpdatedAt}
+			&row.result.MerchantType, &row.result.ImageURLs, &row.result.CompareAtPriceMinor,
+			&row.result.EstimatedDeliveryMinBusinessDays, &row.result.EstimatedDeliveryMaxBusinessDays, &row.cursor.UpdatedAt}
 		if options.sort == "name-asc" {
 			scanTargets = append(scanTargets, &row.cursor.Name)
 		}
@@ -313,7 +318,8 @@ func (s *service) suggestions(w http.ResponseWriter, r *http.Request) {
 	}
 	pattern := escapeLike(query)
 	rows, err := s.db.Query(r.Context(), `SELECT product_id,sku,name,brand_name,category,price_minor,currency,
-		merchant_id,merchant_name,merchant_type,image_urls
+		merchant_id,merchant_name,merchant_type,image_urls,compare_at_price_minor,
+		estimated_delivery_min_business_days,estimated_delivery_max_business_days
 		FROM search_products
 		WHERE search_text ILIKE '%' || $2 || '%' ESCAPE '\'
 			OR search_vector @@ plainto_tsquery('simple', $1)
@@ -334,7 +340,8 @@ func (s *service) suggestions(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var result searchResult
 		if err := rows.Scan(&result.ID, &result.SKU, &result.Name, &result.BrandName, &result.Category, &result.PriceMinor,
-			&result.Currency, &result.MerchantID, &result.MerchantName, &result.MerchantType, &result.ImageURLs); err != nil {
+			&result.Currency, &result.MerchantID, &result.MerchantName, &result.MerchantType, &result.ImageURLs,
+			&result.CompareAtPriceMinor, &result.EstimatedDeliveryMinBusinessDays, &result.EstimatedDeliveryMaxBusinessDays); err != nil {
 			httpx.Error(w, 500, "could not decode search suggestion")
 			return
 		}
@@ -798,41 +805,7 @@ func consume(ctx context.Context, s *service, brokers []string) {
 			if json.Unmarshal(raw, &event) != nil || event.Type != contracts.ProductPublished {
 				return nil
 			}
-			tx, err := s.db.Begin(ctx)
-			if err != nil {
-				return err
-			}
-			defer tx.Rollback(ctx)
-			tag, err := tx.Exec(ctx, `INSERT INTO processed_events(event_id) VALUES($1) ON CONFLICT DO NOTHING`, event.ID)
-			if err != nil {
-				return err
-			}
-			if tag.RowsAffected() == 0 {
-				return tx.Commit(ctx)
-			}
-			data := event.Data
-			category := strings.TrimSpace(data.Category)
-			if category == "" {
-				category = "Zgjedhje e veçantë"
-			}
-			if data.ImageURLs == nil {
-				data.ImageURLs = []string{}
-			}
-			searchText := strings.Join([]string{data.Name, data.BrandName, data.SKU, category, data.MerchantName, data.MerchantID}, " ")
-			_, err = tx.Exec(ctx,
-				`INSERT INTO search_products(product_id,sku,name,brand_name,category,price_minor,currency,merchant_id,merchant_name,merchant_type,search_text,image_urls)
-				 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-				 ON CONFLICT(product_id) DO UPDATE SET sku=EXCLUDED.sku,name=EXCLUDED.name,
-				 brand_name=EXCLUDED.brand_name,
-				 category=EXCLUDED.category,price_minor=EXCLUDED.price_minor,currency=EXCLUDED.currency,merchant_id=EXCLUDED.merchant_id,
-				 merchant_name=EXCLUDED.merchant_name,merchant_type=EXCLUDED.merchant_type,
-				 search_text=EXCLUDED.search_text,image_urls=EXCLUDED.image_urls,updated_at=now()`,
-				data.ProductID, data.SKU, data.Name, data.BrandName, category, data.PriceMinor, data.Currency,
-				data.MerchantID, data.MerchantName, data.MerchantType, searchText, data.ImageURLs)
-			if err != nil {
-				return err
-			}
-			if err := tx.Commit(ctx); err != nil {
+			if err := s.indexPublished(ctx, event); err != nil {
 				return err
 			}
 			s.cache.Invalidate()
@@ -841,4 +814,52 @@ func consume(ctx context.Context, s *service, brokers []string) {
 	if err != nil {
 		slog.Error("search consumer stopped", "error", err)
 	}
+}
+
+// indexPublished upserts a published product with every field a product card
+// shows, once per event ID.
+func (s *service) indexPublished(ctx context.Context, event contracts.Event[contracts.ProductPublishedData]) error {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `INSERT INTO processed_events(event_id) VALUES($1) ON CONFLICT DO NOTHING`, event.ID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return tx.Commit(ctx)
+	}
+	data := event.Data
+	category := strings.TrimSpace(data.Category)
+	if category == "" {
+		category = "Zgjedhje e veçantë"
+	}
+	if data.ImageURLs == nil {
+		data.ImageURLs = []string{}
+	}
+	searchText := strings.Join([]string{data.Name, data.BrandName, data.SKU, category, data.MerchantName, data.MerchantID}, " ")
+	_, err = tx.Exec(ctx,
+		`INSERT INTO search_products(product_id,sku,name,brand_name,category,price_minor,currency,merchant_id,merchant_name,merchant_type,search_text,image_urls,
+		 compare_at_price_minor,estimated_delivery_min_business_days,estimated_delivery_max_business_days)
+		 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+		 ON CONFLICT(product_id) DO UPDATE SET sku=EXCLUDED.sku,name=EXCLUDED.name,
+		 brand_name=EXCLUDED.brand_name,
+		 category=EXCLUDED.category,price_minor=EXCLUDED.price_minor,currency=EXCLUDED.currency,merchant_id=EXCLUDED.merchant_id,
+		 merchant_name=EXCLUDED.merchant_name,merchant_type=EXCLUDED.merchant_type,
+		 search_text=EXCLUDED.search_text,image_urls=EXCLUDED.image_urls,
+		 compare_at_price_minor=EXCLUDED.compare_at_price_minor,
+		 estimated_delivery_min_business_days=EXCLUDED.estimated_delivery_min_business_days,
+		 estimated_delivery_max_business_days=EXCLUDED.estimated_delivery_max_business_days,updated_at=now()`,
+		data.ProductID, data.SKU, data.Name, data.BrandName, category, data.PriceMinor, data.Currency,
+		data.MerchantID, data.MerchantName, data.MerchantType, searchText, data.ImageURLs,
+		data.CompareAtPriceMinor, data.EstimatedDeliveryMinBusinessDays, data.EstimatedDeliveryMaxBusinessDays)
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	return nil
 }

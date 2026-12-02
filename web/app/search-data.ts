@@ -1,4 +1,3 @@
-import { enrichSearchItems } from "./catalog";
 import { isSearchResponse, type SearchResponse } from "./search-types";
 
 const searchParameters = [
@@ -37,7 +36,7 @@ export async function loadSearchResults(
     const payload: unknown = await response.json();
     if (!isSearchResponse(payload)) return { data: null, unavailable: true, cursor: "" };
     return {
-      data: { ...payload, items: await enrichSearchItems(payload.items) },
+      data: payload,
       unavailable: false,
       cursor: response.headers.get("X-Next-Cursor") ?? "",
     };
