@@ -471,7 +471,9 @@ export default function SearchResults({
           </div>
         </aside>
 
-        <section aria-label="Produktet e gjetura" aria-busy={loading} className="min-w-0">
+        <section aria-labelledby="search-results-title" aria-busy={loading} className="min-w-0">
+          {/* Product titles are h3: this keeps the outline h1 > h2 > h3. */}
+          <h2 id="search-results-title" className="sr-only">Produktet e gjetura</h2>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-2.5">
             <div className="flex items-center gap-3">
               <Sheet

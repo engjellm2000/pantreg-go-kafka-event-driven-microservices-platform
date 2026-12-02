@@ -1,5 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ComponentProps, ReactNode } from "react";
+import { cloneElement, isValidElement, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 export function Card({ className, ...props }: ComponentProps<"div">) {
@@ -84,6 +84,16 @@ export function Label({ className, ...props }: ComponentProps<"label">) {
   return <label className={cn("mb-1.5 block text-[13px] font-semibold text-ink-soft", className)} {...props} />;
 }
 
+/** The id of a Field's hint, for aria-describedby on a control it wraps indirectly. */
+export function fieldHintId(htmlFor: string) {
+  return `${htmlFor}-hint`;
+}
+
+/** The id of a Field's error message. */
+export function fieldErrorId(htmlFor: string) {
+  return `${htmlFor}-error`;
+}
+
 export function Field({
   label,
   htmlFor,
@@ -101,15 +111,23 @@ export function Field({
   children: ReactNode;
   className?: string;
 }) {
+  // Screen readers read the hint or error with the field: link them when the
+  // field is the direct child (a wrapped field sets aria-describedby itself,
+  // with fieldHintId / fieldErrorId).
+  const describedBy = error ? fieldErrorId(htmlFor) : hint ? fieldHintId(htmlFor) : undefined;
+  const control = describedBy && isValidElement<{ id?: string; "aria-describedby"?: string; "aria-invalid"?: boolean }>(children) &&
+    children.props.id === htmlFor && !children.props["aria-describedby"]
+    ? cloneElement(children, { "aria-describedby": describedBy, ...(error ? { "aria-invalid": true } : {}) })
+    : children;
   return (
     <div className={cn("min-w-0", className)}>
       <Label htmlFor={htmlFor}>
         {label}
         {optional && <span className="ml-1 font-normal text-muted">(opsionale)</span>}
       </Label>
-      {children}
-      {hint && !error && <p className="mt-1 text-[12.5px] text-muted">{hint}</p>}
-      {error && <p className="mt-1 text-[12.5px] font-medium text-danger-600" role="alert">{error}</p>}
+      {control}
+      {hint && !error && <p id={fieldHintId(htmlFor)} className="mt-1 text-[12.5px] text-muted">{hint}</p>}
+      {error && <p id={fieldErrorId(htmlFor)} className="mt-1 text-[12.5px] font-medium text-danger-600" role="alert">{error}</p>}
     </div>
   );
 }

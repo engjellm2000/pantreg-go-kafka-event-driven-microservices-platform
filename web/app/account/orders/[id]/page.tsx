@@ -371,7 +371,15 @@ function ReturnRequestPanel({
 }) {
   const [reason, setReason] = useState("");
   const [details, setDetails] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const summaryRef = useRef<HTMLDivElement>(null);
   const deadline = returnDeadline(returnBy);
+
+  // Sending replaces the form (and its focused button) with the request's
+  // status: move focus there so keyboard and screen reader users land on it.
+  useEffect(() => {
+    if (submitted && request) summaryRef.current?.focus();
+  }, [submitted, request]);
 
   return (
     <section className="return-panel" aria-labelledby="return-heading">
@@ -381,7 +389,7 @@ function ReturnRequestPanel({
         {deadline && !request && <p>{deadline.text}</p>}
       </div>
       {request ? (
-        <div className="return-summary" role="status">
+        <div ref={summaryRef} tabIndex={-1} className="return-summary" role="status">
           <strong>
             {returnStatusLabel(request.status)}
           </strong>
@@ -391,7 +399,9 @@ function ReturnRequestPanel({
       ) : deadline && !deadline.open ? null : (
         <form className="return-form" onSubmit={(event) => {
           event.preventDefault();
-          if (reason) void onSubmit(reason, details);
+          if (!reason) return;
+          setSubmitted(true);
+          void onSubmit(reason, details);
         }}>
           <label htmlFor={`return-reason-${orderId}`}>Arsyeja e kthimit</label>
           <select

@@ -1,11 +1,11 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import {
   AlertCircle, CheckCircle2, ClipboardCheck, Copy, Download, Loader2, Mail, PackageOpen, PackageSearch, RefreshCw, RotateCcw, Search,
 } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { Alert, Badge, Field, Input, NativeSelect, Textarea } from "@/components/ui/primitives";
+import { Alert, Badge, Field, Input, NativeSelect, Textarea, fieldHintId } from "@/components/ui/primitives";
 import { cn } from "@/lib/cn";
 import { getGuestOrderTracking } from "../../cart-provider";
 import { formatPrice } from "../../format-price";
@@ -230,6 +230,7 @@ export default function GuestOrderTrackingPage() {
               <div className="flex gap-2">
                 <Input
                   id="track-key"
+                  aria-describedby={fieldHintId("track-key")}
                   required
                   className="font-mono text-[14px]"
                   value={key}
@@ -243,7 +244,9 @@ export default function GuestOrderTrackingPage() {
                 )}
               </div>
             </Field>
-            {copied && <p className="text-[13px] font-medium text-success-700" role="status">{copied === "Nuk u kopjua" ? copied : `${copied} u kopjua.`}</p>}
+            <p className="text-[13px] font-medium text-success-700 empty:hidden" role="status">
+              {copied ? (copied === "Nuk u kopjua" ? copied : `${copied} u kopjua.`) : ""}
+            </p>
             <Button type="submit" variant="primary" size="lg" block disabled={loading}>
               {loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />}
               {loading ? "Po kontrollojmë…" : "Shfaq statusin"}
@@ -252,10 +255,14 @@ export default function GuestOrderTrackingPage() {
 
           {error && <Alert tone="danger" role="alert" className="mt-5"><AlertCircle aria-hidden="true" />{error}</Alert>}
 
+          <p className="sr-only" role="status">
+            {loading ? "" : order ? `Porosia #${order.id.slice(0, 8).toUpperCase()}: ${orderLabel(order.status)}.` : ""}
+          </p>
+
           {order && (
-            <div className="mt-6 rounded-lg border border-line" role="status">
+            <section className="mt-6 rounded-lg border border-line" aria-labelledby="tracked-order-title">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas px-5 py-3">
-                <span className="font-mono text-[13.5px] font-semibold text-ink">Porosia #{order.id.slice(0, 8).toUpperCase()}</span>
+                <h2 id="tracked-order-title" className="font-mono text-[13.5px] font-semibold text-ink">Porosia #{order.id.slice(0, 8).toUpperCase()}</h2>
                 <Badge tone={ended ? "danger" : step >= 3 ? "success" : "brand"}>{orderLabel(order.status)}</Badge>
               </div>
               {!ended ? (
@@ -298,7 +305,7 @@ export default function GuestOrderTrackingPage() {
               )}
               {documents.length > 0 && (
                 <div className="border-t border-line px-5 py-3">
-                  <h2 className="text-[14px] font-bold text-ink">Faturat dhe notat e kreditit</h2>
+                  <h3 className="text-[14px] font-bold text-ink">Faturat dhe notat e kreditit</h3>
                   <ul className="mt-2 divide-y divide-line">
                     {documents.map((document) => (
                       <li key={document.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13.5px]">
@@ -311,7 +318,7 @@ export default function GuestOrderTrackingPage() {
                         <span className="flex items-center gap-3">
                           <span className="tabular font-semibold text-ink">{formatPrice(document.totalMinor, document.currency)}</span>
                           <a
-                            className="inline-flex items-center gap-1.5 font-semibold text-brand-700 hover:underline"
+                            className="-mr-2 inline-flex min-h-10 items-center gap-1.5 rounded-md px-2 font-semibold text-brand-700 hover:underline"
                             href={`/api/orders/track/documents/${encodeURIComponent(document.id)}?t=${encodeURIComponent(linkToken)}`}
                             aria-label={`Shkarko PDF ${document.documentType === "CREDIT_NOTE" ? "e notës së kreditit" : "e faturës"} ${document.number ?? ""}`}
                           >
@@ -336,9 +343,9 @@ export default function GuestOrderTrackingPage() {
                   <RefreshCw aria-hidden="true" /> Rifresko statusin
                 </Button>
               </div>
-            </div>
+            </section>
           )}
-          {checked && !loading && !error && !order && <p className="mt-5 text-[14px] text-muted">Porosia ende po përpunohet.</p>}
+          {checked && !loading && !error && !order && <p className="mt-5 text-[14px] text-muted" role="status">Porosia ende po përpunohet.</p>}
         </section>
 
         <aside className="space-y-3">
@@ -371,7 +378,15 @@ function GuestReturn({ token, returnBy, request, onRequested }: {
   const [details, setDetails] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [sent, setSent] = useState(false);
+  const summaryRef = useRef<HTMLDivElement>(null);
   const deadline = returnDeadline(returnBy);
+
+  // Sending replaces the form (and its focused button) with the request's
+  // status: move focus there so keyboard and screen reader users land on it.
+  useEffect(() => {
+    if (sent && request) summaryRef.current?.focus();
+  }, [sent, request]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -391,6 +406,7 @@ function GuestReturn({ token, returnBy, request, onRequested }: {
           : "Kërkesa nuk u dërgua. Provo përsëri."));
         return;
       }
+      setSent(true);
       onRequested(await response.json() as ReturnRequest);
     } catch {
       setError("Lidhja dështoi. Të dhënat mbetën në formular; provo përsëri.");
@@ -401,11 +417,11 @@ function GuestReturn({ token, returnBy, request, onRequested }: {
 
   return (
     <section className="border-t border-line px-5 py-4" aria-labelledby="guest-return-title">
-      <h2 id="guest-return-title" className="flex items-center gap-2 text-[14px] font-bold text-ink">
+      <h3 id="guest-return-title" className="flex items-center gap-2 text-[14px] font-bold text-ink">
         <RotateCcw className="size-4" aria-hidden="true" /> Kërko kthim
-      </h2>
+      </h3>
       {request ? (
-        <div className="mt-2 text-[13.5px]" role="status">
+        <div ref={summaryRef} tabIndex={-1} className="mt-2 text-[13.5px] focus:outline-none">
           <Badge tone={request.status === "REJECTED" ? "danger" : request.status === "REQUESTED" ? "brand" : "success"}>
             {returnStatusLabel(request.status)}
           </Badge>

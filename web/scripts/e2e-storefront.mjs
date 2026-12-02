@@ -94,6 +94,24 @@ async function checkPage(label) {
       overflow: document.documentElement.scrollWidth - window.innerWidth,
       imagesWithoutAlt: [...document.images].filter((img) => !img.hasAttribute("alt")).length,
       unnamedControls: [...document.querySelectorAll("button, a[href]")].filter((el) => visible(el) && !el.closest('[aria-hidden=true]') && !nameOf(el) && !el.querySelector("img[alt]:not([alt=''])")).map((el) => el.outerHTML.slice(0, 80)),
+      // A live region is re-read whenever it changes: it must hold a short
+      // message, never controls. The toast container (sonner) is the
+      // library's own live region; its toasts carry a close button by design.
+      liveRegionsWithControls: [...document.querySelectorAll('[role="status"], [role="alert"], [aria-live]:not([aria-live="off"])')]
+        .filter((el) => !el.querySelector("[data-sonner-toaster]") && !el.closest("[data-sonner-toaster]"))
+        .filter((el) => el.querySelector("a[href], button, input, select, textarea"))
+        .map((el) => el.outerHTML.slice(0, 80)),
+      unlabelledFields: [...document.querySelectorAll("input:not([type=hidden]), select, textarea")]
+        .filter((el) => visible(el) && !el.labels?.length && !el.getAttribute("aria-label") && !el.getAttribute("aria-labelledby"))
+        .map((el) => el.outerHTML.slice(0, 80)),
+      brokenDescriptions: [...document.querySelectorAll("[aria-describedby]")]
+        .filter((el) => el.getAttribute("aria-describedby").split(/\s+/).some((id) => !document.getElementById(id)))
+        .map((el) => el.outerHTML.slice(0, 80)),
+      headingSkips: (() => {
+        const levels = [...document.querySelectorAll("h1, h2, h3, h4, h5, h6")]
+          .filter((h) => !h.closest("[hidden]") && visible(h)).map((h) => [Number(h.tagName[1]), h.textContent.trim().slice(0, 30)]);
+        return levels.filter(([level], i) => i > 0 && level > levels[i - 1][0] + 1).map(([level, text]) => "h" + level + " " + text);
+      })(),
     };
   })()`);
   assert(report.lang === "sq", `${label}: html lang is "${report.lang}"`);
@@ -101,6 +119,10 @@ async function checkPage(label) {
   assert(report.overflow <= 1, `${label}: page scrolls horizontally by ${report.overflow}px`);
   assert(report.imagesWithoutAlt === 0, `${label}: ${report.imagesWithoutAlt} images without alt`);
   assert(report.unnamedControls.length === 0, `${label}: controls without accessible name: ${report.unnamedControls.join(" | ")}`);
+  assert(report.liveRegionsWithControls.length === 0, `${label}: live regions holding controls: ${report.liveRegionsWithControls.join(" | ")}`);
+  assert(report.unlabelledFields.length === 0, `${label}: form fields without a label: ${report.unlabelledFields.join(" | ")}`);
+  assert(report.brokenDescriptions.length === 0, `${label}: aria-describedby pointing nowhere: ${report.brokenDescriptions.join(" | ")}`);
+  assert(report.headingSkips.length === 0, `${label}: heading levels skip: ${report.headingSkips.join(" | ")}`);
   assert(pageErrors.length === 0, `${label}: uncaught page errors: ${pageErrors.join(" | ")}`);
 }
 
@@ -266,7 +288,7 @@ async function journey(viewport) {
     while (Date.now() < deadline) {
       // Each lookup clears the previous result, so read only once it settles.
       await until(`!document.body.innerText.includes("Po kontrollojmë")`, "lookup finished");
-      status = await evaluate(`document.querySelector('[role="status"] .font-mono')?.parentElement?.innerText ?? ""`);
+      status = await evaluate(`document.querySelector("#tracked-order-title")?.parentElement?.innerText ?? ""`);
       if (status.includes("E konfirmuar")) break;
       await sleep(2000);
       await click(byText("button", "Rifresko statusin") + " ?? " + byText("button", "Shfaq statusin"), "refresh status");
@@ -276,7 +298,24 @@ async function journey(viewport) {
       const page = await evaluate(`[document.querySelector("#track-reference")?.value?.length, document.querySelector("#track-key")?.value?.length, document.querySelector('[role="alert"]')?.innerText, localStorage.getItem("shopclass-guest-order-tracking")?.length, document.querySelector("main")?.innerText.replace(/\s+/g, " ").slice(0, 400)]`);
       throw new Error(`order not confirmed within 60 s: "${status.replace(/\s+/g, " ")}" page=${JSON.stringify(page)}`);
     }
+    // The order is a titled section; a short status line announces it, and
+    // the key's hint is read with the key.
+    const tracked = await evaluate(`({
+      heading: document.querySelector("#tracked-order-title")?.tagName,
+      announced: document.querySelector("p.sr-only[role=status]")?.textContent ?? "",
+      keyHint: document.getElementById(document.querySelector("#track-key")?.getAttribute("aria-describedby") ?? "")?.textContent ?? "",
+    })`);
+    assert(tracked.heading === "H2", `order title is ${tracked.heading}, want H2`);
+    assert(tracked.announced.includes("E konfirmuar"), `status line says "${tracked.announced}"`);
+    assert(tracked.keyHint.includes("ID privat"), `key hint not linked: "${tracked.keyHint}"`);
     await checkPage("tracking");
+  });
+
+  await step("an invalid tracking link is explained and announced", async () => {
+    await go(`${base}/orders/track?t=AAAA.BBBB`);
+    const alert = await until(`document.querySelector('main [role="alert"]')?.textContent`, "invalid link alert");
+    assert(alert.includes("nuk është e vlefshme"), `alert says "${alert}"`);
+    await checkPage("invalid tracking link");
   });
 
   for (const [label, path] of [["login", "/login"], ["merchants", "/merchants"], ["404", "/does-not-exist"]]) {

@@ -692,6 +692,43 @@ Only the gateway's signing key was refused in production. A deployment that kept
   - The normal http stack starts as before.
 - Full race and integration suite (32 packages), smoke and all 28 E2E steps pass.
 
+## Accessibility pass: pages added since the redesign
+
+**Scope:**
+- the guest tracking page in every state: lookup form, order, invoices, return form, open and closed deadline, request status, invalid link;
+- the account order page's return panel.
+
+**Method:** the browser's accessibility tree, keyboard only, at desktop and 375 px, and measured contrast. No new packages.
+
+**Fixed:**
+- **Order panel was one big live region.** The whole order, with its download links, return form and buttons, was `role="status"`, so any change re-read all of it.
+  - It is now a section titled by an **h2 "Porosia #…"**, with "Faturat dhe notat e kreditit" and "Kërko kthim" as h3s beneath it. Before, the order had no heading and those two were h2s.
+  - A short hidden status line announces the result instead, e.g. "Porosia #2DE7DE20: U pagua.".
+- **Field hints were not read.** `Field` rendered hints and errors without linking them to the field. This applied to every hinted field: the order key, the checkout email and phone, and the account-deletion password.
+  - `Field` now gives them ids and adds `aria-describedby`, plus `aria-invalid` with an error, to a direct child.
+  - Fields wrapped with other controls use `fieldHintId`, as the order key now does.
+- **Focus was lost after sending a return.** The form, and the focused button with it, was replaced by the request's status, so focus fell to the page.
+  - On both the tracking page and the account order page, focus now moves to the new status.
+  - Checked by keyboard: reason by arrow key, Tab, Enter, and focus lands on "Në shqyrtim · Artikulli është dëmtuar · …".
+- **Copy confirmation not announced.** The "… u kopjua." message was inserted already filled; its status region now exists before it changes.
+- **PDF link too small to tap.** It was 49×21 px at 375 px; it is now at least 40 px tall.
+- **Search results skipped a heading level** (h1 → product h3s), found by the new E2E check. The results section now has a hidden h2 "Produktet e gjetura" that labels it.
+
+**Checked, no change needed:**
+- every field has its label, and the reason dropdown and details field are labelled;
+- download links name the document ("Shkarko PDF e faturës SC-…");
+- the invalid-link message is an alert, the closed deadline is plain text, and nothing scrolls horizontally at 375 px;
+- every control in the order panel shows a visible focus indicator;
+- all 21 text elements in the order panel meet contrast. The lowest is the muted 12.5 px text at 5.86:1, against 4.5:1 required.
+
+**Left as is:** "Dërgo kërkesën" stays disabled until a reason is chosen, as on the account page. The reason dropdown is announced as required, so the button is reachable once a reason is picked.
+
+**Regression checks:**
+- The E2E's structural check now runs four more checks on every page: no live region holds controls (the toast library's own container excepted), every visible field has a label, every `aria-describedby` points at an existing element, and heading levels do not skip.
+- The guest tracking step also checks the h2 order title, the announced status and the linked key hint.
+- A new step checks that an invalid link is explained in an alert.
+- 30 E2E steps pass, plus typecheck, lint and 25 web unit tests.
+
 ## Load harness: failures by reason (done)
 
 `tests/load` used to report only an error count per endpoint, with the reasons scattered over stderr; that slowed bug 2's diagnosis. Its summary now ends with **failures by reason**, for each endpoint that had failures.
