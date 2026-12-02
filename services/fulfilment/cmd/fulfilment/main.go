@@ -47,16 +47,23 @@ type sellerShipment struct {
 // top-level fields describe the least advanced active shipment so existing
 // clients keep working; Shipments lists every seller shipment.
 type shipment struct {
-	ID             string           `json:"id"`
-	OrderID        string           `json:"orderId"`
-	CustomerID     string           `json:"customerId,omitempty"`
-	Status         string           `json:"status"`
-	Courier        string           `json:"courier"`
-	TrackingNumber string           `json:"trackingNumber,omitempty"`
-	City           string           `json:"city,omitempty"`
-	UpdatedAt      string           `json:"updatedAt,omitempty"`
-	Shipments      []sellerShipment `json:"shipments"`
+	ID             string `json:"id"`
+	OrderID        string `json:"orderId"`
+	CustomerID     string `json:"customerId,omitempty"`
+	Status         string `json:"status"`
+	Courier        string `json:"courier"`
+	TrackingNumber string `json:"trackingNumber,omitempty"`
+	City           string `json:"city,omitempty"`
+	UpdatedAt      string `json:"updatedAt,omitempty"`
+	// ReturnBy is when the return window closes: returnWindow after the
+	// order's last delivered shipment. Empty until something is delivered.
+	ReturnBy  string           `json:"returnBy,omitempty"`
+	Shipments []sellerShipment `json:"shipments"`
 }
+
+// returnWindow is how long after the order's last delivery a return can be
+// requested (the delivered email promises 14 days).
+const returnWindow = 14 * 24 * time.Hour
 
 // sellerShipmentView is what a seller sees: enough to pack and deliver.
 type sellerShipmentView struct {
@@ -177,13 +184,14 @@ func (s *service) health(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, 200, map[string]string{"status": "ok"})
 }
 
-const shipmentColumns = `id,order_id,customer_id,seller_id,seller_name,status,courier,COALESCE(tracking_number,''),city,lines,updated_at`
+const shipmentColumns = `id,order_id,customer_id,seller_id,seller_name,status,courier,COALESCE(tracking_number,''),city,lines,updated_at,delivered_at`
 
 type shipmentRow struct {
 	sellerShipment
 	customerID string
 	city       string
 	updated    time.Time
+	delivered  *time.Time
 }
 
 func scanShipments(rows pgx.Rows) ([]shipmentRow, error) {
@@ -193,7 +201,7 @@ func scanShipments(rows pgx.Rows) ([]shipmentRow, error) {
 		var row shipmentRow
 		var lines []byte
 		if err := rows.Scan(&row.ID, &row.OrderID, &row.customerID, &row.SellerID, &row.SellerName, &row.Status,
-			&row.Courier, &row.TrackingNumber, &row.city, &lines, &row.updated); err != nil {
+			&row.Courier, &row.TrackingNumber, &row.city, &lines, &row.updated, &row.delivered); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(lines, &row.Lines); err != nil {
@@ -211,8 +219,12 @@ func scanShipments(rows pgx.Rows) ([]shipmentRow, error) {
 // summarize builds one customer-facing record per order.
 func summarize(rows []shipmentRow) []shipment {
 	byOrder := map[string]*shipment{}
+	lastDelivered := map[string]time.Time{}
 	order := []string{}
 	for _, row := range rows {
+		if row.delivered != nil && row.delivered.After(lastDelivered[row.OrderID]) {
+			lastDelivered[row.OrderID] = *row.delivered
+		}
 		summary, ok := byOrder[row.OrderID]
 		if !ok {
 			summary = &shipment{OrderID: row.OrderID, CustomerID: row.customerID, Status: "", Shipments: []sellerShipment{}}
@@ -229,6 +241,9 @@ func summarize(rows []shipmentRow) []shipment {
 	}
 	out := make([]shipment, 0, len(order))
 	for _, id := range order {
+		if delivered, ok := lastDelivered[id]; ok {
+			byOrder[id].ReturnBy = delivered.Add(returnWindow).UTC().Format(time.RFC3339)
+		}
 		out = append(out, *byOrder[id])
 	}
 	return out
@@ -512,7 +527,8 @@ func (s *service) transition(ctx context.Context, tx pgx.Tx, row shipmentRow, re
 		tracking = req.TrackingNumber
 	}
 	var updated time.Time
-	if err := tx.QueryRow(ctx, `UPDATE shipments SET status=$2,courier=$3,tracking_number=$4,updated_at=now()
+	if err := tx.QueryRow(ctx, `UPDATE shipments SET status=$2,courier=$3,tracking_number=$4,updated_at=now(),
+		delivered_at=CASE WHEN $2='DELIVERED' THEN now() ELSE delivered_at END
 		WHERE id=$1 RETURNING updated_at`, row.ID, req.Status, courier, tracking).Scan(&updated); err != nil {
 		return row.sellerShipment, http.StatusServiceUnavailable, "could not update fulfilment status"
 	}
@@ -588,6 +604,10 @@ func (s *service) createReturn(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, 201, result)
 }
 
+// returnWindowClosed is the error when the return window has passed; the
+// storefront recognises it to explain the refusal.
+const returnWindowClosed = "the return window has closed"
+
 // requestReturn opens a return request for a delivered order of customerID.
 // It answers the HTTP status and, on failure, the error message.
 func (s *service) requestReturn(ctx context.Context, customerID string, request returnCreateRequest) (returnRequest, int, string) {
@@ -604,8 +624,9 @@ func (s *service) requestReturn(ctx context.Context, customerID string, request 
 	defer tx.Rollback(ctx)
 
 	var owned, delivered int
-	if err := tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE status='DELIVERED')
-		FROM shipments WHERE order_id=$1 AND customer_id=$2`, request.OrderID, customerID).Scan(&owned, &delivered); err != nil {
+	var lastDelivered *time.Time
+	if err := tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE status='DELIVERED'), max(delivered_at)
+		FROM shipments WHERE order_id=$1 AND customer_id=$2`, request.OrderID, customerID).Scan(&owned, &delivered, &lastDelivered); err != nil {
 		return returnRequest{}, 503, "database unavailable"
 	}
 	if owned == 0 {
@@ -613,6 +634,9 @@ func (s *service) requestReturn(ctx context.Context, customerID string, request 
 	}
 	if delivered == 0 {
 		return returnRequest{}, 409, "returns are available only for delivered orders"
+	}
+	if lastDelivered != nil && !time.Now().Before(lastDelivered.Add(returnWindow)) {
+		return returnRequest{}, 409, returnWindowClosed
 	}
 
 	result, err := scanReturnRequest(tx.QueryRow(ctx,

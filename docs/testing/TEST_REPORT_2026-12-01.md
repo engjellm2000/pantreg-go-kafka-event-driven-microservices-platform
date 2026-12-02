@@ -542,7 +542,7 @@ Order emails were already sent for every step: placed (with items), confirmed, p
 - **Delivered email:** for guests it now carries a documents link, worded "Faturat dhe kërkesa për kthim". Account customers keep the account wording.
 - **Tracking page:** for a documents link and a delivered order, it shows "Kërko kthim" with the reason and details form, or the request's status once one exists.
 - **Bug fixed in passing:** the account pages did not know the `RECEIVED` return status. The order page showed a received return as "u refuzua", and the returns list showed no status. Reasons and statuses now come from one module, `return-requests.ts`, and `RECEIVED` reads "Produkti u pranua".
-- **Not enforced (unchanged):** the delivered email promises 14 days to request a return, but neither path checks the delivery date. Guests are held to the same rules as account customers.
+- **Return window:** the delivered email promises 14 days. This was not enforced at first; see the next section.
 
 **Tests:**
 - `TestGuestReturnLinks` (integration):
@@ -558,6 +558,31 @@ Order emails were already sent for every step: placed (with items), confirmed, p
   - in the browser, the form was filled and sent, and the page showed "Në shqyrtim";
   - after a reload the status stayed, and the row is stored under the guest with status `REQUESTED`.
 - Full race and integration suite (31 packages), smoke (including its signed-in return steps) and all 28 E2E steps pass.
+
+## 14-day return window (enforced)
+
+**Bug fixed: the 14-day promise was not enforced.** The delivered email says "Ke 14 ditë për të kërkuar kthim", but a return could be requested any time after delivery. Fulfilment did not even record when a shipment was delivered: delivery only overwrote `updated_at`.
+- **Delivery time:** `shipments.delivered_at` (migration `004_shipment_delivered_at`) is set when a shipment becomes DELIVERED. Existing delivered shipments are backfilled from `updated_at`; DELIVERED is final, so that is their delivery time. Live, all 45 delivered shipments were backfilled.
+- **The rule:** a return can be requested until 14 days after the order's last delivered shipment, so a multi-seller order counts from the last parcel.
+- **Who it applies to:** both paths share `requestReturn`, so signed-in customers and guest links are refused alike after the deadline, with 409 "the return window has closed".
+- **Showing the deadline:** customer fulfilment records and the guest return view carry `returnBy`.
+  - The account order page and the tracking page show "Mund të kërkosh kthim deri më …" above the form.
+  - After the deadline, both show "Afati 14-ditor për kthim mbaroi më …" instead of the form.
+  - A refusal reads "Afati 14-ditor për kthim ka kaluar." (`return-requests.ts`).
+- **Unchanged:** requests made before the deadline stay valid, and operator review, receipt and refund are untouched.
+
+**Tests:**
+- `TestReturnWindow` (integration):
+  - delivered 15 days ago: refused for a signed-in customer and through a guest link, and the guest view shows a `returnBy` one day in the past;
+  - delivered 13 days ago: accepted;
+  - a two-seller order delivered through the normal status updates records both delivery times;
+  - with one parcel 20 days ago and the other 2 days ago, `returnBy` is 12 days ahead and a return is accepted.
+- Web: deadline open and closed at `returnBy`, missing and invalid deadlines, and the refusal message (25 unit tests).
+- **Live:**
+  - a newly delivered guest order showed "Mund të kërkosh kthim deri më 16.12.2026, 18:52" with the form;
+  - after its delivery time was moved back 15 days in the local database, the page showed "Afati 14-ditor për kthim mbaroi më 01.12.2026, 18:53" without the form, and a direct request got 409 "the return window has closed".
+  - The account page's deadline text was not checked in the browser; it uses the same helper and field.
+- Full race and integration suite (31 packages), smoke and all 28 E2E steps pass.
 
 ## Open items
 

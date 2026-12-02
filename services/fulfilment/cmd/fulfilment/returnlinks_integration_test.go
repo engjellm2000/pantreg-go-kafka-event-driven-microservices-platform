@@ -33,7 +33,7 @@ func placeShipments(t *testing.T, s *service, orderID, customerID string) {
 
 func deliver(t *testing.T, s *service, orderID string) {
 	t.Helper()
-	if _, err := s.db.Exec(context.Background(), `UPDATE shipments SET status='DELIVERED' WHERE order_id=$1`, orderID); err != nil {
+	if _, err := s.db.Exec(context.Background(), `UPDATE shipments SET status='DELIVERED',delivered_at=now() WHERE order_id=$1`, orderID); err != nil {
 		t.Fatal(err)
 	}
 }

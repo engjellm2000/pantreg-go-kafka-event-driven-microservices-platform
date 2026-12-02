@@ -20,6 +20,7 @@ import (
 
 type linkedReturnView struct {
 	Delivered bool           `json:"delivered"`
+	ReturnBy  string         `json:"returnBy,omitempty"`
 	Request   *returnRequest `json:"request"`
 }
 
@@ -50,10 +51,14 @@ func (s *service) linkedReturn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var view linkedReturnView
-	if err := s.db.QueryRow(r.Context(), `SELECT bool_or(status='DELIVERED') FROM shipments WHERE order_id=$1 AND customer_id=$2`,
-		orderID, customerID).Scan(&view.Delivered); err != nil {
+	var lastDelivered *time.Time
+	if err := s.db.QueryRow(r.Context(), `SELECT bool_or(status='DELIVERED'), max(delivered_at) FROM shipments
+		WHERE order_id=$1 AND customer_id=$2`, orderID, customerID).Scan(&view.Delivered, &lastDelivered); err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "database unavailable")
 		return
+	}
+	if lastDelivered != nil {
+		view.ReturnBy = lastDelivered.Add(returnWindow).UTC().Format(time.RFC3339)
 	}
 	request, err := scanReturnRequest(s.db.QueryRow(r.Context(), `SELECT `+returnColumns+` FROM return_requests
 		WHERE order_id=$1 AND customer_id=$2 ORDER BY created_at DESC, id DESC LIMIT 1`, orderID, customerID))

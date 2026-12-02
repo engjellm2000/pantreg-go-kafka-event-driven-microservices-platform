@@ -6,7 +6,9 @@ import { formatPrice } from "../../../format-price";
 import { OrderLineList, orderDate, type OrderLine } from "../../../order-lines";
 import OrderReviews from "../../../order-reviews";
 import BuyAgainButton from "../../../buy-again";
-import { returnReasonLabel, returnReasons, returnStatusLabel, type ReturnRequest } from "../../../return-requests";
+import {
+  returnDeadline, returnReasonLabel, returnReasons, returnRefusalMessage, returnStatusLabel, type ReturnRequest,
+} from "../../../return-requests";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 
@@ -30,6 +32,7 @@ type Fulfilment = {
   trackingNumber?: string;
   city?: string;
   updatedAt?: string;
+  returnBy?: string;
 };
 
 function orderLabel(status: string) {
@@ -311,6 +314,7 @@ export default function OrderDetailPage() {
         {fulfilment?.status === "DELIVERED" && (
           <ReturnRequestPanel
             orderId={order.id}
+            returnBy={fulfilment.returnBy}
             request={returnRequest}
             error={returnError}
             loading={returnLoading}
@@ -325,11 +329,9 @@ export default function OrderDetailPage() {
                 });
                 const body = await response.json();
                 if (!response.ok) {
-                  setReturnError(response.status === 409
-                    ? "Kjo porosi tashmë ka një kërkesë aktive ose nuk kualifikohet për kthim."
-                    : response.status === 401
-                      ? "Hyr përsëri për të kërkuar kthim."
-                      : body.error ?? "Kërkesa nuk u dërgua. Provo përsëri.");
+                  setReturnError(returnRefusalMessage(response.status, body.error) || (response.status === 401
+                    ? "Hyr përsëri për të kërkuar kthim."
+                    : body.error ?? "Kërkesa nuk u dërgua. Provo përsëri."));
                   return;
                 }
                 setReturnRequest(body as ReturnRequest);
@@ -354,12 +356,14 @@ export default function OrderDetailPage() {
 
 function ReturnRequestPanel({
   orderId,
+  returnBy,
   request,
   error,
   loading,
   onSubmit,
 }: {
   orderId: string;
+  returnBy?: string;
   request: ReturnRequest | null;
   error: string;
   loading: boolean;
@@ -367,12 +371,14 @@ function ReturnRequestPanel({
 }) {
   const [reason, setReason] = useState("");
   const [details, setDetails] = useState("");
+  const deadline = returnDeadline(returnBy);
 
   return (
     <section className="return-panel" aria-labelledby="return-heading">
       <div>
         <h2 id="return-heading">Kërko kthim</h2>
         <p>Porosia e dorëzuar mund të shqyrtohet për kthim. Ky hap nuk nis automatikisht rimbursimin.</p>
+        {deadline && !request && <p>{deadline.text}</p>}
       </div>
       {request ? (
         <div className="return-summary" role="status">
@@ -382,7 +388,7 @@ function ReturnRequestPanel({
           <span>{returnReasonLabel(request.reason)}</span>
           {request.decisionNote && <p>{request.decisionNote}</p>}
         </div>
-      ) : (
+      ) : deadline && !deadline.open ? null : (
         <form className="return-form" onSubmit={(event) => {
           event.preventDefault();
           if (reason) void onSubmit(reason, details);

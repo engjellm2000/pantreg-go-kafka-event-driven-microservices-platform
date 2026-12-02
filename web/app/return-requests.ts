@@ -30,3 +30,29 @@ export function returnStatusLabel(status: string) {
     RECEIVED: "Produkti u pranua",
   } as Record<string, string>)[status] ?? status;
 }
+
+/** Fulfilment's error when the 14-day return window has passed. */
+export const returnWindowClosedError = "the return window has closed";
+
+const deadlineFormat = new Intl.DateTimeFormat("sq-AL", { dateStyle: "medium", timeStyle: "short" });
+
+/**
+ * The return deadline (fulfilment's `returnBy`: 14 days after the order's
+ * last delivery) as an Albanian sentence, and whether it is still open.
+ * Null when there is no deadline yet.
+ */
+export function returnDeadline(returnBy: string | undefined, now = Date.now()) {
+  const deadline = returnBy ? Date.parse(returnBy) : Number.NaN;
+  if (Number.isNaN(deadline)) return null;
+  const when = deadlineFormat.format(new Date(deadline));
+  return now < deadline
+    ? { open: true, text: `Mund të kërkosh kthim deri më ${when}.` }
+    : { open: false, text: `Afati 14-ditor për kthim mbaroi më ${when}.` };
+}
+
+/** The message for a refused return request. */
+export function returnRefusalMessage(status: number, error?: string) {
+  if (status === 409 && error === returnWindowClosedError) return "Afati 14-ditor për kthim ka kaluar.";
+  if (status === 409) return "Kjo porosi tashmë ka një kërkesë aktive ose nuk kualifikohet për kthim.";
+  return "";
+}

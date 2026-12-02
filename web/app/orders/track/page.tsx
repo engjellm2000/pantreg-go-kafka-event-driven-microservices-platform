@@ -10,7 +10,9 @@ import { cn } from "@/lib/cn";
 import { getGuestOrderTracking } from "../../cart-provider";
 import { formatPrice } from "../../format-price";
 import { OrderLineList, orderDate, type OrderLine } from "../../order-lines";
-import { returnReasonLabel, returnReasons, returnStatusLabel, type ReturnRequest } from "../../return-requests";
+import {
+  returnDeadline, returnReasonLabel, returnReasons, returnRefusalMessage, returnStatusLabel, type ReturnRequest,
+} from "../../return-requests";
 
 type TrackedOrder = {
   id: string;
@@ -31,7 +33,7 @@ type OrderDocument = {
   currency: string;
 };
 
-type LinkedReturn = { delivered: boolean; request: ReturnRequest | null };
+type LinkedReturn = { delivered: boolean; returnBy?: string; request: ReturnRequest | null };
 
 /**
  * Whether a link token says it opens the order's invoices, credit notes and
@@ -324,8 +326,9 @@ export default function GuestOrderTrackingPage() {
               {linkedReturn?.delivered && (
                 <GuestReturn
                   token={linkToken}
+                  returnBy={linkedReturn.returnBy}
                   request={linkedReturn.request}
-                  onRequested={(request) => setLinkedReturn({ delivered: true, request })}
+                  onRequested={(request) => setLinkedReturn({ ...linkedReturn, request })}
                 />
               )}
               <div className="border-t border-line px-5 py-3">
@@ -358,8 +361,9 @@ export default function GuestOrderTrackingPage() {
 }
 
 /** The return request of a delivered order, opened from a documents link. */
-function GuestReturn({ token, request, onRequested }: {
+function GuestReturn({ token, returnBy, request, onRequested }: {
   token: string;
+  returnBy?: string;
   request: ReturnRequest | null;
   onRequested: (request: ReturnRequest) => void;
 }) {
@@ -367,6 +371,7 @@ function GuestReturn({ token, request, onRequested }: {
   const [details, setDetails] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const deadline = returnDeadline(returnBy);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -380,11 +385,10 @@ function GuestReturn({ token, request, onRequested }: {
         body: JSON.stringify({ reason, details }),
       });
       if (!response.ok) {
-        setError(response.status === 409
-          ? "Kjo porosi tashmë ka një kërkesë aktive ose nuk kualifikohet për kthim."
-          : response.status === 404
-            ? "Lidhja nuk është më e vlefshme. Na kontakto për kthimin."
-            : "Kërkesa nuk u dërgua. Provo përsëri.");
+        const body = await response.json().catch(() => ({})) as { error?: string };
+        setError(returnRefusalMessage(response.status, body.error) || (response.status === 404
+          ? "Lidhja nuk është më e vlefshme. Na kontakto për kthimin."
+          : "Kërkesa nuk u dërgua. Provo përsëri."));
         return;
       }
       onRequested(await response.json() as ReturnRequest);
@@ -408,9 +412,14 @@ function GuestReturn({ token, request, onRequested }: {
           <p className="mt-2 text-muted">{returnReasonLabel(request.reason)}{request.details ? ` · ${request.details}` : ""}</p>
           {request.decisionNote && <p className="mt-1 text-ink">{request.decisionNote}</p>}
         </div>
+      ) : deadline && !deadline.open ? (
+        <p className="mt-2 text-[13.5px] text-muted">{deadline.text} Për pyetje, na shkruaj te support@shopclass.al.</p>
       ) : (
         <form onSubmit={submit} className="mt-3 space-y-3">
-          <p className="text-[13px] text-muted">Porosia e dorëzuar mund të shqyrtohet për kthim. Ky hap nuk nis automatikisht rimbursimin.</p>
+          <p className="text-[13px] text-muted">
+            Porosia e dorëzuar mund të shqyrtohet për kthim. Ky hap nuk nis automatikisht rimbursimin.
+            {deadline ? ` ${deadline.text}` : ""}
+          </p>
           <Field label="Arsyeja e kthimit" htmlFor="guest-return-reason">
             <NativeSelect
               id="guest-return-reason"
