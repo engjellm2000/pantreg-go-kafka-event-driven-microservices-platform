@@ -96,6 +96,7 @@ func reservationExpiryContext(ctx context.Context) (context.Context, context.Can
 }
 
 func main() {
+	httpx.RefuseDevelopmentSecrets()
 	ctx, stop := httpx.NewSignalContext()
 	defer stop()
 	db := connect(ctx, requiredEnv("DATABASE_URL"))

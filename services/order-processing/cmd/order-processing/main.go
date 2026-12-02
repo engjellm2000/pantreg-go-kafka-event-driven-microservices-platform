@@ -28,6 +28,7 @@ var migrations embed.FS
 type app struct{ db *pgxpool.Pool }
 
 func main() {
+	httpx.RefuseDevelopmentSecrets()
 	ctx, stop := httpx.NewSignalContext()
 	defer stop()
 	db := connect(ctx)

@@ -42,6 +42,7 @@ type app struct {
 }
 
 func main() {
+	httpx.RefuseDevelopmentSecrets()
 	ctx, stop := httpx.NewSignalContext()
 	defer stop()
 	db, err := dbx.NewPool(ctx, required("DATABASE_URL"))

@@ -42,6 +42,10 @@ const (
 // Signer refuses to use it when RequireProductionKey is set.
 const DevelopmentSeed = "c2hvcGNsYXNzLWRldmVsb3BtZW50LW9ubHkta2V5ISE="
 
+// DevelopmentVerifyKey is the public half of DevelopmentSeed (.env.example).
+// A service that trusts it would accept tokens anyone can sign.
+const DevelopmentVerifyKey = "33g3xkGl1sAAsBtO1SmQIyaAB/J9Oe8aALpprWshxPA="
+
 // Claims is the identity asserted by the gateway.
 type Claims struct {
 	Subject   string `json:"sub"`

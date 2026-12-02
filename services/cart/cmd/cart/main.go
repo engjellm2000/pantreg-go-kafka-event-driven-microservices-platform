@@ -45,6 +45,7 @@ type cartCreateRequest struct {
 type cartApp struct{ db *pgxpool.Pool }
 
 func main() {
+	httpx.RefuseDevelopmentSecrets()
 	ctx, stop := httpx.NewSignalContext()
 	defer stop()
 	db := connect(ctx)

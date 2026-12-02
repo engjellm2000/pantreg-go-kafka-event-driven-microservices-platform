@@ -1,4 +1,8 @@
 x-metrics-env: &metrics-env
+  # The public site. When it is https every service refuses to start with a
+  # published development value (.env.example placeholders, the fallbacks
+  # here, the development principal keys): see platform/httpx/devsecrets.go.
+  APP_PUBLIC_URL: "${APP_PUBLIC_URL:-http://localhost:3000}"
   METRICS_TOKEN: ${METRICS_TOKEN:-local-metrics-token}
   # Public half of the gateway principal key; services trust identity only
   # from tokens signed with the matching private key.

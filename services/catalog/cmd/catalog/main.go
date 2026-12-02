@@ -141,6 +141,7 @@ type catalog struct{ db *pgxpool.Pool }
 const maxEstimatedDeliveryBusinessDays = 60
 
 func main() {
+	httpx.RefuseDevelopmentSecrets()
 	ctx, stop := httpx.NewSignalContext()
 	defer stop()
 	db := connect(ctx, requiredEnv("DATABASE_URL"))

@@ -119,6 +119,7 @@ type service struct{ db *pgxpool.Pool }
 var statusRank = map[string]int{"AWAITING_PAYMENT": 0, "READY": 1, "DISPATCHED": 2, "IN_TRANSIT": 3, "DELIVERED": 4, "CANCELLED": 5}
 
 func main() {
+	httpx.RefuseDevelopmentSecrets()
 	ctx, stop := httpx.NewSignalContext()
 	defer stop()
 	db := connect(ctx)

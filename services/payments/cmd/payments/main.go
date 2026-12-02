@@ -58,6 +58,7 @@ func boundedTransactionContext(ctx context.Context) (context.Context, context.Ca
 }
 
 func main() {
+	httpx.RefuseDevelopmentSecrets()
 	c, stop := httpx.NewSignalContext()
 	defer stop()
 	d := connect(c, env("DATABASE_URL"))

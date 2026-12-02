@@ -108,6 +108,7 @@ func pricingCallContext(ctx context.Context) (context.Context, context.CancelFun
 }
 
 func main() {
+	httpx.RefuseDevelopmentSecrets()
 	ctx, stop := httpx.NewSignalContext()
 	defer stop()
 	db := connect(ctx)

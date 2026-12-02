@@ -66,6 +66,7 @@ func scanInvoice(row interface{ Scan(...any) error }) (invoice, error) {
 type app struct{ db *pgxpool.Pool }
 
 func main() {
+	httpx.RefuseDevelopmentSecrets()
 	ctx, stop := httpx.NewSignalContext()
 	defer stop()
 	db, err := dbx.NewPool(ctx, required("DATABASE_URL"))

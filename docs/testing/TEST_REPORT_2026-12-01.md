@@ -633,7 +633,7 @@ Order emails were already sent for every step: placed (with items), confirmed, p
 | # | Finding | Severity | Status |
 |---|---|---|---|
 | 1 | Working link tokens were stored in traces | Medium | **Fixed** |
-| 2 | The public example secret is not refused in production | Low (deployment) | Follow-up, applies to every secret |
+| 2 | The public example secret is not refused in production | Low (deployment) | **Fixed** for every secret (next section) |
 | 3 | A single link cannot be revoked; rotating the secret ends all links | Low | Accepted |
 | 4 | Stored email bodies contain working links | Low | Accepted |
 | 5 | The link stays in the browser's history | Info | Accepted |
@@ -664,6 +664,33 @@ Order emails were already sent for every step: placed (with items), confirmed, p
   - returns: no customer or operator IDs. The order comes from the link, never from the request body.
 - **Caching and referrer:** every response is `no-store`. The storefront checks the token's shape before proxying and sends no cookies. `Referrer-Policy: strict-origin-when-cross-origin` keeps the link from going to other sites.
 - **Abuse:** these routes have no gateway rate limit. A token cannot be guessed, and invalid tokens are rejected before any database access. Return requests need a documents link, allow one active request per order, and are limited to 14 days after delivery and to 16 KiB bodies.
+
+## Published development secrets refused in production
+
+**Fix for review finding 2, for every secret.** `.env.example` holds the following development values, all public:
+- `development-only-…` placeholders: database and Redis passwords (also inside the database and Redis URLs), the gateway secret, the password pepper, the payment webhook secret, the order link secret and the metrics token;
+- the development principal key pair;
+- compose's own `METRICS_TOKEN` fallback, `local-metrics-token`.
+
+Only the gateway's signing key was refused in production. A deployment that kept any other value handed it to anyone who has read the repository: forging order links or principal tokens, signing webhooks, reading the metrics endpoint.
+- **The guard:** every service's `main` now starts with `httpx.RefuseDevelopmentSecrets()`, before migrations or connections. When `APP_PUBLIC_URL` is https, the service refuses to start if any variable in its environment contains `development-only` or equals a published value.
+  - The check covers the whole environment, so a secret added later is covered without changes.
+  - The error names the variables, never their values.
+- **Production signal:** the same one the gateway already used for its key. `APP_PUBLIC_URL` is now in the shared compose block (`x-metrics-env`), so all 21 services that use it see it, not only the five that had it.
+- **Local development is unaffected:** on http, nothing is refused.
+- **Documentation:** the published verify key is now a constant (`principal.DevelopmentVerifyKey`) next to the seed, and `.env.example` says at the top that its values block a production start.
+
+**Tests:**
+- `TestDevelopmentSecrets`:
+  - on https, each kind is flagged: a marker, a mixed-case marker in a database URL, the metrics fallback, and both principal keys;
+  - real values and non-secrets are not;
+  - nothing is flagged on http, empty or blank `APP_PUBLIC_URL`, and an uppercase `HTTPS` counts as production.
+- `TestEnvExamplePlaceholdersAreRecognised` reads `.env.example` and fails if any secret-like variable (secret, password, pepper, token, key, database or Redis URL) has a value the guard would let through on https. A new placeholder must stay recognisable.
+- **Live**, all 20 images rebuilt:
+  - `docker compose run orders` with `APP_PUBLIC_URL=https://…` and this machine's environment exited at once with "refusing to start: DATABASE_URL, METRICS_TOKEN hold published development values". No values were printed.
+  - With those two replaced by non-development values, the guard passed, and the service then stopped at the database login, as expected for an invented password.
+  - The normal http stack starts as before.
+- Full race and integration suite (32 packages), smoke and all 28 E2E steps pass.
 
 ## Load harness: failures by reason (done)
 

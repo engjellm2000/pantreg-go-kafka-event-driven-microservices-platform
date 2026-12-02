@@ -37,6 +37,7 @@ type balance struct {
 type service struct{ db *pgxpool.Pool }
 
 func main() {
+	httpx.RefuseDevelopmentSecrets()
 	ctx, stop := httpx.NewSignalContext()
 	defer stop()
 	db := connect(ctx)
