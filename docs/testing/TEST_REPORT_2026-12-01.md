@@ -325,7 +325,23 @@ Mixed load runs had reported checkout→CONFIRMED p50 of 17–35 s. That looked 
 | Steady 40/s | 7.0 s / 10.8 s | 715 ms |
 | Burst, 83/s for 7 s | 18.3 s / 22.9 s | 2.9 s |
 
-Saga times are measured by polling every second, so 1.0 s means "confirmed by the first poll". **Up to about 20 orders/s, orders confirm within a second.** Queueing starts around 30–40 orders/s, which is the capacity of the orders consumers on this host. More partitions and workers for the orders topics would raise it, but they compete for the same orders-db. No change was made.
+Saga times are measured by polling every second, so 1.0 s means "confirmed by the first poll". **Up to about 20 orders/s, orders confirm within a second.** Queueing starts around 30–40 orders/s.
+
+**What sets the 30–40 orders/s ceiling: this machine, not the orders code.** Investigated before changing anything. Raising partitions cannot be undone on existing topics, and more workers only add concurrency.
+
+- **Harness polling ruled out.** Shoppers polling `GET /v1/orders` every second versus every 10 s, in interleaved runs at 40/s, made no consistent difference: orders consumer wait p50 was 1,368 vs 439 ms, then 567 vs 775 ms.
+- **No component saturated.** CPU sampled during 40/s traffic, after setup, with a prebuilt load generator:
+  - The orders service used 44% of one core and orders-db 41%.
+  - All containers together used 574% of 800%: services 287%, databases 218%, Jaeger 33%, Kafka 22%. Docker Desktop's own overhead comes on top.
+- **Disk sync is fast in isolation.** `pg_test_fsync` measures about 1 ms per sync (fdatasync, 930 µs) when the machine is quiet.
+- **Commits are slow under load.** Orders-db commits take about 20 ms, because roughly 18 Postgres instances, Kafka, Jaeger and 20 services share one virtual disk and 8 vCPUs. Orders commits most often (6 transactions per order), so its queues fill first.
+- **Variance.** Identical 40/s runs varied from 7 s to 37 s saga p50.
+
+No change was made. A meaningful capacity figure needs production-like hardware: separate database hosts and the load generator off the box. On this machine, tune and compare at 10–20 orders/s, where results are stable.
+
+**Measurement notes:**
+- `go run ./tests/load` compiles first and uses about 4 cores for several seconds; build it once for repeated runs (`GOOS=linux go build -o loadgen ./tests/load`).
+- Setup registers every customer with Argon2 password hashing: about 23 s and 2 cores for 300 customers. Sample resource use only after the `setup:` lines.
 
 **Email delivery.** Notifications sent at most 20 emails per 3 s, one SMTP session at a time, so a burst left thousands of order emails queued for minutes or hours.
 - The sender now keeps draining while batches come back full.
