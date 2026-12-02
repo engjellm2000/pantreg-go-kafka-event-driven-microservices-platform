@@ -7,5 +7,16 @@ tmp/
 .playwright-mcp/
 *.exe
 *.tsbuildinfo
-.impeccable/hook.cache.json
-web/.impeccable/hook.cache.json
+# Local tool state: Claude Code, design tool, browser automation captures
+.claude/
+.impeccable/
+web/.impeccable/
+docs/captures/
+
+# Screenshots belong in docs/ (e.g. docs/ui-redesign), not the repository root
+/*.png
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db
