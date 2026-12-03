@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { ImageOff } from "@/components/icons";
 import { formatPrice } from "./format-price";
 import { safeProductImageUrls } from "./product-images";
+import styles from "./order-lines.module.css";
 
 export type OrderLine = {
   productId: string;
@@ -52,16 +53,16 @@ export function OrderLineThumbnail({ productId, size = 56 }: { productId: string
   }, [productId]);
   return (
     <span
-      className="relative grid shrink-0 place-items-center overflow-hidden rounded-md border border-line bg-white"
+      className={styles.thumbnail}
       style={{ width: size, height: size }}
       aria-hidden="true"
     >
       {image ? (
-        <Image src={image} alt="" fill sizes={`${size}px`} className="object-contain p-1" unoptimized />
+        <Image src={image} alt="" fill sizes={`${size}px`} className={styles.thumbnailImage} unoptimized />
       ) : image === null ? (
-        <ImageOff className="size-5 text-line-strong" />
+        <ImageOff className={styles.thumbnailIcon} />
       ) : (
-        <span className="size-full animate-pulse bg-canvas" />
+        <span className={styles.thumbnailLoading} />
       )}
     </span>
   );
@@ -76,20 +77,20 @@ export function orderDate(value?: string) {
 
 export function OrderLineList({ lines, currency }: { lines: OrderLine[]; currency: string }) {
   return (
-    <ul className="divide-y divide-line">
+    <ul className={styles.lines}>
       {lines.map((line) => (
-        <li key={line.productId} className="flex items-center gap-3 py-3">
+        <li key={line.productId} className={styles.line}>
           <OrderLineThumbnail productId={line.productId} />
-          <span className="min-w-0 flex-1">
-            <Link href={`/products/${encodeURIComponent(line.productId)}`} className="line-clamp-2 text-[14px] font-medium text-ink hover:text-brand-700 hover:underline">
+          <span className={styles.lineBody}>
+            <Link href={`/products/${encodeURIComponent(line.productId)}`} className={styles.lineName}>
               {line.name || line.productId}
             </Link>
-            <span className="block text-[12.5px] text-muted">
+            <span className={styles.lineMeta}>
               {line.quantity} × {formatPrice(line.unitPriceMinor, currency)}
               {line.merchantName ? ` · ${line.merchantName}` : ""}
             </span>
           </span>
-          <span className="tabular shrink-0 text-[14px] font-semibold text-ink">{formatPrice(line.unitPriceMinor * line.quantity, currency)}</span>
+          <span className={styles.lineTotal}>{formatPrice(line.unitPriceMinor * line.quantity, currency)}</span>
         </li>
       ))}
     </ul>

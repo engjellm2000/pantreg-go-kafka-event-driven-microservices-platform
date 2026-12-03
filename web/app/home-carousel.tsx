@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight } from "@/components/icons";
 import { Children, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import styles from "./home-carousel.module.css";
 
 /**
  * Horizontal shelf on native scrolling with CSS scroll-snap: swipe and
@@ -14,7 +15,7 @@ export default function HomeCarousel({
   id,
   label,
   children,
-  slideClassName = "basis-[46%] sm:basis-[31%] lg:basis-[23.5%] xl:basis-[19%]",
+  slideClassName = styles.slideSize,
 }: {
   id: string;
   label: string;
@@ -70,15 +71,15 @@ export default function HomeCarousel({
   };
 
   return (
-    <div className="relative" role="region" aria-label={label} aria-roledescription="karusel">
+    <div className={styles.carousel} role="region" aria-label={label} aria-roledescription="karusel">
       <div
         ref={trackRef}
         id={`${id}-track`}
-        className="-ml-3 flex snap-x snap-mandatory items-stretch overflow-x-auto overscroll-x-contain [scrollbar-width:none] sm:-ml-4 [&::-webkit-scrollbar]:hidden"
+        className={styles.track}
       >
         {slides.map((slide, index) => (
           <div
-            className={cn("min-w-0 shrink-0 grow-0 snap-start pl-3 sm:pl-4 [&>*]:h-full", slideClassName)}
+            className={cn(styles.slide, slideClassName)}
             key={index}
             role="group"
             aria-roledescription="rrëshqitje"
@@ -91,24 +92,24 @@ export default function HomeCarousel({
       {slides.length > 1 && (
         <>
           <button
-            className="absolute -left-3 top-[38%] z-10 hidden size-10 -translate-y-1/2 place-items-center rounded-full border border-line bg-surface text-ink shadow-raised transition-opacity hover:bg-canvas disabled:pointer-events-none disabled:opacity-0 md:grid"
+            className={styles.arrowPrev}
             type="button"
             aria-label={`Më parë: ${label}`}
             aria-controls={`${id}-track`}
             disabled={!canPrev}
             onClick={() => step(-1)}
           >
-            <ChevronLeft className="size-5" aria-hidden="true" />
+            <ChevronLeft className={styles.arrowIcon} aria-hidden="true" />
           </button>
           <button
-            className="absolute -right-3 top-[38%] z-10 hidden size-10 -translate-y-1/2 place-items-center rounded-full border border-line bg-surface text-ink shadow-raised transition-opacity hover:bg-canvas disabled:pointer-events-none disabled:opacity-0 md:grid"
+            className={styles.arrowNext}
             type="button"
             aria-label={`Më pas: ${label}`}
             aria-controls={`${id}-track`}
             disabled={!canNext}
             onClick={() => step(1)}
           >
-            <ChevronRight className="size-5" aria-hidden="true" />
+            <ChevronRight className={styles.arrowIcon} aria-hidden="true" />
           </button>
         </>
       )}
@@ -128,12 +129,12 @@ export function SectionHeading({
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-4 flex items-end justify-between gap-4">
-      <div className="min-w-0">
-        <h2 id={id} className="text-xl font-bold tracking-tight text-ink sm:text-[22px]">{title}</h2>
-        {description && <p className="mt-0.5 text-[13.5px] text-muted">{description}</p>}
+    <div className={styles.heading}>
+      <div className={styles.headingText}>
+        <h2 id={id} className={styles.title}>{title}</h2>
+        {description && <p className={styles.description}>{description}</p>}
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && <div className={styles.action}>{action}</div>}
     </div>
   );
 }

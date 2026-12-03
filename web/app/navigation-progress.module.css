@@ -1,0 +1,13 @@
+.bar {
+  pointer-events: none;
+  position: fixed;
+  inset-inline: 0px;
+  top: 0px;
+  z-index: 70;
+  height: 3px;
+}
+.fill {
+  height: 100%;
+  background-color: var(--color-cta-600);
+  box-shadow: 0 0 8px rgb(201 79 32/0.6);
+}

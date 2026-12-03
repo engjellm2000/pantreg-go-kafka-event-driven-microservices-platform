@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Check } from "@/components/icons";
 import { cn } from "@/lib/cn";
+import styles from "./checkout-steps.module.css";
 
 const steps = [
   { label: "Shporta", href: "/cart" },
@@ -12,7 +13,7 @@ const steps = [
 export default function CheckoutSteps({ current }: { current: 1 | 2 | 3 }) {
   return (
     <nav aria-label="Hapat e porosisë">
-      <ol className="flex items-center gap-2 text-[13px] sm:gap-3">
+      <ol className={styles.steps}>
         {steps.map((step, index) => {
           const number = index + 1;
           const done = number < current;
@@ -21,25 +22,25 @@ export default function CheckoutSteps({ current }: { current: 1 | 2 | 3 }) {
             <>
               <span
                 className={cn(
-                  "tabular grid size-6 shrink-0 place-items-center rounded-full text-[12px] font-bold",
-                  done && "bg-success-600 text-white",
-                  active && "bg-brand-700 text-white",
-                  !done && !active && "border border-line-strong bg-surface text-muted",
+                  styles.marker,
+                  done && styles.markerDone,
+                  active && styles.markerCurrent,
+                  !done && !active && styles.markerUpcoming,
                 )}
                 aria-hidden="true"
               >
-                {done ? <Check className="size-3.5" strokeWidth={3} /> : number}
+                {done ? <Check className={styles.markerIcon} strokeWidth={3} /> : number}
               </span>
-              <span className={cn("whitespace-nowrap", active ? "font-semibold text-ink" : "text-muted", !active && "hidden sm:inline")}>{step.label}</span>
+              <span className={cn(styles.label, active ? styles.labelCurrent : styles.labelOther, !active && styles.labelWide)}>{step.label}</span>
             </>
           );
           return (
-            <li key={step.label} className="flex items-center gap-2 sm:gap-3" aria-current={active ? "step" : undefined}>
-              {index > 0 && <span className={cn("h-px w-6 sm:w-10", done || active ? "bg-brand-600" : "bg-line-strong")} aria-hidden="true" />}
+            <li key={step.label} className={styles.step} aria-current={active ? "step" : undefined}>
+              {index > 0 && <span className={cn(styles.connector, done || active ? styles.connectorDone : styles.connectorTodo)} aria-hidden="true" />}
               {done && step.href ? (
-                <Link href={step.href} className="flex items-center gap-2 hover:underline">{content}</Link>
+                <Link href={step.href} className={styles.stepLink}>{content}</Link>
               ) : (
-                <span className="flex items-center gap-2">{content}</span>
+                <span className={styles.stepContent}>{content}</span>
               )}
             </li>
           );

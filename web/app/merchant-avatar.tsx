@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useState } from "react";
 import { safeProductImageUrls } from "./product-images";
+import styles from "./merchant-avatar.module.css";
 
 export default function MerchantAvatar({
   name,
@@ -18,13 +19,13 @@ export default function MerchantAvatar({
   const initials = name.trim().slice(0, 2).toLocaleUpperCase("sq") || "SC";
 
   return (
-    <span className="absolute inset-0 grid place-items-center bg-brand-50 text-[15px] font-bold text-brand-800">
+    <span className={styles.fallback}>
       {safeImageUrl && failedImageUrl !== safeImageUrl ? (
         <Image
           src={safeImageUrl}
           alt={decorative ? "" : `Fotografia e profilit për ${name}`}
           fill
-          className="object-cover"
+          className={styles.image}
           sizes="(max-width: 640px) 112px, 144px"
           unoptimized
           onError={() => setFailedImageUrl(safeImageUrl)}

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Alert, Badge, Field, Input } from "@/components/ui/primitives";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import styles from "./security-panel.module.css";
 
 type Me = { email: string; mfaEnabled?: boolean; mfaRequired?: boolean };
 
@@ -94,11 +95,11 @@ export function SecurityPanel() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Llogaria nuk u fshi."); }
   }
 
-  const card = "rounded-lg border border-line p-5";
+  const card = styles.panel;
   const cardTitle = (icon: React.ReactNode, title: string, badge?: React.ReactNode) => (
-    <div className="flex flex-wrap items-center gap-3">
-      <span className="grid size-10 place-items-center rounded-full bg-brand-50 text-brand-700 [&_svg]:size-5" aria-hidden="true">{icon}</span>
-      <h3 className="text-[15.5px] font-semibold text-ink">{title}</h3>
+    <div className={styles.panelHeader}>
+      <span className={styles.panelIcon} aria-hidden="true">{icon}</span>
+      <h3 className={styles.panelTitle}>{title}</h3>
       {badge}
     </div>
   );
@@ -110,7 +111,7 @@ export function SecurityPanel() {
         <p className="account-panel-lead">Mbro llogarinë dhe menaxho të dhënat që ruajmë për ty.</p>
       </div>
     </div>
-    <div className="space-y-4">
+    <div className={styles.form}>
       {message && <Alert tone="success" role="status"><CheckCircle2 aria-hidden="true" />{message}</Alert>}
       {error && <Alert tone="danger" role="alert"><AlertCircle aria-hidden="true" />{error}</Alert>}
       {me?.mfaRequired && (
@@ -121,36 +122,36 @@ export function SecurityPanel() {
         {cardTitle(<Smartphone />, "Verifikimi me dy hapa", me?.mfaEnabled
           ? <Badge tone="success">Aktiv</Badge>
           : <Badge tone="neutral">Jo aktiv</Badge>)}
-        <div className="mt-4 text-[14px] text-ink-soft">
+        <div className={styles.text}>
           {me?.mfaEnabled ? (
-            <form onSubmit={disable} aria-busy={busy} className="space-y-3">
+            <form onSubmit={disable} aria-busy={busy} className={styles.steps}>
               <p>Kyçja kërkon kodin 6-shifror nga aplikacioni i autentikimit.</p>
-              <Field label="Kodi aktual për ta çaktivizuar" htmlFor="mfa-disable-code" className="max-w-xs">
-                <Input id="mfa-disable-code" name="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoComplete="one-time-code" className="font-mono tracking-[0.3em]" />
+              <Field label="Kodi aktual për ta çaktivizuar" htmlFor="mfa-disable-code" className={styles.narrowField}>
+                <Input id="mfa-disable-code" name="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoComplete="one-time-code" className={styles.codeInput} />
               </Field>
               <Button type="submit" variant="danger-outline" disabled={busy}>Çaktivizo</Button>
             </form>
           ) : setup ? (
-            <form onSubmit={enable} aria-busy={busy} className="space-y-4">
-              <ol className="list-decimal space-y-1 pl-5">
+            <form onSubmit={enable} aria-busy={busy} className={styles.form}>
+              <ol className={styles.recoveryList}>
                 <li>Hap aplikacionin e autentikimit (p.sh. Google Authenticator ose Microsoft Authenticator).</li>
                 <li>Shto llogarinë me çelësin më poshtë ose me lidhjen e drejtpërdrejtë.</li>
                 <li>Shkruaj kodin 6-shifror që shfaq aplikacioni.</li>
               </ol>
-              <div className="rounded-md border border-dashed border-line-strong bg-canvas px-4 py-3">
-                <p className="text-[12.5px] text-muted">Çelësi sekret</p>
-                <code className="mt-0.5 block break-all font-mono text-[14px] font-semibold text-ink">{setup.secret}</code>
+              <div className={styles.secretBox}>
+                <p className={styles.secretLabel}>Çelësi sekret</p>
+                <code className={styles.secretValue}>{setup.secret}</code>
               </div>
-              <a className="inline-flex items-center gap-1 text-[13.5px] font-semibold text-brand-700 hover:underline" href={setup.otpauthUrl}>
+              <a className={styles.copyButton} href={setup.otpauthUrl}>
                 Hape në aplikacionin e autentikimit
               </a>
-              <Field label="Kodi 6-shifror" htmlFor="mfa-enable-code" className="max-w-xs">
-                <Input id="mfa-enable-code" name="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoComplete="one-time-code" className="font-mono tracking-[0.3em]" />
+              <Field label="Kodi 6-shifror" htmlFor="mfa-enable-code" className={styles.narrowField}>
+                <Input id="mfa-enable-code" name="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoComplete="one-time-code" className={styles.codeInput} />
               </Field>
               <Button type="submit" variant="primary" disabled={busy}>Aktivizo</Button>
             </form>
           ) : (
-            <div className="space-y-3">
+            <div className={styles.steps}>
               <p>Shto një shtresë mbrojtjeje: pas fjalëkalimit, kyçja kërkon edhe një kod nga telefoni yt.</p>
               <Button variant="primary" disabled={busy} onClick={() => void startSetup()}>
                 <ShieldCheck aria-hidden="true" /> Aktivizo verifikimin me dy hapa
@@ -162,25 +163,25 @@ export function SecurityPanel() {
 
       <section className={card} aria-label="Të dhënat e tua">
         {cardTitle(<Download />, "Të dhënat e tua")}
-        <p className="mt-3 text-[14px] text-ink-soft">Shkarko një kopje të të dhënave personale që ruajmë për llogarinë tënde, në format JSON.</p>
-        <Button variant="secondary" className="mt-4" onClick={() => void downloadExport()}>
+        <p className={styles.statusText}>Shkarko një kopje të të dhënave personale që ruajmë për llogarinë tënde, në format JSON.</p>
+        <Button variant="secondary" className={styles.actions} onClick={() => void downloadExport()}>
           <Download aria-hidden="true" /> Shkarko të dhënat (JSON)
         </Button>
       </section>
 
-      <section className="rounded-lg border border-danger-600/30 bg-danger-50/40 p-5" aria-label="Fshi llogarinë">
-        <div className="flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-full bg-danger-50 text-danger-600" aria-hidden="true"><Trash2 className="size-5" /></span>
-          <h3 className="text-[15.5px] font-semibold text-ink">Fshi llogarinë</h3>
+      <section className={styles.dangerPanel} aria-label="Fshi llogarinë">
+        <div className={styles.dangerHeader}>
+          <span className={styles.dangerIcon} aria-hidden="true"><Trash2 className={styles.dangerIconSvg} /></span>
+          <h3 className={styles.panelTitle}>Fshi llogarinë</h3>
         </div>
-        <form onSubmit={remove} aria-busy={busy} className="mt-3 space-y-4">
-          <p className="text-[14px] text-ink-soft">Të dhënat personale fshihen. Porositë dhe faturat ruhen sipas detyrimeve ligjore, por nuk lidhen më me ty. Ky veprim nuk kthehet mbrapsht.</p>
-          <div className="grid gap-4 sm:grid-cols-2">
+        <form onSubmit={remove} aria-busy={busy} className={styles.dangerBody}>
+          <p className={styles.dangerText}>Të dhënat personale fshihen. Porositë dhe faturat ruhen sipas detyrimeve ligjore, por nuk lidhen më me ty. Ky veprim nuk kthehet mbrapsht.</p>
+          <div className={styles.dangerFields}>
             <Field label="Fjalëkalimi" htmlFor="delete-password" hint="Nëse ke vendosur një.">
               <Input id="delete-password" name="password" type="password" autoComplete="current-password" />
             </Field>
             <Field label="Shkruaj DELETE për të konfirmuar" htmlFor="delete-confirm">
-              <Input id="delete-confirm" name="confirm" required autoComplete="off" className="font-mono" />
+              <Input id="delete-confirm" name="confirm" required autoComplete="off" className={styles.mono} />
             </Field>
           </div>
           <Button type="submit" variant="danger" disabled={busy}>Fshi llogarinë përgjithmonë</Button>

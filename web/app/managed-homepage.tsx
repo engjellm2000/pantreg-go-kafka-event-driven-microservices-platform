@@ -8,6 +8,7 @@ import type { HomepageConfiguration, HomepageSection } from "./homepage-content"
 import type { MerchantProfile } from "./merchant-directory";
 import { CategoryTiles, HomeHero, MerchantStrip, ProductShelf, SellerBanner } from "./home-sections";
 import { SectionHeading } from "./home-carousel";
+import styles from "./managed-homepage.module.css";
 
 type Props = {
   configuration: HomepageConfiguration;
@@ -122,27 +123,27 @@ function renderSection(
   if (section.type === "trust_points" || section.type === "shopping_guide") {
     const items = section.items ?? [];
     return (
-      <section key={section.id} aria-labelledby={`${section.id}-title`} className="rounded-xl border border-line bg-surface p-6 sm:p-8">
+      <section key={section.id} aria-labelledby={`${section.id}-title`} className={styles.section}>
         <SectionHeading
           id={`${section.id}-title`}
           title={section.title}
           description={section.description}
           action={section.type === "shopping_guide" && section.cta.label ? (
-            <Link className="text-[13.5px] font-semibold text-brand-700 hover:underline" href={section.cta.href || "/orders/track"}>{section.cta.label}</Link>
+            <Link className={styles.ctaLink} href={section.cta.href || "/orders/track"}>{section.cta.label}</Link>
           ) : undefined}
         />
         {items.length > 0 && (
-          <ol className="mt-2 grid gap-5 sm:grid-cols-3">
+          <ol className={styles.steps}>
             {items.map((item, index) => (
-              <li key={`${section.id}-item-${index}`} className="flex gap-3">
+              <li key={`${section.id}-item-${index}`} className={styles.step}>
                 {section.type === "shopping_guide" ? (
-                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-50 text-[14px] font-bold text-brand-700" aria-hidden="true">{index + 1}</span>
+                  <span className={styles.stepNumber} aria-hidden="true">{index + 1}</span>
                 ) : (
-                  <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success-600" aria-hidden="true" />
+                  <CheckCircle2 className={styles.stepCheck} aria-hidden="true" />
                 )}
                 <span>
-                  <span className="block text-[14.5px] font-semibold text-ink">{item.title}</span>
-                  <span className="block text-[13.5px] text-muted">{item.description}</span>
+                  <span className={styles.stepTitle}>{item.title}</span>
+                  <span className={styles.stepText}>{item.description}</span>
                 </span>
               </li>
             ))}
@@ -184,9 +185,9 @@ function renderSection(
   }
 
   return (
-    <section key={section.id} aria-labelledby={`${section.id}-title`} className="rounded-xl border border-line bg-surface p-6 sm:p-8">
-      <h2 id={`${section.id}-title`} className="text-xl font-bold text-ink">{section.title}</h2>
-      {section.description && <p className="mt-1 max-w-2xl text-[14.5px] text-muted">{section.description}</p>}
+    <section key={section.id} aria-labelledby={`${section.id}-title`} className={styles.section}>
+      <h2 id={`${section.id}-title`} className={styles.title}>{section.title}</h2>
+      {section.description && <p className={styles.description}>{section.description}</p>}
     </section>
   );
 }
@@ -200,11 +201,11 @@ export default function ManagedHomepage({
 }: Props) {
   const alreadyShown = new Set<string>();
   return (
-    <main className="container-page space-y-10 pb-4 pt-4 sm:space-y-12 sm:pt-6">
+    <main className={`${styles.page} container-page`}>
       {previewMode && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning-600/25 bg-warning-50 px-4 py-3 text-[13.5px] font-medium text-warning-600" role="status">
+        <div className={styles.previewBar} role="status">
           Pamje paraprake e draftit · Nuk është publikuar ende.
-          <Link className="font-semibold underline" href="/admin/landing">Kthehu te redaktori</Link>
+          <Link className={styles.previewLink} href="/admin/landing">Kthehu te redaktori</Link>
         </div>
       )}
       {configuration.sections.map((section) =>

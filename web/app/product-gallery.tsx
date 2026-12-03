@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import type { StoreProduct } from "./cart-provider";
 import ProductArtwork from "./product-artwork";
 import { safeProductImageUrls } from "./product-images";
+import styles from "./product-gallery.module.css";
 
 type ProductGalleryProps = {
   product: StoreProduct;
@@ -28,18 +29,18 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
   }
 
   return (
-    <div className="flex flex-col-reverse gap-3 md:flex-row">
+    <div className={styles.gallery}>
       {imageUrls.length > 1 && (
         <div
-          className="scrollbar-none flex gap-2 overflow-x-auto md:max-h-[560px] md:w-[72px] md:shrink-0 md:flex-col md:overflow-y-auto md:overflow-x-visible"
+          className={styles.thumbs}
           role="group"
           aria-label="Fotografitë e produktit"
         >
           {imageUrls.map((imageUrl, index) => (
             <button
               className={cn(
-                "relative size-16 shrink-0 overflow-hidden rounded-md border-2 bg-white md:size-[72px]",
-                index === activeIndex ? "border-brand-700" : "border-line hover:border-line-strong",
+                styles.thumb,
+                index === activeIndex ? styles.thumbActive : styles.thumbIdle,
               )}
               key={imageUrl}
               type="button"
@@ -52,7 +53,7 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
                 alt=""
                 fill
                 sizes="72px"
-                className="object-contain p-1"
+                className={styles.thumbImage}
                 unoptimized
                 loading="lazy"
                 onError={(event) => {
@@ -64,11 +65,11 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
         </div>
       )}
 
-      <div className="relative aspect-square min-w-0 flex-1 overflow-hidden rounded-lg border border-line bg-white">
+      <div className={styles.stage}>
         {activeImage && !imageFailed ? (
           <>
             <button
-              className={cn("absolute inset-0 block overflow-hidden", zoomed ? "cursor-zoom-out" : "cursor-zoom-in")}
+              className={cn(styles.zoomButton, zoomed ? styles.zoomOut : styles.zoomIn)}
               type="button"
               aria-label={zoomed ? "Kthe fotografinë në madhësinë normale" : "Zmadho fotografinë e produktit"}
               aria-pressed={zoomed}
@@ -88,7 +89,7 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
             >
               <Image
                 key={activeImage}
-                className="object-contain p-6 transition-transform duration-200 sm:p-10"
+                className={styles.mainImage}
                 style={{ transform: zoomed ? "scale(2)" : undefined, transformOrigin: origin }}
                 src={activeImage}
                 alt={`${product.name}, foto ${activeIndex + 1}`}
@@ -102,28 +103,28 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
                 }}
               />
             </button>
-            <span className="pointer-events-none absolute bottom-3 right-3 grid size-9 place-items-center rounded-full border border-line bg-surface/95 text-ink-soft shadow-card" aria-hidden="true">
-              {zoomed ? <ZoomOut className="size-4" /> : <ZoomIn className="size-4" />}
+            <span className={styles.zoomHint} aria-hidden="true">
+              {zoomed ? <ZoomOut className={styles.smallIcon} /> : <ZoomIn className={styles.smallIcon} />}
             </span>
             {imageUrls.length > 1 && (
               <>
                 <button
                   type="button"
-                  className="absolute left-3 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full border border-line bg-surface/95 text-ink shadow-card hover:bg-surface"
+                  className={styles.navPrev}
                   aria-label="Fotografia e mëparshme"
                   onClick={() => selectImage(activeIndex - 1)}
                 >
-                  <ChevronLeft className="size-5" aria-hidden="true" />
+                  <ChevronLeft className={styles.navIcon} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
-                  className="absolute right-3 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full border border-line bg-surface/95 text-ink shadow-card hover:bg-surface"
+                  className={styles.navNext}
                   aria-label="Fotografia tjetër"
                   onClick={() => selectImage(activeIndex + 1)}
                 >
-                  <ChevronRight className="size-5" aria-hidden="true" />
+                  <ChevronRight className={styles.navIcon} aria-hidden="true" />
                 </button>
-                <span className="tabular absolute bottom-3 left-3 rounded-full bg-ink/75 px-2.5 py-1 text-[12px] font-medium text-white" aria-live="polite">
+                <span className={styles.counter} aria-live="polite">
                   {activeIndex + 1} / {imageUrls.length}
                 </span>
               </>
@@ -132,7 +133,7 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
         ) : (
           <>
             <ProductArtwork product={product} large illustrativeOnly />
-            {imageFailed && <p className="absolute inset-x-0 bottom-4 text-center text-[13px] text-muted" role="status">Fotografia nuk u ngarkua.</p>}
+            {imageFailed && <p className={styles.failed} role="status">Fotografia nuk u ngarkua.</p>}
           </>
         )}
       </div>

@@ -806,6 +806,40 @@ Stage 3 rewrites every class name, and a mistake there only shows up on screen. 
 - The browser's install prompt arrives at a random moment and showed the "Instalo aplikacionin" button on one build only. It is now swallowed before the page sees it.
 - The first mobile page hung: it waited for lazy images in a carousel's off-screen slides, which never load. That wait now stops after 5 s.
 
+## Storefront without Tailwind (stage 3)
+
+The storefront's styling is now plain CSS. The only runtime dependencies are `next`, `react` and `react-dom`; `tailwindcss`, `@tailwindcss/postcss`, `tailwind-merge` and the PostCSS config are gone.
+
+**How it is organised:**
+- **CSS Modules:** each component has its stylesheet beside it (`product-card.tsx` → `product-card.module.css`): 50 modules with meaningful class names (`styles.priceLine`, `styles.sellerCard`).
+- **Tokens:** design tokens are custom properties in `app/tokens.css`: colours, type scale, radii, shadows and animations.
+- **Global CSS:** `app/globals.css` holds the reset, the page base and two global helpers, `sr-only` and `container-page`.
+- **Semantic classes:** `app/components.css` keeps the semantic classes the account, order, seller and admin screens use, now written out as plain CSS.
+- **Overrides:** cascade layers take over from `tailwind-merge`.
+  - Shared components (everything in `components/ui`, plus any component that takes a `className` from its parent) sit in the `ui` layer.
+  - Page modules are unlayered, so a class a page passes to a shared component wins.
+  - Every layered module repeats the layer order, so it holds whichever stylesheet loads first.
+- **`cn()`:** now a plain join; `variants()` is unchanged.
+
+**How it was converted:** a one-off script asked Tailwind itself for the CSS of each class list, then rewrote it as readable CSS. It flattened nesting, resolved Tailwind's internal `--tw-*` variables and turned spacing arithmetic into plain values. The script was removed with Tailwind. I named every class by hand. The few cases it flagged, where one state only changed a variable another state uses, were written by hand: the red focus ring on invalid fields, and the coloured rings of status pills.
+
+**Visual diff against the Tailwind build** (stage 2's check, all pages, signed in as admin so seller and admin are included):
+- **Final result:** all 26 screenshots match the Tailwind build exactly, with 0 changed pixels.
+  - 23 matched on the full run.
+  - Home and merchants differed only in their merchants list. Admin sign-in creates a test merchant partway through, so the two builds' page caches held different lists. A recheck with fresh caches matched all 4.
+- **First checkpoint:** every page differed. When a shared component's stylesheet loaded before `globals.css`, the `ui` layer ranked below the reset, which removed the header's borders and the navigation's padding. Fixed by repeating the layer order in each layered module.
+- **Second checkpoint:** 18 of 22 matched. A class named `group` collided with the global `group` marker that `group-hover` styles use, and its border radius leaked onto every card. Renamed, and the name is now reserved.
+
+**Found and fixed along the way:**
+- "Lidhja u rikthye." (connection restored) flashed for 3 s after every page load, not only after a reconnect. It now shows only after the browser goes back online. The visual diff waits 3.5 s before capturing, so older builds compare cleanly.
+- The E2E read brand names and the order reference through Tailwind class names. It now reads them from the markup structure and the "Referenca e porosisë" label.
+
+**Found, not changed here:** selects never showed their dropdown arrow. The Tailwind class for the arrow image had spaces inside its URL, so it was never generated. The conversion keeps the arrow-less look, so the screenshots stay comparable.
+
+**CSS size (gzip, per page):** 22.6 KB, up from 14.9 KB. Plain CSS repeats declarations that utility classes shared. Every page still loads its CSS in one go, from 2 to 4 files.
+
+**Tests:** typecheck, lint, 27 web unit tests, the production build and all 30 E2E steps pass.
+
 ## How to rerun
 
 ```powershell

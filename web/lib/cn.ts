@@ -1,5 +1,3 @@
-import { twMerge } from "tailwind-merge";
-
 export type ClassValue = string | number | bigint | boolean | null | undefined | ClassValue[] | { [className: string]: unknown };
 
 /** Joins class names, skipping falsy values; objects contribute their truthy keys. */
@@ -17,12 +15,12 @@ function join(values: ClassValue[]): string {
 }
 
 /**
- * Class names for an element. tailwind-merge lets a later class win over a
- * conflicting earlier one (a page's h-12 over a button's h-10); it leaves
- * with Tailwind.
+ * Class names for an element. Where a parent passes classes to a shared
+ * component, the parent wins through the cascade: shared components keep
+ * their CSS Modules in the "ui" layer, page modules are unlayered.
  */
 export function cn(...inputs: ClassValue[]) {
-  return twMerge(join(inputs));
+  return join(inputs);
 }
 
 type VariantMap = Record<string, Record<string, string>>;

@@ -1,0 +1,16 @@
+.rating {
+  display: flex;
+  height: 18px;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 12.5px;
+}
+.average {
+  font-weight: 600;
+  color: var(--color-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.count {
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}

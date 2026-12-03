@@ -1,0 +1,41 @@
+.artwork {
+  position: absolute;
+  inset: 0px;
+  background-color: var(--color-white);
+}
+.imageLarge {
+  object-fit: contain;
+  padding: 1rem;
+}
+@media (width >= 40rem) {
+  .imageLarge {
+    padding: 2rem;
+  }
+}
+.imageSmall {
+  object-fit: contain;
+  padding: 0.75rem;
+}
+.placeholder {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: var(--color-canvas);
+  color: var(--color-line-strong);
+}
+.placeholderIconLarge {
+  width: 3rem;
+  height: 3rem;
+}
+.placeholderIconSmall {
+  width: 2rem;
+  height: 2rem;
+}
+.placeholderText {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-muted);
+}

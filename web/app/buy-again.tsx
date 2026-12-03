@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { useCart, type StoreProduct } from "./cart-provider";
 import { clientProduct } from "./client-product";
 import type { OrderLine } from "./order-lines";
+import styles from "./buy-again.module.css";
 
 function isProduct(value: unknown): value is StoreProduct {
   if (!value || typeof value !== "object") return false;
@@ -64,7 +65,7 @@ export default function BuyAgainButton({ lines, className }: { lines: OrderLine[
       disabled={busy || lines.length === 0}
       className={cn("outline-button", className)}
     >
-      <RotateCw className={cn("size-4", busy && "animate-spin")} aria-hidden="true" />
+      <RotateCw className={cn(styles.icon, busy && styles.spinning)} aria-hidden="true" />
       {busy ? "Po shtohet…" : "Blej përsëri"}
     </button>
   );

@@ -9,6 +9,7 @@ import { formatPrice } from "./format-price";
 import ProductArtwork from "./product-artwork";
 import CardRating from "./card-rating";
 import { clientProduct } from "./client-product";
+import styles from "./product-card.module.css";
 
 export function discountPercent(product: Pick<StoreProduct, "priceMinor" | "compareAtPriceMinor">) {
   const compareAt = product.compareAtPriceMinor;
@@ -33,12 +34,12 @@ export function ProductPriceLine({
 }) {
   const discount = discountPercent(product);
   return (
-    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-      <span className={cn("tabular font-bold tracking-tight", discount ? "text-cta-700" : "text-ink", size === "lg" ? "text-[30px] leading-9" : "text-[18px] leading-6")}>
+    <div className={styles.priceLine}>
+      <span className={cn(styles.price, discount ? styles.priceDeal : styles.priceRegular, size === "lg" ? styles.priceLarge : styles.priceSmall)}>
         {formatPrice(product.priceMinor, product.currency)}
       </span>
       {discount > 0 && product.compareAtPriceMinor && (
-        <span className={cn("tabular text-muted line-through", size === "lg" ? "text-base" : "text-[13px]")}>
+        <span className={cn(styles.compareAt, size === "lg" ? styles.compareAtLarge : styles.compareAtSmall)}>
           <span className="sr-only">Çmimi i mëparshëm </span>
           {formatPrice(product.compareAtPriceMinor, product.currency)}
         </span>
@@ -64,47 +65,47 @@ export default function ProductCard({
   const delivery = deliveryEstimateLabel(product);
 
   return (
-    <article className={cn("group relative flex min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-surface transition-shadow hover:shadow-raised", className)}>
-      <div className="relative aspect-square border-b border-line">
-        <Link href={href} className="absolute inset-0" tabIndex={-1} aria-hidden="true">
+    <article className={cn(`${styles.card} group`, className)}>
+      <div className={styles.media}>
+        <Link href={href} className={styles.mediaLink} tabIndex={-1} aria-hidden="true">
           <ProductArtwork product={lean} />
         </Link>
-        <div className="pointer-events-none absolute left-2 top-2 flex flex-col items-start gap-1">
+        <div className={styles.badges}>
           {discount > 0 && <Badge tone="deal">-{discount}%</Badge>}
         </div>
-        <div className="absolute right-2 top-2 z-10">
+        <div className={styles.favourite}>
           <FavoriteButton product={lean} compact />
         </div>
       </div>
-      <div className="flex flex-1 flex-col gap-1.5 p-3 sm:p-3.5">
+      <div className={styles.body}>
         {product.brandName && (
-          <p className="truncate text-[12px] font-semibold uppercase tracking-wide text-muted">{product.brandName}</p>
+          <p className={styles.brand}>{product.brandName}</p>
         )}
-        <h3 className="line-clamp-2 min-h-[2.6em] text-[14px] font-medium leading-[1.3] text-ink">
-          <Link href={href} className="after:absolute after:inset-0 after:content-[''] hover:text-brand-700 focus-visible:outline-none group-has-[a:focus-visible]:underline">
+        <h3 className={styles.name}>
+          <Link href={href} className={styles.nameLink}>
             {product.name}
           </Link>
         </h3>
         <CardRating productId={product.id} />
         <ProductPriceLine product={product} />
-        <p className="text-[12px] text-muted">TVSH e përfshirë</p>
-        <div className="mt-auto space-y-1 pt-1 text-[12.5px]">
-          <p className="flex min-w-0 items-center gap-1 text-ink-soft">
-            {product.merchantType === "OWN" && <BadgeCheck className="size-3.5 shrink-0 text-brand-600" aria-hidden="true" />}
-            <span className="truncate">
-              <span className="text-muted">Shitet nga </span>
-              <span className="font-medium">{product.merchantName}</span>
+        <p className={styles.vatNote}>TVSH e përfshirë</p>
+        <div className={styles.meta}>
+          <p className={styles.seller}>
+            {product.merchantType === "OWN" && <BadgeCheck className={styles.sellerIcon} aria-hidden="true" />}
+            <span className={styles.sellerText}>
+              <span className={styles.sellerLabel}>Shitet nga </span>
+              <span className={styles.sellerName}>{product.merchantName}</span>
             </span>
           </p>
           {delivery && (
-            <p className="flex items-center gap-1 text-success-700">
-              <Truck className="size-3.5 shrink-0" aria-hidden="true" />
+            <p className={styles.delivery}>
+              <Truck className={styles.deliveryIcon} aria-hidden="true" />
               {delivery}
             </p>
           )}
         </div>
         {showCart && (
-          <div className="relative z-10 pt-2">
+          <div className={styles.addToCart}>
             <CartButton product={lean} compact disabled={previewMode} size="sm" />
           </div>
         )}
@@ -115,7 +116,7 @@ export default function ProductCard({
 
 export function ProductGrid({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4", className)}>
+    <div className={cn(styles.grid, className)}>
       {children}
     </div>
   );

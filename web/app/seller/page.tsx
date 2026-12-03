@@ -10,6 +10,7 @@ import MerchantAvatar from "../merchant-avatar";
 import ProductArtwork from "../product-artwork";
 import { safeProductImageUrls } from "../product-images";
 import { categorySegments, leafCategoryOptions } from "../category-tree";
+import styles from "./page.module.css";
 
 const sellerCategoryOptions = leafCategoryOptions();
 
@@ -334,10 +335,10 @@ export default function SellerPage() {
   return <main className="seller-page">
     <section className="seller-shell">
       {seller ? <article className="seller-status-card">
-        <p className="mb-3 text-[13px] font-medium text-muted">Paneli i shitësit</p>
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="relative size-16 shrink-0 overflow-hidden rounded-full border border-line"><MerchantAvatar name={seller.storeName} imageUrl={seller.profileImageUrl} /></span>
-          <h1 className="min-w-0 flex-1">{seller.storeName}</h1>
+        <p className={styles.eyebrow}>Paneli i shitësit</p>
+        <div className={styles.storeRow}>
+          <span className={styles.avatar}><MerchantAvatar name={seller.storeName} imageUrl={seller.profileImageUrl} /></span>
+          <h1 className={styles.storeName}>{seller.storeName}</h1>
           <div className={`seller-status ${seller.status.toLowerCase()}`}>{seller.status === "APPROVED" ? "I miratuar" : seller.status === "SUSPENDED" ? "I pezulluar" : "Në shqyrtim"}</div>
         </div>
         <dl>
@@ -348,7 +349,7 @@ export default function SellerPage() {
         <form className="seller-profile-form" onSubmit={saveProfile} aria-busy={profileSubmitting}>
           <label htmlFor="seller-profile-image">Fotografia e profilit</label>
           <div className="seller-profile-image-edit">
-            <span className="relative size-14 shrink-0 overflow-hidden rounded-full border border-line"><MerchantAvatar name={seller.storeName} imageUrl={profileImageUrl} decorative /></span>
+            <span className={styles.avatarSmall}><MerchantAvatar name={seller.storeName} imageUrl={profileImageUrl} decorative /></span>
             <div>
               <input
                 id="seller-profile-image"

@@ -5,6 +5,7 @@ import { memo, useState } from "react";
 import { ImageOff } from "@/components/icons";
 import type { StoreProduct } from "./cart-provider";
 import { safeProductImageUrls } from "./product-images";
+import styles from "./product-artwork.module.css";
 
 /**
  * Product image on a white tile (object-contain, so packshots are never cropped).
@@ -26,10 +27,10 @@ function ProductArtwork({
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
 
   return (
-    <div className="absolute inset-0 bg-white" aria-hidden="true">
+    <div className={styles.artwork} aria-hidden="true">
       {imageUrl && failedImageUrl !== imageUrl ? (
         <Image
-          className={large ? "object-contain p-4 sm:p-8" : "object-contain p-3"}
+          className={large ? styles.imageLarge : styles.imageSmall}
           src={imageUrl}
           alt=""
           fill
@@ -43,9 +44,9 @@ function ProductArtwork({
           }}
         />
       ) : (
-        <div className="flex h-full flex-col items-center justify-center gap-2 bg-canvas text-line-strong">
-          <ImageOff className={large ? "size-12" : "size-8"} strokeWidth={1.5} />
-          {large && <span className="text-[13px] font-medium text-muted">Pa fotografi</span>}
+        <div className={styles.placeholder}>
+          <ImageOff className={large ? styles.placeholderIconLarge : styles.placeholderIconSmall} strokeWidth={1.5} />
+          {large && <span className={styles.placeholderText}>Pa fotografi</span>}
         </div>
       )}
     </div>

@@ -7,6 +7,7 @@ import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { useCart, type StoreProduct } from "./cart-provider";
+import styles from "./cart-button.module.css";
 
 export default function CartButton({
   product,
@@ -28,7 +29,7 @@ export default function CartButton({
   if (compact && product) {
     const quantity = quantityFor(product.id);
     return (
-      <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+      <div className={cn(styles.addToCart, className)}>
         <Button
           variant={disabled ? "secondary" : "cta"}
           size={size}
@@ -63,7 +64,7 @@ export default function CartButton({
             : quantity ? `Shto edhe një (${quantity})` : "Shto në shportë"}
         </Button>
         {!disabled && currencyWarning && (
-          <span className="text-[12.5px] font-medium text-danger-600" role="alert">{currencyWarning}</span>
+          <span className={styles.currencyWarning} role="alert">{currencyWarning}</span>
         )}
       </div>
     );
@@ -71,22 +72,22 @@ export default function CartButton({
 
   return (
     <Link
-      className="relative flex h-11 items-center gap-2 rounded-md px-2.5 text-ink-soft hover:bg-canvas hover:text-ink"
+      className={styles.cartLink}
       href="/cart"
       aria-label={`Shiko shportën, ${itemCount} ${itemCount === 1 ? "artikull" : "artikuj"}`}
     >
-      <span className="relative">
-        <ShoppingCart className="size-[22px]" aria-hidden="true" />
+      <span className={styles.cartIconWrap}>
+        <ShoppingCart className={styles.cartIcon} aria-hidden="true" />
         {ready && itemCount > 0 && (
           <span
-            className="tabular absolute -right-2 -top-2 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-cta-600 px-1 text-[11px] font-bold text-white ring-2 ring-surface"
+            className={styles.badge}
             aria-hidden="true"
           >
             {itemCount > 99 ? "99+" : itemCount}
           </span>
         )}
       </span>
-      <span className="hidden text-[13.5px] font-semibold text-ink xl:inline" aria-hidden="true">Shporta</span>
+      <span className={styles.cartLabel} aria-hidden="true">Shporta</span>
     </Link>
   );
 }

@@ -1,11 +1,12 @@
 import { SearchX } from "@/components/icons";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/primitives";
+import styles from "./not-found.module.css";
 
 export default function NotFound() {
   return (
-    <main className="container-page py-10 sm:py-16">
-      <div className="mx-auto max-w-xl rounded-xl border border-line bg-surface">
+    <main className={`${styles.page} container-page`}>
+      <div className={styles.box}>
         <EmptyState
           as="h1"
           icon={<SearchX aria-hidden="true" />}

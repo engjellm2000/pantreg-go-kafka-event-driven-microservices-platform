@@ -1,307 +1,763 @@
 /*
  * Component classes for screens that keep semantic class names in their
  * markup (account panels, order detail, seller and admin tools, landing
- * editor, auth forms). They are built from the same tokens as the utility
- * components in components/ui so every screen shares one look.
+ * editor, auth forms). They use the same tokens as the CSS Modules of
+ * components/ui, so every screen shares one look.
  */
-
 @layer components {
-  /* ---------- Page shells ---------- */
   .auth-page {
-    @apply container-page flex justify-center py-8 sm:py-14;
+    width: 100%;
+    max-width: 1320px;
+    margin-inline: auto;
+    padding-inline: 1rem;
+    display: flex;
+    justify-content: center;
   }
-
+  @media (width >= 640px) {
+    .auth-page {
+      padding-inline: 1.5rem;
+    }
+  }
+  @media (width >= 1024px) {
+    .auth-page {
+      padding-inline: 2rem;
+    }
+  }
+  .auth-page {
+    padding-block: 2rem;
+  }
+  @media (width >= 40rem) {
+    .auth-page {
+      padding-block: 3.5rem;
+    }
+  }
   .account-page {
-    @apply container-page py-6 sm:py-8;
+    width: 100%;
+    max-width: 1320px;
+    margin-inline: auto;
+    padding-inline: 1rem;
   }
-
+  @media (width >= 640px) {
+    .account-page {
+      padding-inline: 1.5rem;
+    }
+  }
+  @media (width >= 1024px) {
+    .account-page {
+      padding-inline: 2rem;
+    }
+  }
+  .account-page {
+    padding-block: 1.5rem;
+  }
+  @media (width >= 40rem) {
+    .account-page {
+      padding-block: 2rem;
+    }
+  }
   .seller-page,
   .admin-shell,
   .landing-editor-shell,
   .merchant-directory-page {
-    @apply container-page py-6 sm:py-8;
+    width: 100%;
+    max-width: 1320px;
+    margin-inline: auto;
+    padding-inline: 1rem;
   }
-
-  /* ---------- Buttons ---------- */
+  @media (width >= 640px) {
+    .seller-page,
+    .admin-shell,
+    .landing-editor-shell,
+    .merchant-directory-page {
+      padding-inline: 1.5rem;
+    }
+  }
+  @media (width >= 1024px) {
+    .seller-page,
+    .admin-shell,
+    .landing-editor-shell,
+    .merchant-directory-page {
+      padding-inline: 2rem;
+    }
+  }
+  .seller-page,
+  .admin-shell,
+  .landing-editor-shell,
+  .merchant-directory-page {
+    padding-block: 1.5rem;
+  }
+  @media (width >= 40rem) {
+    .seller-page,
+    .admin-shell,
+    .landing-editor-shell,
+    .merchant-directory-page {
+      padding-block: 2rem;
+    }
+  }
   .button,
   .outline-button,
   .button-secondary {
-    @apply inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md px-4 text-sm font-semibold transition-colors select-none disabled:cursor-not-allowed disabled:opacity-55;
+    display: inline-flex;
+    height: 2.5rem;
+    flex-shrink: 0;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: var(--radius-md);
+    padding-inline: 1rem;
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    font-weight: 600;
+    white-space: nowrap;
+    transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    transition-duration: 150ms;
+    -webkit-user-select: none;
+    user-select: none;
   }
-
+  .button:disabled,
+  .outline-button:disabled,
+  .button-secondary:disabled {
+    cursor: not-allowed;
+    opacity: 55%;
+  }
   .button {
-    @apply bg-brand-700 text-white hover:bg-brand-800;
+    background-color: var(--color-brand-700);
+    color: var(--color-white);
   }
-
+  @media (hover: hover) {
+    .button:hover {
+      background-color: var(--color-brand-800);
+    }
+  }
   .outline-button,
   .button-secondary {
-    @apply border border-line-strong bg-surface text-ink hover:border-ink-soft hover:bg-canvas;
+    border-style: solid;
+    border-width: 1px;
+    border-color: var(--color-line-strong);
+    background-color: var(--color-surface);
+    color: var(--color-ink);
   }
-
+  @media (hover: hover) {
+    .outline-button:hover,
+    .button-secondary:hover {
+      border-color: var(--color-ink-soft);
+      background-color: var(--color-canvas);
+    }
+  }
   .text-button {
-    @apply inline-flex cursor-pointer items-center gap-1 rounded-sm bg-transparent p-0 text-[13.5px] font-semibold text-brand-700 underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-55;
+    display: inline-flex;
+    cursor: pointer;
+    align-items: center;
+    gap: 0.25rem;
+    border-radius: var(--radius-sm);
+    background-color: transparent;
+    padding: 0px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--color-brand-700);
+    text-underline-offset: 4px;
   }
-
+  @media (hover: hover) {
+    .text-button:hover {
+      text-decoration-line: underline;
+    }
+  }
+  .text-button:disabled {
+    cursor: not-allowed;
+    opacity: 55%;
+  }
   .danger-text,
   .text-button.danger-text {
-    @apply text-danger-600;
+    color: var(--color-danger-600);
   }
-
   .hero-text-link,
   .verify-link,
   .back-link,
   .landing-back-link {
-    @apply inline-flex items-center gap-1 text-[13.5px] font-semibold text-brand-700 underline-offset-4 hover:underline;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--color-brand-700);
+    text-underline-offset: 4px;
   }
-
-  /* ---------- Messages ---------- */
+  @media (hover: hover) {
+    .hero-text-link:hover,
+    .verify-link:hover,
+    .back-link:hover,
+    .landing-back-link:hover {
+      text-decoration-line: underline;
+    }
+  }
   .form-error,
   .seller-photo-error,
   .catalog-price-error {
-    @apply rounded-md border border-danger-600/25 bg-danger-50 px-3.5 py-2.5 text-[13.5px] font-medium text-danger-700;
+    border-radius: var(--radius-md);
+    border-style: solid;
+    border-width: 1px;
+    border-color: color-mix(in oklab, var(--color-danger-600) 25%, transparent);
+    background-color: var(--color-danger-50);
+    padding-inline: 0.875rem;
+    padding-block: 0.625rem;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--color-danger-700);
   }
-
   .auth-message,
   .seller-submit-status,
   .landing-editor-message {
-    @apply rounded-md border border-success-600/25 bg-success-50 px-3.5 py-2.5 text-[13.5px] font-medium text-success-700;
+    border-radius: var(--radius-md);
+    border-style: solid;
+    border-width: 1px;
+    border-color: color-mix(in oklab, var(--color-success-600) 25%, transparent);
+    background-color: var(--color-success-50);
+    padding-inline: 0.875rem;
+    padding-block: 0.625rem;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--color-success-700);
   }
-
   .auth-submit-status,
   .landing-editor-notice,
   .merchant-directory-notice,
   .preview-note {
-    @apply rounded-md border border-warning-600/25 bg-warning-50 px-3.5 py-2.5 text-[13px] text-warning-600;
+    border-radius: var(--radius-md);
+    border-style: solid;
+    border-width: 1px;
+    border-color: color-mix(in oklab, var(--color-warning-600) 25%, transparent);
+    background-color: var(--color-warning-50);
+    padding-inline: 0.875rem;
+    padding-block: 0.625rem;
+    font-size: 13px;
+    color: var(--color-warning-600);
   }
-
   .policy-note {
-    @apply my-4 flex flex-col gap-1 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-[13.5px] text-brand-900;
+    margin-block: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    border-radius: var(--radius-lg);
+    border-style: solid;
+    border-width: 1px;
+    border-color: var(--color-brand-200);
+    background-color: var(--color-brand-50);
+    padding-inline: 1rem;
+    padding-block: 0.75rem;
+    font-size: 13.5px;
+    color: var(--color-brand-900);
   }
-
   .policy-note b {
-    @apply font-semibold;
+    font-weight: 600;
   }
-
   .policy-note .button {
-    @apply mt-2 self-start;
+    margin-top: 0.5rem;
+    align-self: flex-start;
   }
-
-  /* ---------- Generic form controls inside legacy containers ---------- */
-  :is(.auth-card, .account-panel, .order-detail-shell, .seller-page, .admin-shell, .landing-editor-shell, .return-panel, .merchant-directory-page)
-    :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"]), select, textarea) {
-    @apply mt-1.5 block w-full rounded-md border border-line-strong bg-surface px-3 text-[15px] font-normal text-ink transition-colors placeholder:text-muted/80 hover:border-ink-soft/60 focus:border-brand-600 focus:outline-none focus:ring-3 focus:ring-brand-600/15 disabled:cursor-not-allowed disabled:bg-canvas disabled:text-muted;
+  :is(.auth-card, .account-panel, .order-detail-shell, .seller-page, .admin-shell, .landing-editor-shell, .return-panel, .merchant-directory-page) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"]), select, textarea) {
+    margin-top: 0.375rem;
+    display: block;
+    width: 100%;
+    border-radius: var(--radius-md);
+    border-style: solid;
+    border-width: 1px;
+    border-color: var(--color-line-strong);
+    background-color: var(--color-surface);
+    padding-inline: 0.75rem;
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--color-ink);
+    transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    transition-duration: 150ms;
   }
-
-  :is(.auth-card, .account-panel, .order-detail-shell, .seller-page, .admin-shell, .landing-editor-shell, .return-panel, .merchant-directory-page)
-    :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"]), select) {
-    @apply h-11;
+  :is(.auth-card, .account-panel, .order-detail-shell, .seller-page, .admin-shell, .landing-editor-shell, .return-panel, .merchant-directory-page) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"]), select, textarea)::placeholder {
+    color: color-mix(in oklab, var(--color-muted) 80%, transparent);
   }
-
+  @media (hover: hover) {
+    :is(.auth-card, .account-panel, .order-detail-shell, .seller-page, .admin-shell, .landing-editor-shell, .return-panel, .merchant-directory-page) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"]), select, textarea):hover {
+      border-color: color-mix(in oklab, var(--color-ink-soft) 60%, transparent);
+    }
+  }
+  :is(.auth-card, .account-panel, .order-detail-shell, .seller-page, .admin-shell, .landing-editor-shell, .return-panel, .merchant-directory-page) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"]), select, textarea):focus {
+    border-color: var(--color-brand-600);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-brand-600) 15%, transparent);
+    outline-style: none;
+  }
+  :is(.auth-card, .account-panel, .order-detail-shell, .seller-page, .admin-shell, .landing-editor-shell, .return-panel, .merchant-directory-page) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"]), select, textarea):disabled {
+    cursor: not-allowed;
+    background-color: var(--color-canvas);
+    color: var(--color-muted);
+  }
+  :is(.auth-card, .account-panel, .order-detail-shell, .seller-page, .admin-shell, .landing-editor-shell, .return-panel, .merchant-directory-page) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"]), select) {
+    height: 2.75rem;
+  }
   :is(.auth-card, .account-panel, .order-detail-shell, .seller-page, .admin-shell, .landing-editor-shell, .return-panel, .merchant-directory-page) textarea {
-    @apply min-h-24 py-2.5;
+    min-height: 6rem;
+    padding-block: 0.625rem;
   }
-
-  :is(.auth-card, .account-panel, .order-detail-shell, .seller-page, .admin-shell, .landing-editor-shell, .return-panel, .merchant-directory-page)
-    :is(input[type="checkbox"], input[type="radio"]) {
-    @apply size-4 shrink-0 accent-brand-700;
+  :is(.auth-card, .account-panel, .order-detail-shell, .seller-page, .admin-shell, .landing-editor-shell, .return-panel, .merchant-directory-page) :is(input[type="checkbox"], input[type="radio"]) {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    accent-color: var(--color-brand-700);
   }
-
   :is(.auth-card, .account-data-form, .return-form, .seller-page form, .admin-shell form, .landing-editor-shell) label {
-    @apply block text-[13px] font-semibold text-ink-soft;
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-ink-soft);
   }
-
   :is(.auth-card, .account-data-form, .return-form, .seller-page form, .admin-shell form, .landing-editor-shell) label small,
   .seller-field-help,
   .seller-profile-help {
-    @apply mt-1 block text-[12.5px] font-normal text-muted;
+    margin-top: 0.25rem;
+    display: block;
+    font-size: 12.5px;
+    font-weight: 400;
+    color: var(--color-muted);
   }
-
   :is(.auth-card, .account-data-form, .seller-page, .admin-shell, .landing-editor-shell) fieldset {
-    @apply min-w-0 space-y-4 border-0 p-0;
+    min-width: 0px;
+    border-style: solid;
+    border-width: 0px;
+    padding: 0px;
   }
-
+  :where(:is(.auth-card, .account-data-form, .seller-page, .admin-shell, .landing-editor-shell) fieldset > :not(:last-child)) {
+    margin-block-start: 0;
+    margin-block-end: 1rem;
+  }
   :is(.auth-card, .account-data-form, .seller-page, .admin-shell, .landing-editor-shell) legend {
-    @apply mb-2 text-[15px] font-bold text-ink;
+    margin-bottom: 0.5rem;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--color-ink);
   }
-
-  :is(.auth-card form, .account-data-form, .return-form, .seller-page form, .admin-shell form) {
-    @apply space-y-4;
+  :where(:is(.auth-card form, .account-data-form, .return-form, .seller-page form, .admin-shell form) > :not(:last-child)) {
+    margin-block-start: 0;
+    margin-block-end: 1rem;
   }
-
   .field-grid {
-    @apply grid grid-cols-1 gap-4;
+    display: grid;
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+    gap: 1rem;
   }
-
   .field-grid.two,
   .seller-form-row,
   .landing-cta-fields {
-    @apply grid grid-cols-1 gap-4 sm:grid-cols-2;
+    display: grid;
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+    gap: 1rem;
   }
-
+  @media (width >= 40rem) {
+    .field-grid.two,
+    .seller-form-row,
+    .landing-cta-fields {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
   .account-checkbox,
   .check-line {
-    @apply flex! items-center gap-2.5 text-[13.5px]! font-normal! text-ink-soft;
+    display: flex !important;
+    align-items: center;
+    gap: 0.625rem;
+    font-size: 13.5px !important;
+    font-weight: 400 !important;
+    color: var(--color-ink-soft);
   }
-
-  /* ---------- Auth card ---------- */
   .auth-card {
-    @apply w-full max-w-[460px] rounded-xl border border-line bg-surface p-6 shadow-card sm:p-8;
+    width: 100%;
+    max-width: 460px;
+    border-radius: var(--radius-xl);
+    border-style: solid;
+    border-width: 1px;
+    border-color: var(--color-line);
+    background-color: var(--color-surface);
+    padding: 1.5rem;
+    box-shadow: var(--shadow-card);
   }
-
+  @media (width >= 40rem) {
+    .auth-card {
+      padding: 2rem;
+    }
+  }
   .auth-card h1 {
-    @apply text-2xl font-bold tracking-tight text-ink;
+    font-size: var(--text-2xl);
+    line-height: var(--text-2xl--line-height);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: var(--color-ink);
   }
-
   .auth-lead {
-    @apply mt-1.5 mb-5 text-[14.5px] text-muted;
+    margin-top: 0.375rem;
+    margin-bottom: 1.25rem;
+    font-size: 14.5px;
+    color: var(--color-muted);
   }
-
   .auth-submit {
-    @apply h-12 w-full text-[15px];
+    height: 3rem;
+    width: 100%;
+    font-size: 15px;
   }
-
   .auth-switch {
-    @apply mt-6 border-t border-line pt-5 text-center text-[14px] text-muted;
+    margin-top: 1.5rem;
+    border-top-style: solid;
+    border-top-width: 1px;
+    border-color: var(--color-line);
+    padding-top: 1.25rem;
+    text-align: center;
+    font-size: 14px;
+    color: var(--color-muted);
   }
-
   .auth-switch button,
   .auth-switch a {
-    @apply cursor-pointer font-semibold text-brand-700 underline-offset-4 hover:underline;
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--color-brand-700);
+    text-underline-offset: 4px;
   }
-
+  @media (hover: hover) {
+    .auth-switch button:hover,
+    .auth-switch a:hover {
+      text-decoration-line: underline;
+    }
+  }
   .auth-terms {
-    @apply text-[12.5px] text-muted;
+    font-size: 12.5px;
+    color: var(--color-muted);
   }
-
   .social-auth {
-    @apply grid gap-2;
+    display: grid;
+    gap: 0.5rem;
   }
-
   .social-auth > a,
   .social-auth > button {
-    @apply flex h-11 items-center justify-between rounded-md border border-line-strong bg-surface px-4 text-[14px] font-semibold text-ink hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-60;
+    display: flex;
+    height: 2.75rem;
+    align-items: center;
+    justify-content: space-between;
+    border-radius: var(--radius-md);
+    border-style: solid;
+    border-width: 1px;
+    border-color: var(--color-line-strong);
+    background-color: var(--color-surface);
+    padding-inline: 1rem;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-ink);
   }
-
+  @media (hover: hover) {
+    .social-auth > a:hover,
+    .social-auth > button:hover {
+      background-color: var(--color-canvas);
+    }
+  }
+  .social-auth > a:disabled,
+  .social-auth > button:disabled {
+    cursor: not-allowed;
+    opacity: 60%;
+  }
   .social-auth span {
-    @apply text-[12px] font-medium text-muted;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-muted);
   }
-
   .social-auth-note {
-    @apply mt-2 text-[12.5px] text-muted;
+    margin-top: 0.5rem;
+    font-size: 12.5px;
+    color: var(--color-muted);
   }
-
   .auth-divider {
-    @apply my-5 flex items-center gap-3 text-[12px] font-semibold uppercase tracking-wide text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line;
+    margin-block: 1.25rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.025em;
+    color: var(--color-muted);
+    text-transform: uppercase;
   }
-
+  .auth-divider::before {
+    height: 1px;
+    flex: 1;
+    content: "";
+    background-color: var(--color-line);
+  }
+  .auth-divider::after {
+    height: 1px;
+    flex: 1;
+    content: "";
+    background-color: var(--color-line);
+  }
   .account-gate {
-    @apply text-center;
+    text-align: center;
   }
-
   .account-loading {
-    @apply w-full max-w-md animate-pulse rounded-xl border border-line bg-surface p-10 text-center text-[14px] text-muted;
+    width: 100%;
+    max-width: 28rem;
+    animation: var(--animate-pulse);
+    border-radius: var(--radius-xl);
+    border-style: solid;
+    border-width: 1px;
+    border-color: var(--color-line);
+    background-color: var(--color-surface);
+    padding: 2.5rem;
+    text-align: center;
+    font-size: 14px;
+    color: var(--color-muted);
   }
-
-  /* ---------- Account ---------- */
   .account-shell {
-    @apply grid grid-cols-1 items-start gap-6 lg:grid-cols-[280px_minmax(0,1fr)];
+    display: grid;
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+    align-items: flex-start;
+    gap: 1.5rem;
   }
-
+  @media (width >= 64rem) {
+    .account-shell {
+      grid-template-columns: 280px minmax(0,1fr);
+    }
+  }
   .account-sidebar {
-    @apply rounded-xl border border-line bg-surface p-5 lg:sticky lg:top-36;
+    border-radius: var(--radius-xl);
+    border-style: solid;
+    border-width: 1px;
+    border-color: var(--color-line);
+    background-color: var(--color-surface);
+    padding: 1.25rem;
   }
-
+  @media (width >= 64rem) {
+    .account-sidebar {
+      position: sticky;
+      top: 9rem;
+    }
+  }
   .account-avatar {
-    @apply grid size-14 place-items-center rounded-full bg-brand-700 text-lg font-bold text-white;
+    display: grid;
+    width: 3.5rem;
+    height: 3.5rem;
+    place-items: center;
+    border-radius: calc(infinity * 1px);
+    background-color: var(--color-brand-700);
+    font-size: var(--text-lg);
+    line-height: var(--text-lg--line-height);
+    font-weight: 700;
+    color: var(--color-white);
   }
-
   .account-sidebar h1 {
-    @apply mt-3 text-lg font-bold text-ink;
+    margin-top: 0.75rem;
+    font-size: var(--text-lg);
+    line-height: var(--text-lg--line-height);
+    font-weight: 700;
+    color: var(--color-ink);
   }
-
   .account-welcome {
-    @apply text-[13px] text-muted;
+    font-size: 13px;
+    color: var(--color-muted);
   }
-
   .account-email {
-    @apply mt-1 truncate text-[13px] font-medium text-ink-soft;
+    margin-top: 0.25rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--color-ink-soft);
   }
-
   .account-sidebar nav {
-    @apply scrollbar-none -mx-5 mt-5 flex gap-1 overflow-x-auto border-y border-line px-5 py-2 lg:mx-0 lg:flex-col lg:border-0 lg:p-0;
+    margin-inline: -1.25rem;
+    margin-top: 1.25rem;
   }
-
+  .account-sidebar nav::-webkit-scrollbar {
+    display: none;
+  }
+  .account-sidebar nav {
+    display: flex;
+    scrollbar-width: none;
+    gap: 0.25rem;
+    overflow-x: auto;
+    border-block-style: solid;
+    border-block-width: 1px;
+    border-color: var(--color-line);
+    padding-inline: 1.25rem;
+    padding-block: 0.5rem;
+  }
+  @media (width >= 64rem) {
+    .account-sidebar nav {
+      margin-inline: 0px;
+      flex-direction: column;
+      border-style: solid;
+      border-width: 0px;
+      padding: 0px;
+    }
+  }
   .account-sidebar nav button {
-    @apply flex shrink-0 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left text-[14px] font-medium text-ink-soft hover:bg-canvas hover:text-ink;
+    display: flex;
+    flex-shrink: 0;
+    cursor: pointer;
+    align-items: center;
+    gap: 0.75rem;
+    border-radius: var(--radius-md);
+    padding-inline: 0.75rem;
+    padding-block: 0.5rem;
+    text-align: left;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--color-ink-soft);
   }
-
+  @media (hover: hover) {
+    .account-sidebar nav button:hover {
+      background-color: var(--color-canvas);
+      color: var(--color-ink);
+    }
+  }
   .account-sidebar nav button.active {
-    @apply bg-brand-50 font-semibold text-brand-800;
+    background-color: var(--color-brand-50);
+    font-weight: 600;
+    color: var(--color-brand-800);
   }
-
   .account-sidebar nav button > span:first-child {
-    @apply w-5 text-center text-muted;
+    width: 1.25rem;
+    text-align: center;
+    color: var(--color-muted);
   }
-
   .account-tab-label {
-    @apply flex-1 whitespace-nowrap;
+    flex: 1;
+    white-space: nowrap;
   }
-
   .account-tab-count {
-    @apply tabular rounded-full bg-cta-600 px-1.5 text-[11px] font-bold text-white;
+    border-radius: calc(infinity * 1px);
+    background-color: var(--color-cta-600);
+    padding-inline: 0.375rem;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--color-white);
+    font-variant-numeric: tabular-nums;
   }
-
   .account-sidebar .seller-link {
-    @apply mt-5 flex items-center justify-between rounded-md border border-line px-3 py-2.5 text-[13.5px] font-semibold text-brand-700 hover:bg-brand-50;
+    margin-top: 1.25rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-radius: var(--radius-md);
+    border-style: solid;
+    border-width: 1px;
+    border-color: var(--color-line);
+    padding-inline: 0.75rem;
+    padding-block: 0.625rem;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--color-brand-700);
   }
-
+  @media (hover: hover) {
+    .account-sidebar .seller-link:hover {
+      background-color: var(--color-brand-50);
+    }
+  }
   .signout {
-    @apply mt-2 w-full cursor-pointer rounded-md px-3 py-2 text-left text-[13.5px] font-medium text-danger-600 hover:bg-danger-50 disabled:opacity-60;
+    margin-top: 0.5rem;
+    width: 100%;
+    cursor: pointer;
+    border-radius: var(--radius-md);
+    padding-inline: 0.75rem;
+    padding-block: 0.5rem;
+    text-align: left;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--color-danger-600);
   }
-
+  @media (hover: hover) {
+    .signout:hover {
+      background-color: var(--color-danger-50);
+    }
+  }
+  .signout:disabled {
+    opacity: 60%;
+  }
   .account-panel {
-    @apply min-w-0 rounded-xl border border-line bg-surface p-5 sm:p-6;
+    min-width: 0px;
+    border-radius: var(--radius-xl);
+    border-style: solid;
+    border-width: 1px;
+    border-color: var(--color-line);
+    background-color: var(--color-surface);
+    padding: 1.25rem;
   }
-
+  @media (width >= 40rem) {
+    .account-panel {
+      padding: 1.5rem;
+    }
+  }
   .panel-title {
-    @apply mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-line pb-4;
+    margin-bottom: 1.25rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border-bottom-style: solid;
+    border-bottom-width: 1px;
+    border-color: var(--color-line);
+    padding-bottom: 1rem;
   }
-
   .panel-title h1,
   .panel-title h2 {
-    @apply text-xl font-bold tracking-tight text-ink;
+    font-size: var(--text-xl);
+    line-height: var(--text-xl--line-height);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: var(--color-ink);
   }
-
   .account-panel-lead {
-    @apply mt-0.5 text-[13.5px] text-muted;
+    margin-top: 0.125rem;
+    font-size: 13.5px;
+    color: var(--color-muted);
   }
-
   .empty-panel,
   .seller-listings-empty,
   .merchant-directory-empty,
   .no-results,
   .detail-empty {
-    @apply flex flex-col items-center rounded-lg border border-dashed border-line-strong px-6 py-10 text-center text-[14px] text-muted;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    border-radius: var(--radius-lg);
+    border-width: 1px;
+    border-style: dashed;
+    border-color: var(--color-line-strong);
+    padding-inline: 1.5rem;
+    padding-block: 2.5rem;
+    text-align: center;
+    font-size: 14px;
+    color: var(--color-muted);
   }
-
   .empty-panel > span:first-child {
-    @apply mb-2 grid size-12 place-items-center rounded-full bg-brand-50 text-xl text-brand-700;
+    margin-bottom: 0.5rem;
+    display: grid;
+    width: 3rem;
+    height: 3rem;
+    place-items: center;
+    border-radius: calc(infinity * 1px);
+    background-color: var(--color-brand-50);
+    font-size: var(--text-xl);
+    line-height: var(--text-xl--line-height);
+    color: var(--color-brand-700);
   }
-
   .empty-panel h3 {
-    @apply text-[15.5px] font-semibold text-ink;
+    font-size: 15.5px;
+    font-weight: 600;
+    color: var(--color-ink);
   }
-
   .empty-panel p {
-    @apply mt-1 max-w-md;
+    margin-top: 0.25rem;
+    max-width: 28rem;
   }
-
   .empty-panel .outline-button,
   .empty-panel .button {
-    @apply mt-4;
+    margin-top: 1rem;
   }
-
-  /* Cards used by orders, invoices, returns, alerts */
   .order-card,
   .invoice-card,
   .stock-alert-card,
@@ -316,61 +772,108 @@
   .seller-management,
   .seller-listing-form,
   .admin-panel {
-    @apply rounded-lg border border-line bg-surface p-4 sm:p-5;
+    border-radius: var(--radius-lg);
+    border-style: solid;
+    border-width: 1px;
+    border-color: var(--color-line);
+    background-color: var(--color-surface);
+    padding: 1rem;
   }
-
+  @media (width >= 40rem) {
+    .order-card,
+    .invoice-card,
+    .stock-alert-card,
+    .customer-review-card,
+    .saved-address,
+    .saved-unavailable,
+    .seller-listing,
+    .seller-status-card,
+    .detail-card,
+    .return-panel,
+    .seller-application,
+    .seller-management,
+    .seller-listing-form,
+    .admin-panel {
+      padding: 1.25rem;
+    }
+  }
   .order-card + .order-card,
   .invoice-list > * + *,
   .stock-alert-list > * + *,
   .customer-review-list > * + *,
   .saved-address-list > * + * {
-    @apply mt-3;
+    margin-top: 0.75rem;
   }
-
   .order-card-top {
-    @apply flex items-start justify-between gap-3;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
   }
-
   .order-number {
-    @apply block font-mono text-[12.5px] font-semibold text-muted;
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--color-muted);
   }
-
   .order-card-top strong {
-    @apply mt-0.5 block text-[15px] font-semibold text-ink;
+    margin-top: 0.125rem;
+    display: block;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-ink);
   }
-
   .order-product {
-    @apply mt-3 flex items-center gap-3 rounded-md bg-canvas p-3;
+    margin-top: 0.75rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    border-radius: var(--radius-md);
+    background-color: var(--color-canvas);
+    padding: 0.75rem;
   }
-
   .mini-art {
-    @apply grid size-11 shrink-0 place-items-center rounded-md bg-surface text-brand-700;
+    display: grid;
+    width: 2.75rem;
+    height: 2.75rem;
+    flex-shrink: 0;
+    place-items: center;
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+    color: var(--color-brand-700);
   }
-
   .order-product h3 {
-    @apply text-[14px] font-semibold text-ink;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-ink);
   }
-
   .order-product p {
-    @apply text-[13px] text-muted;
+    font-size: 13px;
+    color: var(--color-muted);
   }
-
   .order-product > div:nth-child(2) {
-    @apply min-w-0 flex-1;
+    min-width: 0px;
+    flex: 1;
   }
-
   .status-track {
-    @apply hidden gap-1 sm:flex;
+    display: none;
+    gap: 0.25rem;
   }
-
+  @media (width >= 40rem) {
+    .status-track {
+      display: flex;
+    }
+  }
   .status-track i {
-    @apply h-1.5 w-8 rounded-full bg-line;
+    height: 0.375rem;
+    width: 2rem;
+    border-radius: calc(infinity * 1px);
+    background-color: var(--color-line);
   }
-
   .status-track i.done {
-    @apply bg-success-600;
+    background-color: var(--color-success-600);
   }
-
   .order-actions,
   .invoice-actions,
   .order-detail-actions,
@@ -379,454 +882,728 @@
   .return-review-actions,
   .landing-editor-actions,
   .seller-listing-form-actions {
-    @apply mt-4 flex flex-wrap items-center gap-3;
+    margin-top: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
   }
-
   .invoice-card {
-    @apply flex flex-wrap items-start justify-between gap-4;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
   }
-
   .invoice-card h3 {
-    @apply mt-1.5 text-[15px] font-semibold text-ink;
+    margin-top: 0.375rem;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-ink);
   }
-
   .invoice-card p {
-    @apply text-[13px] text-muted;
+    font-size: 13px;
+    color: var(--color-muted);
   }
-
   .invoice-actions {
-    @apply mt-0 flex-col items-end;
+    margin-top: 0px;
+    flex-direction: column;
+    align-items: flex-end;
   }
-
   .invoice-actions strong {
-    @apply tabular text-[17px] font-bold text-ink;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
   }
-
   .invoice-pending {
-    @apply text-[12.5px] text-muted;
+    font-size: 12.5px;
+    color: var(--color-muted);
   }
-
   .invoice-status,
   .customer-review-status,
   .address-default-badge,
   .order-detail-status,
   .seller-status,
   .merchant-badge {
-    @apply inline-flex items-center rounded-xs bg-canvas px-1.5 py-0.5 text-[11.5px] font-semibold text-ink-soft ring-1 ring-line ring-inset;
+    display: inline-flex;
+    align-items: center;
+    border-radius: var(--radius-xs);
+    background-color: var(--color-canvas);
+    padding-inline: 0.375rem;
+    padding-block: 0.125rem;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--color-ink-soft);
+    box-shadow: inset 0 0 0 1px var(--color-line);
   }
-
   :is(.invoice-status, .customer-review-status, .order-detail-status, .seller-status):is(.issued, .approved, .paid, .confirmed, .refunded, .received, .active, .delivered) {
-    @apply bg-success-50 text-success-700 ring-success-600/20;
+    background-color: var(--color-success-50);
+    color: var(--color-success-700);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-success-600) 20%, transparent);
   }
-
   :is(.invoice-status, .customer-review-status, .order-detail-status, .seller-status):is(.void, .rejected, .cancelled, .failed, .suspended) {
-    @apply bg-danger-50 text-danger-700 ring-danger-600/20;
+    background-color: var(--color-danger-50);
+    color: var(--color-danger-700);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-danger-600) 20%, transparent);
   }
-
   :is(.invoice-status, .customer-review-status, .order-detail-status, .seller-status):is(.draft, .pending, .requested, .pending_payment, .pending_inventory, .pending_fraud_review, .pending_finance_approval) {
-    @apply bg-warning-50 text-warning-600 ring-warning-600/20;
+    background-color: var(--color-warning-50);
+    color: var(--color-warning-600);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-warning-600) 20%, transparent);
   }
-
   .address-default-badge {
-    @apply ml-2 bg-brand-50 text-brand-800 ring-brand-200;
+    margin-left: 0.5rem;
+    background-color: var(--color-brand-50);
+    color: var(--color-brand-800);
+    box-shadow: inset 0 0 0 1px var(--color-brand-200);
   }
-
   .return-decision-note {
-    @apply mt-1 rounded-md bg-canvas px-2.5 py-1.5 text-[12.5px] text-ink-soft;
+    margin-top: 0.25rem;
+    border-radius: var(--radius-md);
+    background-color: var(--color-canvas);
+    padding-inline: 0.625rem;
+    padding-block: 0.375rem;
+    font-size: 12.5px;
+    color: var(--color-ink-soft);
   }
-
-  /* Saved products */
   .saved-products-grid {
-    @apply grid grid-cols-2 gap-3 md:grid-cols-3;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
   }
-
+  @media (width >= 48rem) {
+    .saved-products-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
   .saved-product-card {
-    @apply flex flex-col overflow-hidden rounded-lg border border-line bg-surface;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+    border-style: solid;
+    border-width: 1px;
+    border-color: var(--color-line);
+    background-color: var(--color-surface);
   }
-
   .saved-product-art {
-    @apply relative block aspect-square border-b border-line;
+    position: relative;
+    display: block;
+    aspect-ratio: 1 / 1;
+    border-bottom-style: solid;
+    border-bottom-width: 1px;
+    border-color: var(--color-line);
   }
-
   .saved-product-copy {
-    @apply flex-1 space-y-1 p-3 text-[13.5px];
+    flex: 1;
+    padding: 0.75rem;
+    font-size: 13.5px;
   }
-
+  :where(.saved-product-copy > :not(:last-child)) {
+    margin-block-start: 0;
+    margin-block-end: 0.25rem;
+  }
   .saved-product-copy h3 {
-    @apply line-clamp-2 font-semibold text-ink;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-weight: 600;
+    color: var(--color-ink);
   }
-
   .saved-product-actions {
-    @apply flex flex-col gap-2 p-3 pt-0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    padding-top: 0px;
   }
-
   .product-category {
-    @apply block text-[11.5px] font-semibold uppercase tracking-wide text-muted;
+    display: block;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.025em;
+    color: var(--color-muted);
+    text-transform: uppercase;
   }
-
   .saved-address-top {
-    @apply flex flex-wrap items-start justify-between gap-3;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
   }
-
   .saved-address-top h3 {
-    @apply inline text-[15px] font-semibold text-ink;
+    display: inline;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-ink);
   }
-
   .saved-address-actions {
-    @apply flex flex-wrap gap-3;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
   }
-
   .saved-address p {
-    @apply text-[13.5px] text-ink-soft;
+    font-size: 13.5px;
+    color: var(--color-ink-soft);
   }
-
   .address-edit-details {
-    @apply mt-3 border-t border-line pt-3;
+    margin-top: 0.75rem;
+    border-top-style: solid;
+    border-top-width: 1px;
+    border-color: var(--color-line);
+    padding-top: 0.75rem;
   }
-
   .address-edit-details summary {
-    @apply cursor-pointer text-[13.5px] font-semibold text-brand-700;
+    cursor: pointer;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--color-brand-700);
   }
-
   .address-editor {
-    @apply mt-4;
+    margin-top: 1rem;
   }
-
   .customer-review-heading {
-    @apply flex flex-wrap items-center justify-between gap-2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
   }
-
   .customer-review-heading h3 {
-    @apply text-[15px] font-semibold text-ink;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-ink);
   }
-
   .customer-review-form {
-    @apply mt-3 space-y-3;
+    margin-top: 0.75rem;
   }
-
+  :where(.customer-review-form > :not(:last-child)) {
+    margin-block-start: 0;
+    margin-block-end: 0.75rem;
+  }
   .review-stars {
-    @apply text-[17px] tracking-wider text-star;
+    font-size: 17px;
+    letter-spacing: 0.05em;
+    color: var(--color-star);
   }
-
   .customer-review-submitted p {
-    @apply mt-1 text-[14px] text-ink-soft;
+    margin-top: 0.25rem;
+    font-size: 14px;
+    color: var(--color-ink-soft);
   }
-
   .stock-alert-card {
-    @apply flex flex-wrap items-center justify-between gap-3;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
   }
-
   .support-grid {
-    @apply grid grid-cols-1 gap-3 sm:grid-cols-2;
+    display: grid;
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+    gap: 0.75rem;
   }
-
+  @media (width >= 40rem) {
+    .support-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
   .support-grid > * {
-    @apply rounded-lg border border-line p-4 text-[13.5px] text-ink-soft;
+    border-radius: var(--radius-lg);
+    border-style: solid;
+    border-width: 1px;
+    border-color: var(--color-line);
+    padding: 1rem;
+    font-size: 13.5px;
+    color: var(--color-ink-soft);
   }
-
   .support-grid h3 {
-    @apply text-[15px] font-semibold text-ink;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-ink);
   }
-
   .chat-box {
-    @apply mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-brand-50 p-4 text-[14px] font-semibold text-brand-900;
+    margin-top: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border-radius: var(--radius-lg);
+    background-color: var(--color-brand-50);
+    padding: 1rem;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-brand-900);
   }
-
   .online-dot {
-    @apply mr-1.5 inline-block size-2 rounded-full bg-success-600;
+    margin-right: 0.375rem;
+    display: inline-block;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: calc(infinity * 1px);
+    background-color: var(--color-success-600);
   }
-
   .password-change-form {
-    @apply max-w-md;
+    max-width: 28rem;
   }
-
-  /* ---------- Order detail ---------- */
   .order-detail-shell {
-    @apply mx-auto max-w-5xl;
+    margin-inline: auto;
+    max-width: 64rem;
   }
-
   .order-detail-shell > .panel-title {
-    @apply rounded-xl border border-line bg-surface px-5 pt-4;
+    border-radius: var(--radius-xl);
+    border-style: solid;
+    border-width: 1px;
+    border-color: var(--color-line);
+    background-color: var(--color-surface);
+    padding-inline: 1.25rem;
+    padding-top: 1rem;
   }
-
   .order-detail-heading-actions {
-    @apply flex items-center gap-3;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
   }
-
   .order-detail-grid {
-    @apply grid grid-cols-1 gap-4 md:grid-cols-2;
+    display: grid;
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+    gap: 1rem;
   }
-
+  @media (width >= 48rem) {
+    .order-detail-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
   .order-detail-grid h2,
   .return-panel h2 {
-    @apply mb-2 text-[15px] font-bold text-ink;
+    margin-bottom: 0.5rem;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--color-ink);
   }
-
   :is(.detail-card, .seller-status-card) dl {
-    @apply mt-4 divide-y divide-line text-[14px];
+    margin-top: 1rem;
+    font-size: 14px;
   }
-
+  :where(:is(.detail-card, .seller-status-card) dl > :not(:last-child)) {
+    border-bottom-style: solid;
+    border-top-style: solid;
+    border-top-width: 0;
+    border-bottom-width: 1px;
+    border-color: var(--color-line);
+  }
   :is(.detail-card, .seller-status-card) dl > div {
-    @apply grid grid-cols-[45%_1fr] gap-3 py-2.5;
+    display: grid;
+    grid-template-columns: 45% 1fr;
+    gap: 0.75rem;
+    padding-block: 0.625rem;
   }
-
   :is(.detail-card, .seller-status-card) dt {
-    @apply text-muted;
+    color: var(--color-muted);
   }
-
   :is(.detail-card, .seller-status-card) dd {
-    @apply min-w-0 break-words font-medium text-ink;
+    min-width: 0px;
+    font-weight: 500;
+    overflow-wrap: break-word;
+    color: var(--color-ink);
   }
-
   .tracking-copy {
-    @apply flex flex-wrap items-center gap-2 font-mono;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--font-mono);
   }
-
   .order-detail-timeline {
-    @apply grid grid-cols-4 gap-1;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.25rem;
   }
-
   .order-detail-timeline li {
-    @apply relative flex flex-col items-center gap-2 text-center text-[12px] font-medium text-muted;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-muted);
   }
-
   .order-detail-timeline li > span {
-    @apply relative z-10 size-4 rounded-full border-2 border-line-strong bg-surface;
+    position: relative;
+    z-index: 10;
+    width: 1rem;
+    height: 1rem;
+    border-radius: calc(infinity * 1px);
+    border-style: solid;
+    border-width: 2px;
+    border-color: var(--color-line-strong);
+    background-color: var(--color-surface);
   }
-
   .order-detail-timeline li + li::before {
-    @apply absolute top-[7px] right-1/2 h-0.5 w-full bg-line content-[''];
+    position: absolute;
+    top: 7px;
+    right: 50%;
+    height: 0.125rem;
+    width: 100%;
+    background-color: var(--color-line);
+    content: '';
   }
-
   .order-detail-timeline li.done {
-    @apply text-ink;
+    color: var(--color-ink);
   }
-
   .order-detail-timeline li.done > span {
-    @apply border-success-600 bg-success-600;
+    border-color: var(--color-success-600);
+    background-color: var(--color-success-600);
   }
-
   .order-detail-timeline li.done + li.done::before {
-    @apply bg-success-600;
+    background-color: var(--color-success-600);
   }
-
   .order-detail-timeline b {
-    @apply font-semibold;
+    font-weight: 600;
   }
-
   .return-panel {
-    @apply mt-4;
+    margin-top: 1rem;
   }
-
   .return-summary {
-    @apply rounded-md bg-canvas p-3 text-[14px];
+    border-radius: var(--radius-md);
+    background-color: var(--color-canvas);
+    padding: 0.75rem;
+    font-size: 14px;
   }
-
   .return-policy {
-    @apply mt-3 text-[12.5px] text-muted;
+    margin-top: 0.75rem;
+    font-size: 12.5px;
+    color: var(--color-muted);
   }
-
-  /* ---------- Merchants directory ---------- */
   .merchant-directory-intro h1 {
-    @apply text-2xl font-bold tracking-tight text-ink sm:text-[28px];
+    font-size: var(--text-2xl);
+    line-height: var(--text-2xl--line-height);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: var(--color-ink);
   }
-
+  @media (width >= 40rem) {
+    .merchant-directory-intro h1 {
+      font-size: 28px;
+    }
+  }
   .merchant-directory-intro p {
-    @apply mt-1 max-w-2xl text-[14.5px] text-muted;
+    margin-top: 0.25rem;
+    max-width: 42rem;
+    font-size: 14.5px;
+    color: var(--color-muted);
   }
-
   .merchant-directory-grid {
-    @apply mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4;
+    margin-top: 1.5rem;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
   }
-
+  @media (width >= 40rem) {
+    .merchant-directory-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @media (width >= 64rem) {
+    .merchant-directory-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
   .merchant-directory-card {
-    @apply flex flex-col items-center gap-2 rounded-lg border border-line bg-surface p-5 text-center hover:border-brand-200 hover:shadow-raised;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    border-radius: var(--radius-lg);
+    border-style: solid;
+    border-width: 1px;
+    border-color: var(--color-line);
+    background-color: var(--color-surface);
+    padding: 1.25rem;
+    text-align: center;
   }
-
-  /* ---------- Seller workspace ---------- */
+  @media (hover: hover) {
+    .merchant-directory-card:hover {
+      border-color: var(--color-brand-200);
+      box-shadow: var(--shadow-raised);
+    }
+  }
   .seller-shell {
-    @apply mx-auto max-w-5xl space-y-6;
+    margin-inline: auto;
+    max-width: 64rem;
   }
-
+  :where(.seller-shell > :not(:last-child)) {
+    margin-block-start: 0;
+    margin-block-end: 1.5rem;
+  }
   .seller-application {
-    @apply mx-auto max-w-2xl sm:p-8;
+    margin-inline: auto;
+    max-width: 42rem;
   }
-
+  @media (width >= 40rem) {
+    .seller-application {
+      padding: 2rem;
+    }
+  }
   .seller-application > p,
   .seller-listing-form > p {
-    @apply mt-1 mb-5 text-[14px] text-muted;
+    margin-top: 0.25rem;
+    margin-bottom: 1.25rem;
+    font-size: 14px;
+    color: var(--color-muted);
   }
-
   .seller-profile-form {
-    @apply mt-5 border-t border-line pt-5;
+    margin-top: 1.25rem;
+    border-top-style: solid;
+    border-top-width: 1px;
+    border-color: var(--color-line);
+    padding-top: 1.25rem;
   }
-
   .landing-editor-shell h1,
   .seller-page h1 {
-    @apply text-2xl font-bold tracking-tight text-ink sm:text-[28px];
+    font-size: var(--text-2xl);
+    line-height: var(--text-2xl--line-height);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: var(--color-ink);
   }
-
+  @media (width >= 40rem) {
+    .landing-editor-shell h1,
+    .seller-page h1 {
+      font-size: 28px;
+    }
+  }
   .seller-page h2,
   .admin-shell h2,
   .landing-editor-shell h2 {
-    @apply text-lg font-bold text-ink;
+    font-size: var(--text-lg);
+    line-height: var(--text-lg--line-height);
+    font-weight: 700;
+    color: var(--color-ink);
   }
-
   .seller-page h3,
   .admin-shell h3 {
-    @apply text-[15px] font-semibold text-ink;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-ink);
   }
-
   .seller-page > * + *,
   .admin-shell > * + * {
-    @apply mt-6;
+    margin-top: 1.5rem;
   }
-
   .seller-note {
-    @apply text-[13.5px] text-muted;
+    font-size: 13.5px;
+    color: var(--color-muted);
   }
-
   .seller-listings-heading,
   .admin-section-heading,
   .landing-editor-header,
   .landing-editor-toolbar {
-    @apply mb-4 flex flex-wrap items-center justify-between gap-3;
+    margin-bottom: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
   }
-
   .seller-listings {
-    @apply grid grid-cols-1 gap-3;
+    display: grid;
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+    gap: 0.75rem;
   }
-
   .seller-listing {
-    @apply flex flex-wrap items-start gap-4;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 1rem;
   }
-
   .seller-listing-art,
   .seller-photo-preview-art {
-    @apply relative size-20 shrink-0 overflow-hidden rounded-md border border-line bg-white;
+    position: relative;
+    width: 5rem;
+    height: 5rem;
+    flex-shrink: 0;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    border-style: solid;
+    border-width: 1px;
+    border-color: var(--color-line);
+    background-color: var(--color-white);
   }
-
   .seller-listing-details {
-    @apply min-w-0 flex-1 text-[13.5px] text-ink-soft;
+    min-width: 0px;
+    flex: 1;
+    font-size: 13.5px;
+    color: var(--color-ink-soft);
   }
-
   .seller-listing-details h3 {
-    @apply text-[15px] font-semibold text-ink;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-ink);
   }
-
   .seller-listing-state,
   .seller-photo-state,
   .landing-section-state {
-    @apply text-[12.5px] font-medium text-muted;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--color-muted);
   }
-
   .seller-photo-preview {
-    @apply flex items-center gap-3;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
   }
-
   .seller-refresh,
   .seller-more-listings {
-    @apply mt-3;
+    margin-top: 0.75rem;
   }
-
   .seller-stock-form {
-    @apply flex flex-wrap items-end gap-2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem;
   }
-
   .seller-stock-form input {
-    @apply w-28!;
+    width: 7rem !important;
   }
-
   .seller-profile-image-edit {
-    @apply flex flex-wrap items-center gap-4;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
   }
-
-  /* Data tables across seller and admin */
   :is(.seller-page, .admin-shell, .admin-panel) table {
-    @apply w-full border-collapse text-left text-[13.5px];
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 13.5px;
   }
-
   :is(.seller-page, .admin-shell, .admin-panel) thead th {
-    @apply border-b border-line bg-canvas px-3 py-2.5 text-[12px] font-semibold uppercase tracking-wide text-muted;
+    border-bottom-style: solid;
+    border-bottom-width: 1px;
+    border-color: var(--color-line);
+    background-color: var(--color-canvas);
+    padding-inline: 0.75rem;
+    padding-block: 0.625rem;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.025em;
+    color: var(--color-muted);
+    text-transform: uppercase;
   }
-
   :is(.seller-page, .admin-shell, .admin-panel) tbody td {
-    @apply border-b border-line px-3 py-2.5 align-top text-ink-soft;
+    border-bottom-style: solid;
+    border-bottom-width: 1px;
+    border-color: var(--color-line);
+    padding-inline: 0.75rem;
+    padding-block: 0.625rem;
+    vertical-align: top;
+    color: var(--color-ink-soft);
   }
-
   :is(.seller-page, .admin-shell, .admin-panel) tbody tr:hover td {
-    @apply bg-canvas/60;
+    background-color: color-mix(in oklab, var(--color-canvas) 60%, transparent);
   }
-
-  /* ---------- Admin ---------- */
   .admin-shell > header h1,
   .admin-shell h1 {
-    @apply text-2xl font-bold tracking-tight text-ink sm:text-[28px];
+    font-size: var(--text-2xl);
+    line-height: var(--text-2xl--line-height);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: var(--color-ink);
   }
-
+  @media (width >= 40rem) {
+    .admin-shell > header h1,
+    .admin-shell h1 {
+      font-size: 28px;
+    }
+  }
   .admin-panel + .admin-panel {
-    @apply mt-4;
+    margin-top: 1rem;
   }
-
-  /* ---------- Landing editor ---------- */
-  .landing-section-list {
-    @apply space-y-3;
+  :where(.landing-section-list > :not(:last-child)) {
+    margin-block-start: 0;
+    margin-block-end: 0.75rem;
   }
-
   .landing-section-item {
-    @apply rounded-lg border border-line bg-surface p-4;
+    border-radius: var(--radius-lg);
+    border-style: solid;
+    border-width: 1px;
+    border-color: var(--color-line);
+    background-color: var(--color-surface);
+    padding: 1rem;
   }
-
   .landing-section-item.is-disabled {
-    @apply opacity-70;
+    opacity: 70%;
   }
-
   .landing-section-topline,
   .landing-section-identity,
   .landing-section-controls,
   .landing-item-row {
-    @apply flex flex-wrap items-center gap-2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
   }
-
   .landing-section-topline {
-    @apply justify-between;
+    justify-content: space-between;
   }
-
   .landing-section-grip {
-    @apply cursor-grab text-muted;
+    cursor: grab;
+    color: var(--color-muted);
   }
-
   .landing-section-fields,
   .landing-editor-fields,
   .landing-item-editor,
   .landing-product-picker,
   .landing-category-picker {
-    @apply mt-3 grid gap-3;
+    margin-top: 0.75rem;
+    display: grid;
+    gap: 0.75rem;
   }
-
   .landing-field {
-    @apply block text-[13px] font-semibold text-ink-soft;
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-ink-soft);
   }
-
   .landing-status-dot {
-    @apply inline-block size-2 rounded-full bg-line-strong;
+    display: inline-block;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: calc(infinity * 1px);
+    background-color: var(--color-line-strong);
   }
-
   .landing-status-dot.is-live {
-    @apply bg-success-600;
+    background-color: var(--color-success-600);
   }
-
   .landing-publish-status,
   .landing-editor-footnote {
-    @apply text-[12.5px] text-muted;
+    font-size: 12.5px;
+    color: var(--color-muted);
   }
-
   .landing-add-section {
-    @apply mt-4 rounded-lg border border-dashed border-line-strong p-4;
+    margin-top: 1rem;
+    border-radius: var(--radius-lg);
+    border-width: 1px;
+    border-style: dashed;
+    border-color: var(--color-line-strong);
+    padding: 1rem;
   }
-
-  /* ---------- Route states ---------- */
   .sr-only-focusable:not(:focus) {
-    @apply sr-only;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border-width: 0;
   }
 }

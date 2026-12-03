@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@/lib/cn";
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -19,6 +20,7 @@ import {
   BellRing, ChevronRight, FileText, Heart, KeyRound, LifeBuoy, MapPin, Package, RotateCcw, ShieldCheck, Star, Store, UserRound,
   type IconComponent,
 } from "@/components/icons";
+import styles from "./page.module.css";
 
 type Tab = "profile" | "orders" | "saved" | "reviews" | "stock-alerts" | "invoices" | "returns" | "addresses" | "password" | "security" | "support";
 const tabs: { id: Tab; label: string; icon: IconComponent }[] = [
@@ -198,8 +200,8 @@ export default function AccountPage() {
     <section className="account-shell">
       <aside className="account-sidebar">
         <div className="account-avatar">{initials}</div><h1>Mirë se erdhe, {user.displayName.split(" ")[0]}</h1><p className="account-welcome">Faleminderit që je pjesë e ShopClass.</p><p className="account-email">{user.email}</p>
-        <nav aria-label="Menyja e llogarisë">{tabs.map((item) => <button key={item.id} type="button" className={tab === item.id ? "active" : ""} aria-current={tab === item.id ? "page" : undefined} onClick={() => selectTab(item.id)}><item.icon className="size-[18px]" aria-hidden="true" /><span className="account-tab-label">{item.label}</span>{item.id === "saved" && favorites.productIds.length > 0 && <b className="account-tab-count" aria-label={`${favorites.productIds.length} produkte të ruajtura`}>{favorites.productIds.length}</b>}</button>)}</nav>
-        <Link className="seller-link" href="/seller"><span className="flex items-center gap-2"><Store className="size-4" aria-hidden="true" />Portali i shitësit</span><ChevronRight className="size-4" aria-hidden="true" /></Link>
+        <nav aria-label="Menyja e llogarisë">{tabs.map((item) => <button key={item.id} type="button" className={tab === item.id ? "active" : ""} aria-current={tab === item.id ? "page" : undefined} onClick={() => selectTab(item.id)}><item.icon className={styles.iconMedium} aria-hidden="true" /><span className="account-tab-label">{item.label}</span>{item.id === "saved" && favorites.productIds.length > 0 && <b className="account-tab-count" aria-label={`${favorites.productIds.length} produkte të ruajtura`}>{favorites.productIds.length}</b>}</button>)}</nav>
+        <Link className="seller-link" href="/seller"><span className={styles.sellerPortal}><Store className={styles.iconSmall} aria-hidden="true" />Portali i shitësit</span><ChevronRight className={styles.iconSmall} aria-hidden="true" /></Link>
         <button className="signout" onClick={signOut} disabled={signingOut}>
           {signingOut ? "Po dilet…" : "Dil nga llogaria"}
         </button>
@@ -228,7 +230,7 @@ type Fulfilment = { id: string; orderId: string; status: string; courier: string
 function Orders({ orders, onCancel, onSupport, fulfilments, cancelingId }: { orders: AccountOrder[]; onCancel: (id: string) => void; onSupport: () => void; fulfilments: Record<string, Fulfilment>; cancelingId: string }) {
   return <>
     <div className="panel-title"><h2>Porositë</h2><Link className="outline-button" href="/search">Fillo blerjet</Link></div>
-    {!orders.length ? <div className="empty-panel"><span><Package className="size-6" aria-hidden="true" /></span><h3>Nuk ke porosi ende</h3><p>Kur të bësh blerjen e parë, do t’i shohësh këtu përditësimet, dokumentet dhe opsionet e ndihmës.</p></div> : <ul className="space-y-3">{orders.map((order) => {
+    {!orders.length ? <div className="empty-panel"><span><Package className={styles.iconLarge} aria-hidden="true" /></span><h3>Nuk ke porosi ende</h3><p>Kur të bësh blerjen e parë, do t’i shohësh këtu përditësimet, dokumentet dhe opsionet e ndihmës.</p></div> : <ul className={styles.orderList}>{orders.map((order) => {
       const fulfilment = fulfilments[order.id];
       const lines = order.lines ?? [];
       const itemCount = lines.reduce((sum, line) => sum + line.quantity, 0);
@@ -237,31 +239,31 @@ function Orders({ orders, onCancel, onSupport, fulfilments, cancelingId }: { ord
         order.status === "PENDING_FINANCE_APPROVAL" ||
         (order.status === "PENDING_PAYMENT" && order.paymentMethod !== "RAIFFEISEN");
       const ended = order.status === "CANCELLED" || order.status === "FAILED";
-      return <li key={order.id} className="overflow-hidden rounded-lg border border-line bg-surface">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-line bg-canvas px-4 py-2.5 text-[12.5px] text-muted">
-          <span className="flex flex-wrap gap-x-5 gap-y-1">
-            {order.createdAt && <span>Porositur më <b className="font-semibold text-ink">{orderDate(order.createdAt)}</b></span>}
-            {typeof order.totalMinor === "number" && <span>Totali <b className="tabular font-semibold text-ink">{formatPrice(order.totalMinor, order.currency ?? "EUR")}</b></span>}
-            <span className="font-mono">#{order.id.slice(0, 8).toUpperCase()}</span>
+      return <li key={order.id} className={styles.orderCard}>
+        <div className={styles.orderHeader}>
+          <span className={styles.orderFacts}>
+            {order.createdAt && <span>Porositur më <b className={styles.strong}>{orderDate(order.createdAt)}</b></span>}
+            {typeof order.totalMinor === "number" && <span>Totali <b className={styles.orderTotal}>{formatPrice(order.totalMinor, order.currency ?? "EUR")}</b></span>}
+            <span className={styles.mono}>#{order.id.slice(0, 8).toUpperCase()}</span>
           </span>
-          <span className={`inline-flex items-center rounded-xs px-1.5 py-0.5 text-[11.5px] font-semibold ${ended ? "bg-danger-50 text-danger-700" : order.status === "CONFIRMED" || order.status === "PAID" ? "bg-success-50 text-success-700" : "bg-warning-50 text-warning-600"}`}>{orderLabel(order.status)}</span>
+          <span className={cn(styles.orderStatus, ended ? styles.statusEnded : order.status === "CONFIRMED" || order.status === "PAID" ? styles.statusDone : styles.statusPending)}>{orderLabel(order.status)}</span>
         </div>
-        <div className="flex flex-wrap items-center gap-4 px-4 py-4">
-          <div className="flex -space-x-2">
-            {lines.slice(0, 4).map((line) => <span key={line.productId} className="rounded-md ring-2 ring-surface"><OrderLineThumbnail productId={line.productId} /></span>)}
-            {lines.length > 4 && <span className="grid size-14 place-items-center rounded-md border border-line bg-canvas text-[13px] font-semibold text-ink-soft ring-2 ring-surface">+{lines.length - 4}</span>}
-            {lines.length === 0 && <span className="grid size-14 place-items-center rounded-md bg-canvas text-brand-700"><Package className="size-5" aria-hidden="true" /></span>}
+        <div className={styles.orderBody}>
+          <div className={styles.thumbs}>
+            {lines.slice(0, 4).map((line) => <span key={line.productId} className={styles.thumb}><OrderLineThumbnail productId={line.productId} /></span>)}
+            {lines.length > 4 && <span className={styles.moreThumbs}>+{lines.length - 4}</span>}
+            {lines.length === 0 && <span className={styles.placeholderThumb}><Package className={styles.placeholderIcon} aria-hidden="true" /></span>}
           </div>
-          <div className="min-w-0 flex-1">
-            <p className="line-clamp-1 text-[14.5px] font-semibold text-ink">
+          <div className={styles.orderText}>
+            <p className={styles.orderTitle}>
               {lines[0]?.name || "Porosia jote"}{lines.length > 1 ? ` dhe ${lines.length - 1} ${lines.length === 2 ? "produkt tjetër" : "produkte të tjera"}` : ""}
             </p>
-            <p className="text-[13px] text-muted">
+            <p className={styles.orderMeta}>
               {itemCount > 0 && `${itemCount} ${itemCount === 1 ? "artikull" : "artikuj"} · `}
               {fulfilment ? `${fulfilmentLabel(fulfilment.status)}${fulfilment.courier ? ` · ${fulfilment.courier}` : ""}${fulfilment.trackingNumber ? ` · ${fulfilment.trackingNumber}` : ""}` : "Statusi përditësohet sapo të kalojë në hapin tjetër."}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className={styles.orderActions}>
             <Link className="outline-button" href={`/account/orders/${encodeURIComponent(order.id)}`}>Shiko detajet</Link>
             {lines.length > 0 && <BuyAgainButton lines={lines} />}
             {canCancel ? <button className="text-button" type="button" disabled={cancelingId === order.id} onClick={() => onCancel(order.id)}>{cancelingId === order.id ? "Po anulohet…" : "Anulo porosinë"}</button> : <button className="text-button" type="button" onClick={onSupport}>Kërko ndihmë</button>}
@@ -297,10 +299,10 @@ function SavedProducts({
     <div className="panel-title"><div><h2>Lista e dëshirave</h2><p className="account-panel-lead">Lista ruhet në llogarinë tënde dhe është e disponueshme edhe nga pajisje të tjera.</p></div></div>
     {error && <p className="form-error" role="alert">{error} <button className="text-button" type="button" onClick={onRetry}>Provo përsëri</button></p>}
     {!ready ? (
-      <div className="empty-panel"><span><Heart className="size-6" aria-hidden="true" /></span><h3>Po ngarkohen preferencat</h3></div>
+      <div className="empty-panel"><span><Heart className={styles.iconLarge} aria-hidden="true" /></span><h3>Po ngarkohen preferencat</h3></div>
     ) : !products.length && !unavailableIds.length ? (
       <div className="empty-panel">
-        <span><Heart className="size-6" aria-hidden="true" /></span>
+        <span><Heart className={styles.iconLarge} aria-hidden="true" /></span>
         <h3>Nuk ke produkte të ruajtura</h3>
         <p>Prek simbolin ♡ te një produkt për ta kthyer në listë dhe ta gjesh më lehtë.</p>
         <Link className="outline-button" href="/search">Shfleto produktet</Link>
@@ -340,7 +342,7 @@ function SavedProducts({
 
 function Invoices({ invoices }: { invoices: Invoice[] }) { return <>
   <div className="panel-title"><h2>Faturat</h2></div>
-  {!invoices.length ? <div className="empty-panel"><span><FileText className="size-6" aria-hidden="true" /></span><h3>Nuk ke fatura ende</h3><p>Fatura krijohet pasi pagesa e porosisë të konfirmohet. Do ta gjesh këtu dhe në emailin tënd.</p></div> : <div className="invoice-list">{invoices.map((invoice) => <article className="invoice-card" key={invoice.id}><div><span className={`invoice-status ${invoice.status.toLowerCase()}`}>{invoice.status === "ISSUED" ? "E lëshuar" : invoice.status === "DRAFT" ? "Në përgatitje" : "E pavlefshme"}</span><h3>{invoice.documentType === "CREDIT_NOTE" ? "Notë krediti " : ""}{invoice.number ?? `Porosia #${invoice.orderId.slice(0, 8).toUpperCase()}`}</h3>{invoice.issuerName && <p>Shitësi: {invoice.issuerName}</p>}<p>{invoice.issuedAt ? `Lëshuar më ${new Intl.DateTimeFormat("sq-AL", { dateStyle: "medium" }).format(new Date(invoice.issuedAt))}` : "Pritet konfirmimi i pagesës"}</p></div><div className="invoice-actions"><strong>{formatPrice(invoice.totalMinor, invoice.currency)}</strong>{invoice.status === "ISSUED" ? <a className="outline-button" href={`/api/invoices/${encodeURIComponent(invoice.id)}/pdf`}>Shkarko PDF</a> : <span className="invoice-pending">PDF së shpejti</span>}</div></article>)}</div>}
+  {!invoices.length ? <div className="empty-panel"><span><FileText className={styles.iconLarge} aria-hidden="true" /></span><h3>Nuk ke fatura ende</h3><p>Fatura krijohet pasi pagesa e porosisë të konfirmohet. Do ta gjesh këtu dhe në emailin tënd.</p></div> : <div className="invoice-list">{invoices.map((invoice) => <article className="invoice-card" key={invoice.id}><div><span className={`invoice-status ${invoice.status.toLowerCase()}`}>{invoice.status === "ISSUED" ? "E lëshuar" : invoice.status === "DRAFT" ? "Në përgatitje" : "E pavlefshme"}</span><h3>{invoice.documentType === "CREDIT_NOTE" ? "Notë krediti " : ""}{invoice.number ?? `Porosia #${invoice.orderId.slice(0, 8).toUpperCase()}`}</h3>{invoice.issuerName && <p>Shitësi: {invoice.issuerName}</p>}<p>{invoice.issuedAt ? `Lëshuar më ${new Intl.DateTimeFormat("sq-AL", { dateStyle: "medium" }).format(new Date(invoice.issuedAt))}` : "Pritet konfirmimi i pagesës"}</p></div><div className="invoice-actions"><strong>{formatPrice(invoice.totalMinor, invoice.currency)}</strong>{invoice.status === "ISSUED" ? <a className="outline-button" href={`/api/invoices/${encodeURIComponent(invoice.id)}/pdf`}>Shkarko PDF</a> : <span className="invoice-pending">PDF së shpejti</span>}</div></article>)}</div>}
 </> }
 
 function Returns({ requests }: { requests: ReturnRequest[] }) {
@@ -350,7 +352,7 @@ function Returns({ requests }: { requests: ReturnRequest[] }) {
   return <>
     <div className="panel-title"><h2>Kthime & rimbursime</h2></div>
     {!requests.length ? (
-      <div className="empty-panel"><span><RotateCcw className="size-6" aria-hidden="true" /></span><h3>Nuk ke kërkesa ende</h3><p>Kërko kthim nga detajet e një porosie të dorëzuar. Kërkesa do të shfaqet këtu pas dërgimit.</p><Link className="outline-button" href="/account">Shiko porositë</Link></div>
+      <div className="empty-panel"><span><RotateCcw className={styles.iconLarge} aria-hidden="true" /></span><h3>Nuk ke kërkesa ende</h3><p>Kërko kthim nga detajet e një porosie të dorëzuar. Kërkesa do të shfaqet këtu pas dërgimit.</p><Link className="outline-button" href="/account">Shiko porositë</Link></div>
     ) : (
       <div className="invoice-list">{requests.map((request) => <article className="invoice-card return-card" key={request.id}>
         <div><span className={`invoice-status ${request.status.toLowerCase()}`}>{statusLabel(request.status)}</span><h3>Porosia #{request.orderId.slice(0, 8).toUpperCase()}</h3><p>{reasonLabel(request.reason)}{request.details ? ` · ${request.details}` : ""}</p>{request.decisionNote && <p className="return-decision-note">{request.decisionNote}</p>}</div>
@@ -414,7 +416,7 @@ function CustomerReviews() {
     <div className="panel-title"><div><h2>Vlerësimet e mia</h2><p className="account-panel-lead">Vlerëso produktet e blera; vlerësimet publikohen pasi të shqyrtohen.</p></div></div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {loading ? <p role="status">Po ngarkohen produktet e blera…</p>
-      : items.length === 0 ? <div className="empty-panel"><span><Star className="size-6" aria-hidden="true" /></span><h3>Nuk ke produkte të blera për të vlerësuar</h3><p>Produktet e porosive të tua do të shfaqen këtu pasi të regjistrohen.</p><Link className="outline-button" href="/search">Shfleto produktet</Link></div>
+      : items.length === 0 ? <div className="empty-panel"><span><Star className={styles.iconLarge} aria-hidden="true" /></span><h3>Nuk ke produkte të blera për të vlerësuar</h3><p>Produktet e porosive të tua do të shfaqen këtu pasi të regjistrohen.</p><Link className="outline-button" href="/search">Shfleto produktet</Link></div>
       : <div className="customer-review-list">{items.map((item) => <CustomerReviewCard key={item.productId} item={item} onSubmitted={updateReview} />)}</div>}
   </>;
 }
@@ -537,7 +539,7 @@ function CustomerStockAlerts() {
     <div className="panel-title"><div><h2>Njoftimet e stokut</h2><p className="account-panel-lead">Menaxho produktet që po pret të kthehen në stok.</p></div></div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {loading ? <p role="status">Po ngarkohen njoftimet…</p>
-      : items.length === 0 ? <div className="empty-panel"><span><BellRing className="size-6" aria-hidden="true" /></span><h3>Nuk ke njoftime aktive</h3><p>Në faqen e një produkti që nuk është në stok, zgjidh “Njoftomë kur të kthehet”.</p><Link className="outline-button" href="/search">Shfleto produktet</Link></div>
+      : items.length === 0 ? <div className="empty-panel"><span><BellRing className={styles.iconLarge} aria-hidden="true" /></span><h3>Nuk ke njoftime aktive</h3><p>Në faqen e një produkti që nuk është në stok, zgjidh “Njoftomë kur të kthehet”.</p><Link className="outline-button" href="/search">Shfleto produktet</Link></div>
       : <div className="stock-alert-list">{items.map((item) => <article className="stock-alert-card" key={item.productId}>
         <div>
           <h3><Link href={`/products/${encodeURIComponent(item.productId)}`}>{item.productName ?? "Produkt i ndjekur"}</Link></h3>
@@ -732,7 +734,7 @@ function Addresses() {
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="auth-message" role="status">{notice}</p>}
     {adding && <AddressEditor onSaved={updateAddress} onCancel={() => setAdding(false)} />}
-    {loading ? <p role="status">Po ngarkohen adresat…</p> : addresses.length === 0 && !adding ? <div className="empty-panel"><span><MapPin className="size-6" aria-hidden="true" /></span><h3>Nuk ke adresa të ruajtura</h3><p>Shto një adresë që të mos i plotësosh të dhënat e dërgesës nga e para në çdo porosi.</p><button className="outline-button" type="button" onClick={() => setAdding(true)}>Shto adresën e parë</button></div> : <div className="saved-address-list">{addresses.map((address) => <article className="saved-address" key={address.id}>
+    {loading ? <p role="status">Po ngarkohen adresat…</p> : addresses.length === 0 && !adding ? <div className="empty-panel"><span><MapPin className={styles.iconLarge} aria-hidden="true" /></span><h3>Nuk ke adresa të ruajtura</h3><p>Shto një adresë që të mos i plotësosh të dhënat e dërgesës nga e para në çdo porosi.</p><button className="outline-button" type="button" onClick={() => setAdding(true)}>Shto adresën e parë</button></div> : <div className="saved-address-list">{addresses.map((address) => <article className="saved-address" key={address.id}>
       <div className="saved-address-top"><div><h3>{address.label}</h3>{address.isDefault && <span className="address-default-badge">E parazgjedhur</span>}</div><div className="saved-address-actions">{!address.isDefault && <button className="text-button" type="button" disabled={busyId === address.id} onClick={() => void setDefault(address)}>Bëje parazgjedhje</button>}<button className="text-button danger-text" type="button" disabled={busyId === address.id} onClick={() => void removeAddress(address.id)}>{busyId === address.id ? "Duke përpunuar…" : "Fshi"}</button></div></div>
       <p>{address.recipient} · {address.phone}<br />{address.street}<br />{address.city}{address.postalCode ? `, ${address.postalCode}` : ""}</p>
       {address.note && <small>Shënim për korrierin: {address.note}</small>}

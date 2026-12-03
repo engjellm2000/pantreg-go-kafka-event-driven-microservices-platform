@@ -1,0 +1,15 @@
+.banner {
+  padding-inline: 1rem;
+  padding-block: 0.5rem;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 500;
+}
+.offline {
+  background-color: var(--color-warning-50);
+  color: var(--color-warning-600);
+}
+.online {
+  background-color: var(--color-success-50);
+  color: var(--color-success-700);
+}

@@ -12,6 +12,7 @@ import ProductArtwork from "../product-artwork";
 import { getDeliveryAmounts } from "../delivery";
 import { useFavorites } from "../favorites-provider";
 import { PriceReferenceNote } from "../product-price";
+import styles from "./page.module.css";
 
 export default function CartPage() {
   const { items, subtotal, hasMixedCurrencies, ready, storageAvailable, adjustQuantity, removeItem, restoreItem } = useCart();
@@ -75,13 +76,13 @@ export default function CartPage() {
   const itemCount = items.reduce((sum, line) => sum + line.quantity, 0);
 
   return (
-    <main className="container-page pb-6 pt-4 sm:pt-6">
+    <main className={`${styles.page} container-page`}>
       <CheckoutSteps current={1} />
-      <h1 id="cart-title" className="mb-5 mt-5 text-2xl font-bold tracking-tight text-ink sm:text-[28px]">
-        Shporta {ready && items.length > 0 && <span className="text-[17px] font-medium text-muted">({itemCount} {itemCount === 1 ? "artikull" : "artikuj"})</span>}
+      <h1 id="cart-title" className={styles.title}>
+        Shporta {ready && items.length > 0 && <span className={styles.count}>({itemCount} {itemCount === 1 ? "artikull" : "artikuj"})</span>}
       </h1>
 
-      <div className="space-y-3">
+      <div className={styles.notices}>
         {!storageAvailable && (
           <Alert tone="warning" role="status">
             <Info aria-hidden="true" />
@@ -90,7 +91,7 @@ export default function CartPage() {
         )}
         {mutationError && <Alert tone="danger" role="alert"><AlertCircle aria-hidden="true" />{mutationError}</Alert>}
         {removedItem && (
-          <Alert tone="info" role="status" className="items-center justify-between">
+          <Alert tone="info" role="status" className={styles.alertRow}>
             <span>“{removedItem.product.name}” u hoq nga shporta.</span>
             <Button variant="link" size="sm" onClick={() => void undoRemove()}>Zhbëj</Button>
           </Alert>
@@ -98,12 +99,12 @@ export default function CartPage() {
       </div>
 
       {!ready ? (
-        <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]" role="status" aria-label="Po ngarkojmë shportën">
-          <Skeleton className="h-64 w-full" />
-          <Skeleton className="h-64 w-full" />
+        <div className={styles.loadingLayout} role="status" aria-label="Po ngarkojmë shportën">
+          <Skeleton className={styles.skeleton} />
+          <Skeleton className={styles.skeleton} />
         </div>
       ) : items.length === 0 ? (
-        <div className="mt-4 rounded-lg border border-line bg-surface">
+        <div className={styles.emptyBox}>
           <EmptyState
             icon={<ShoppingCart aria-hidden="true" />}
             title="Shporta jote është bosh"
@@ -112,123 +113,123 @@ export default function CartPage() {
           />
         </div>
       ) : (
-        <div className="mt-4 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="space-y-4" aria-label="Artikujt në shportë">
+        <div className={styles.layout}>
+          <div className={styles.groups} aria-label="Artikujt në shportë">
             {sellerGroups.map((group) => (
-              <section key={group.key} className="overflow-hidden rounded-lg border border-line bg-surface" aria-label={`Dërgesa nga ${group.name}`}>
-                <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas px-4 py-3">
-                  <p className="flex items-center gap-2 text-[14px] font-semibold text-ink">
-                    <Store className="size-4 text-brand-700" aria-hidden="true" />
+              <section key={group.key} className={styles.sellerGroup} aria-label={`Dërgesa nga ${group.name}`}>
+                <header className={styles.groupHeader}>
+                  <p className={styles.groupTitle}>
+                    <Store className={styles.groupIcon} aria-hidden="true" />
                     Dërgesa nga {group.name}
-                    <BadgeCheck className="size-4 text-brand-600" aria-label="Dyqan i verifikuar" />
+                    <BadgeCheck className={styles.verifiedIcon} aria-label="Dyqan i verifikuar" />
                   </p>
-                  <p className="text-[12.5px] text-muted">
+                  <p className={styles.groupDelivery}>
                     {group.delivery.feeMinor === 0
-                      ? <span className="font-semibold text-success-700">Dërgesë falas</span>
+                      ? <span className={styles.freeDelivery}>Dërgesë falas</span>
                       : <>Dërgesa {formatPrice(group.delivery.feeMinor, currency)}</>}
                   </p>
                 </header>
-                <ul className="divide-y divide-line">
+                <ul className={styles.lines}>
                   {group.lines.map(({ product, quantity }) => (
-                    <li className="flex gap-3 p-4 sm:gap-4" key={product.id}>
-                      <Link href={`/products/${encodeURIComponent(product.id)}`} className="relative size-20 shrink-0 overflow-hidden rounded-md border border-line sm:size-24" tabIndex={-1} aria-hidden="true">
+                    <li className={styles.line} key={product.id}>
+                      <Link href={`/products/${encodeURIComponent(product.id)}`} className={styles.lineImage} tabIndex={-1} aria-hidden="true">
                         <ProductArtwork product={product} />
                       </Link>
-                      <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:gap-4">
-                        <div className="min-w-0 flex-1">
-                          <h2 className="text-[14.5px] font-semibold leading-snug text-ink">
-                            <Link href={`/products/${encodeURIComponent(product.id)}`} className="hover:text-brand-700 hover:underline">{product.name}</Link>
+                      <div className={styles.lineBody}>
+                        <div className={styles.lineInfo}>
+                          <h2 className={styles.lineName}>
+                            <Link href={`/products/${encodeURIComponent(product.id)}`} className={styles.lineLink}>{product.name}</Link>
                           </h2>
-                          <p className="mt-0.5 text-[12.5px] text-muted">
+                          <p className={styles.lineMeta}>
                             {product.brandName ? `${product.brandName} · ` : ""}{formatPrice(product.priceMinor, product.currency)} / copë
                           </p>
                           <PriceReferenceNote product={product} />
-                          <div className="mt-3 flex items-center gap-3">
-                            <div className="inline-flex h-9 items-center rounded-md border border-line-strong" role="group" aria-label={`Sasia e ${product.name}`}>
+                          <div className={styles.lineActions}>
+                            <div className={styles.stepper} role="group" aria-label={`Sasia e ${product.name}`}>
                               <button
                                 type="button"
-                                className="grid h-full w-9 place-items-center text-ink-soft hover:bg-canvas disabled:opacity-40"
+                                className={styles.stepperButton}
                                 aria-label={`Zvogëlo sasinë e ${product.name}`}
                                 disabled={quantity <= 1}
                                 onClick={() => runCartMutation(adjustQuantity(product.id, -1))}
                               >
-                                <Minus className="size-4" aria-hidden="true" />
+                                <Minus className={styles.icon} aria-hidden="true" />
                               </button>
-                              <output className="tabular w-8 text-center text-[14px] font-semibold" aria-live="polite">{quantity}</output>
+                              <output className={styles.quantity} aria-live="polite">{quantity}</output>
                               <button
                                 type="button"
-                                className="grid h-full w-9 place-items-center text-ink-soft hover:bg-canvas disabled:opacity-40"
+                                className={styles.stepperButton}
                                 aria-label={`Rrit sasinë e ${product.name}`}
                                 disabled={quantity >= 99}
                                 onClick={() => runCartMutation(adjustQuantity(product.id, 1))}
                               >
-                                <Plus className="size-4" aria-hidden="true" />
+                                <Plus className={styles.icon} aria-hidden="true" />
                               </button>
                             </div>
                             <button
-                              className="inline-flex items-center gap-1 text-[13px] font-medium text-muted hover:text-danger-600"
+                              className={styles.remove}
                               type="button"
                               onClick={() => void removeCartLine(product, quantity)}
                               aria-label={`Hiq ${product.name} nga shporta`}
                             >
-                              <Trash2 className="size-4" aria-hidden="true" /> Hiq
+                              <Trash2 className={styles.icon} aria-hidden="true" /> Hiq
                             </button>
                           </div>
                         </div>
-                        <strong className="tabular text-[16px] font-bold text-ink sm:text-right">{formatPrice(product.priceMinor * quantity, product.currency)}</strong>
+                        <strong className={styles.lineTotal}>{formatPrice(product.priceMinor * quantity, product.currency)}</strong>
                       </div>
                     </li>
                   ))}
                 </ul>
                 {group.delivery.feeMinor > 0 && (
-                  <p className="border-t border-line px-4 py-2.5 text-[12.5px] text-muted">
+                  <p className={styles.deliveryHint}>
                     Shto edhe {formatPrice(group.delivery.remainingForFreeDeliveryMinor, currency)} nga {group.name} për dërgesë falas nga ky dyqan.
                   </p>
                 )}
               </section>
             ))}
-            <Link href="/search" className="inline-flex items-center gap-1 text-[14px] font-semibold text-brand-700 hover:underline">
-              <ChevronLeft className="size-4" aria-hidden="true" /> Vazhdo blerjen
+            <Link href="/search" className={styles.continueLink}>
+              <ChevronLeft className={styles.icon} aria-hidden="true" /> Vazhdo blerjen
             </Link>
           </div>
 
-          <aside className="space-y-3 lg:sticky lg:top-36" aria-labelledby="summary-title">
-            <div className="rounded-lg border border-line bg-surface p-5 shadow-card">
-              <h2 id="summary-title" className="text-lg font-bold text-ink">Përmbledhja e porosisë</h2>
+          <aside className={styles.summaryColumn} aria-labelledby="summary-title">
+            <div className={styles.summary}>
+              <h2 id="summary-title" className={styles.summaryTitle}>Përmbledhja e porosisë</h2>
               {hasMixedCurrencies ? (
-                <Alert tone="danger" role="alert" className="mt-4">
+                <Alert tone="danger" role="alert" className={styles.summaryAlert}>
                   Shporta përmban produkte në monedha të ndryshme. Hiq produktet në monedhë tjetër për të parë një total të saktë dhe për të vazhduar.
                 </Alert>
               ) : (
                 <>
-                  <dl className="mt-4 space-y-2.5 text-[14px]">
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-ink-soft">Nëntotali ({itemCount} {itemCount === 1 ? "artikull" : "artikuj"})</dt>
-                      <dd className="tabular font-medium text-ink">{formatPrice(subtotal ?? 0, currency)}</dd>
+                  <dl className={styles.totals}>
+                    <div className={styles.totalRow}>
+                      <dt className={styles.totalLabel}>Nëntotali ({itemCount} {itemCount === 1 ? "artikull" : "artikuj"})</dt>
+                      <dd className={styles.totalValue}>{formatPrice(subtotal ?? 0, currency)}</dd>
                     </div>
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-ink-soft">
+                    <div className={styles.totalRow}>
+                      <dt className={styles.totalLabel}>
                         Dërgesa
-                        <span className="block text-[12px] text-muted">{sellerGroups.length} {sellerGroups.length === 1 ? "dyqan" : "dyqane"} · vlerësim</span>
+                        <span className={styles.totalNote}>{sellerGroups.length} {sellerGroups.length === 1 ? "dyqan" : "dyqane"} · vlerësim</span>
                       </dt>
-                      <dd className="tabular font-medium text-ink">{deliveryTotal === 0 ? <span className="text-success-700">Falas</span> : formatPrice(deliveryTotal, currency)}</dd>
+                      <dd className={styles.totalValue}>{deliveryTotal === 0 ? <span className={styles.free}>Falas</span> : formatPrice(deliveryTotal, currency)}</dd>
                     </div>
-                    <div className="flex items-baseline justify-between gap-4 border-t border-line pt-3">
-                      <dt className="text-[15px] font-bold text-ink">Totali i vlerësuar</dt>
-                      <dd className="tabular text-xl font-extrabold text-ink">{formatPrice((subtotal ?? 0) + deliveryTotal, currency)}</dd>
+                    <div className={styles.grandTotal}>
+                      <dt className={styles.grandLabel}>Totali i vlerësuar</dt>
+                      <dd className={styles.grandValue}>{formatPrice((subtotal ?? 0) + deliveryTotal, currency)}</dd>
                     </div>
                   </dl>
-                  <p className="mt-1 text-[12px] text-muted">TVSH e përfshirë. Kuponi dhe totali përfundimtar konfirmohen në hapin e pagesës.</p>
-                  <ButtonLink href="/checkout" variant="cta" size="lg" block className="mt-5">
+                  <p className={styles.vatNote}>TVSH e përfshirë. Kuponi dhe totali përfundimtar konfirmohen në hapin e pagesës.</p>
+                  <ButtonLink href="/checkout" variant="cta" size="lg" block className={styles.checkoutButton}>
                     <Lock aria-hidden="true" /> Vazhdo te pagesa
                   </ButtonLink>
                   <Link
-                    className="mt-3 flex items-center justify-center gap-1.5 text-[13.5px] font-medium text-ink-soft hover:text-brand-700"
+                    className={styles.favouritesLink}
                     href={authStatus === "authenticated"
                       ? "/account#te-ruajtura"
                       : "/login?next=%2Faccount%23te-ruajtura"}
                   >
-                    <Heart className="size-4" aria-hidden="true" />
+                    <Heart className={styles.icon} aria-hidden="true" />
                     {authStatus === "authenticated"
                       ? "Shiko të ruajturat"
                       : authStatus === "error" ? "Hyr përsëri për të ruajturat" : "Hyr për të ruajturat"}
@@ -236,10 +237,10 @@ export default function CartPage() {
                 </>
               )}
             </div>
-            <ul className="space-y-2.5 rounded-lg border border-line bg-surface p-4 text-[13px] text-ink-soft">
-              <li className="flex items-center gap-2.5"><ShieldCheck className="size-4 shrink-0 text-success-600" aria-hidden="true" /> Pagesë me kartë në faqen e sigurt të Raiffeisen Bank</li>
-              <li className="flex items-center gap-2.5"><Banknote className="size-4 shrink-0 text-success-600" aria-hidden="true" /> Ose paguaj me para në dorë gjatë dorëzimit</li>
-              <li className="flex items-center gap-2.5"><RotateCcw className="size-4 shrink-0 text-success-600" aria-hidden="true" /> Kthimet kërkohen direkt nga porosia</li>
+            <ul className={styles.assurances}>
+              <li className={styles.assurance}><ShieldCheck className={styles.assuranceIcon} aria-hidden="true" /> Pagesë me kartë në faqen e sigurt të Raiffeisen Bank</li>
+              <li className={styles.assurance}><Banknote className={styles.assuranceIcon} aria-hidden="true" /> Ose paguaj me para në dorë gjatë dorëzimit</li>
+              <li className={styles.assurance}><RotateCcw className={styles.assuranceIcon} aria-hidden="true" /> Kthimet kërkohen direkt nga porosia</li>
             </ul>
           </aside>
         </div>

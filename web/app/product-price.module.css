@@ -1,0 +1,17 @@
+.reference {
+  display: block;
+  font-size: 12px;
+  line-height: 1.375;
+  color: var(--color-muted);
+}
+.priceBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+.price {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}

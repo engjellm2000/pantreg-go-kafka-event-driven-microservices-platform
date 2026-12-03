@@ -1,4 +1,10 @@
-@import "tailwindcss";
+/* Layer order: the reset and page base, the semantic component classes in
+   components.css, shared components (CSS Modules in the ui layer), then the
+   two global helpers. Page CSS Modules are unlayered and win over all of it. */
+@layer base, components, ui, utilities;
+@import "./tokens.css";
+@import "./components.css";
+
 /* Inter (variable weight, SIL Open Font License: public/fonts/Inter-LICENSE.txt),
    served from our own origin. Latin and Latin Extended cover Albanian. */
 @font-face {
@@ -17,102 +23,225 @@
   src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
-@import "./components.css";
 
-/*
- * ShopClass design tokens.
- * Navy carries trust (links, primary actions, header), orange is reserved for
- * "add to cart" and deals, green for stock and delivery. Neutrals are a cool
- * slate so product photography stays the most colourful thing on the page.
- */
-@theme {
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-
-  --color-ink: #0f172a;
-  --color-ink-soft: #334155;
-  --color-muted: #56667b;
-  --color-line: #e2e8f0;
-  --color-line-strong: #cbd5e1;
-  --color-canvas: #f6f7f9;
-  --color-surface: #ffffff;
-
-  --color-brand-50: #eef4fb;
-  --color-brand-100: #d8e6f6;
-  --color-brand-200: #b5d4f4;
-  --color-brand-500: #2563b0;
-  --color-brand-600: #185fa5;
-  --color-brand-700: #124c86;
-  --color-brand-800: #0c447c;
-  --color-brand-900: #042c53;
-
-  --color-cta-50: #fdf1ec;
-  --color-cta-500: #e0602f;
-  --color-cta-600: #c94f20;
-  --color-cta-700: #a8401a;
-
-  --color-success-50: #edf7e6;
-  --color-success-600: #3b6d11;
-  --color-success-700: #2e560d;
-  --color-warning-50: #fdf5e4;
-  --color-warning-600: #8a5a0b;
-  --color-danger-50: #fdeeee;
-  --color-danger-600: #b42323;
-  --color-danger-700: #911c1c;
-  --color-star: #e3a008;
-
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
-
-  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.06), 0 1px 1px rgb(15 23 42 / 0.03);
-  --shadow-raised: 0 4px 16px rgb(15 23 42 / 0.08), 0 1px 3px rgb(15 23 42 / 0.06);
-  --shadow-popover: 0 12px 32px rgb(15 23 42 / 0.14), 0 2px 6px rgb(15 23 42 / 0.08);
-
-  --animate-fade-in: fade-in 160ms ease-out;
-  --animate-slide-in-right: slide-in-right 220ms cubic-bezier(0.22, 1, 0.36, 1);
-  --animate-slide-in-left: slide-in-left 220ms cubic-bezier(0.22, 1, 0.36, 1);
-  --animate-slide-up: slide-up 220ms cubic-bezier(0.22, 1, 0.36, 1);
-
-  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes slide-in-right { from { transform: translateX(100%); } to { transform: translateX(0); } }
-  @keyframes slide-in-left { from { transform: translateX(-100%); } to { transform: translateX(0); } }
-  @keyframes slide-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
-}
-
+/* Reset (after Tailwind CSS Preflight, MIT licence, which this storefront
+   used before), then the page base. */
 @layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
+  html,
+  :host {
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+    tab-size: 4;
+    font-family: var(--font-sans);
+    font-feature-settings: initial;
+    font-variation-settings: initial;
+    -webkit-tap-highlight-color: transparent;
+  }
+  hr {
+    height: 0;
+    color: inherit;
+    border-top-width: 1px;
+  }
+  abbr:where([title]) {
+    -webkit-text-decoration: underline dotted;
+    text-decoration: underline dotted;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-size: inherit;
+    font-weight: inherit;
+  }
+  a {
+    color: inherit;
+    -webkit-text-decoration: inherit;
+    text-decoration: inherit;
+  }
+  b,
+  strong {
+    font-weight: bolder;
+  }
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+    font-feature-settings: initial;
+    font-variation-settings: initial;
+    font-size: 1em;
+  }
+  small {
+    font-size: 80%;
+  }
+  sub,
+  sup {
+    font-size: 75%;
+    line-height: 0;
+    position: relative;
+    vertical-align: baseline;
+  }
+  sub {
+    bottom: -0.25em;
+  }
+  sup {
+    top: -0.5em;
+  }
+  table {
+    text-indent: 0;
+    border-color: inherit;
+    border-collapse: collapse;
+  }
+  :-moz-focusring:where(:not(iframe)) {
+    outline: auto;
+  }
+  progress {
+    vertical-align: baseline;
+  }
+  summary {
+    display: list-item;
+  }
+  ol,
+  ul,
+  menu {
+    list-style: none;
+  }
+  img,
+  svg,
+  video,
+  canvas,
+  audio,
+  iframe,
+  embed,
+  object {
+    display: block;
+    vertical-align: middle;
+  }
+  img,
+  video {
+    max-width: 100%;
+    height: auto;
+  }
+  button,
+  input,
+  select,
+  optgroup,
+  textarea,
+  ::file-selector-button {
+    font: inherit;
+    font-feature-settings: inherit;
+    font-variation-settings: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    border-radius: 0;
+    background-color: transparent;
+    opacity: 1;
+  }
+  :where(select:is([multiple], [size])) optgroup {
+    font-weight: bolder;
+  }
+  :where(select:is([multiple], [size])) optgroup option {
+    padding-inline-start: 20px;
+  }
+  ::file-selector-button {
+    margin-inline-end: 4px;
+  }
+  ::placeholder {
+    opacity: 1;
+  }
+  @supports (not (-webkit-appearance: -apple-pay-button))  or (contain-intrinsic-size: 1px) {
+    ::placeholder {
+      color: color-mix(in oklab, currentcolor 50%, transparent);
+    }
+  }
+  textarea {
+    resize: vertical;
+  }
+  ::-webkit-search-decoration {
+    -webkit-appearance: none;
+  }
+  ::-webkit-date-and-time-value {
+    min-height: 1lh;
+    text-align: inherit;
+  }
+  ::-webkit-datetime-edit {
+    display: inline-flex;
+  }
+  ::-webkit-datetime-edit-fields-wrapper {
+    padding: 0;
+  }
+  ::-webkit-datetime-edit,
+  ::-webkit-datetime-edit-year-field,
+  ::-webkit-datetime-edit-month-field,
+  ::-webkit-datetime-edit-day-field,
+  ::-webkit-datetime-edit-hour-field,
+  ::-webkit-datetime-edit-minute-field,
+  ::-webkit-datetime-edit-second-field,
+  ::-webkit-datetime-edit-millisecond-field,
+  ::-webkit-datetime-edit-meridiem-field {
+    padding-block: 0;
+  }
+  ::-webkit-calendar-picker-indicator {
+    line-height: 1;
+  }
+  :-moz-ui-invalid {
+    box-shadow: none;
+  }
+  button,
+  input:where([type="button"], [type="reset"], [type="submit"]),
+  ::file-selector-button {
+    appearance: button;
+  }
+  ::-webkit-inner-spin-button,
+  ::-webkit-outer-spin-button {
+    height: auto;
+  }
+  [hidden]:where(:not([hidden="until-found"])) {
+    display: none !important;
+  }
   html {
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
   }
-
   body {
-    @apply bg-canvas text-ink font-sans antialiased;
+    background-color: var(--color-canvas);
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     font-size: 15px;
     line-height: 1.55;
     font-feature-settings: "cv11", "ss01";
   }
-
   :focus-visible {
     outline: 2px solid var(--color-brand-600);
     outline-offset: 2px;
   }
-
   ::selection {
     background: var(--color-brand-100);
   }
-
   [hidden] {
     display: none !important;
   }
-
   #main-content:focus {
     outline: none;
   }
-
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
+    *,
+    *::before,
+    *::after {
       animation-duration: 1ms !important;
       transition-duration: 1ms !important;
       scroll-behavior: auto !important;
@@ -120,20 +249,32 @@
   }
 }
 
-@utility container-page {
-  width: 100%;
-  max-width: 1320px;
-  margin-inline: auto;
-  padding-inline: 1rem;
-  @media (width >= 640px) { padding-inline: 1.5rem; }
-  @media (width >= 1024px) { padding-inline: 2rem; }
-}
-
-@utility tabular {
-  font-variant-numeric: tabular-nums;
-}
-
-@utility scrollbar-none {
-  scrollbar-width: none;
-  &::-webkit-scrollbar { display: none; }
+@layer utilities {
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border-width: 0;
+  }
+  .container-page {
+    width: 100%;
+    max-width: 1320px;
+    margin-inline: auto;
+    padding-inline: 1rem;
+  }
+  @media (width >= 640px) {
+    .container-page {
+      padding-inline: 1.5rem;
+    }
+  }
+  @media (width >= 1024px) {
+    .container-page {
+      padding-inline: 2rem;
+    }
+  }
 }

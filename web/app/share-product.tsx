@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Share2 } from "@/components/icons";
+import styles from "./share-product.module.css";
 
 export default function ShareProduct({ title }: { title: string }) {
   const [status, setStatus] = useState("");
@@ -25,16 +26,16 @@ export default function ShareProduct({ title }: { title: string }) {
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div className={styles.share}>
       <button
-        className="inline-flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-[14px] font-semibold text-ink hover:border-ink-soft"
+        className={styles.button}
         type="button"
         onClick={() => void shareProduct()}
       >
-        <Share2 className="size-[18px]" aria-hidden="true" />
+        <Share2 className={styles.icon} aria-hidden="true" />
         Ndaj
       </button>
-      {status && <span className="text-[12.5px] text-muted" role="status">{status}</span>}
+      {status && <span className={styles.status} role="status">{status}</span>}
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AlertCircle, CheckCircle2, X } from "@/components/icons";
 import { cn } from "@/lib/cn";
+import styles from "./toast.module.css";
 
 /**
  * Toast notifications ("U shtua në shportë"). Call toast.success / toast.error
@@ -56,9 +57,9 @@ export function Toaster() {
       <p className="sr-only" role="alert">{latest?.tone === "error" ? message : ""}</p>
       <section
         aria-label="Njoftimet"
-        className="pointer-events-none fixed inset-x-0 top-4 z-[60] flex justify-center px-4"
+        className={styles.viewport}
       >
-        <ol className="flex w-full max-w-[360px] flex-col gap-2">
+        <ol className={styles.list}>
           {items.map((item) => <ToastCard key={item.id} toast={item} />)}
         </ol>
       </section>
@@ -87,22 +88,22 @@ function ToastCard({ toast: item }: { toast: Toast }) {
   return (
     <li
       className={cn(
-        "pointer-events-auto flex animate-fade-in items-start gap-3 rounded-lg border px-4 py-3 text-[14px] shadow-popover",
-        success ? "border-success-600/25 bg-success-50 text-success-700" : "border-danger-600/25 bg-danger-50 text-danger-700",
+        styles.toast,
+        success ? styles.success : styles.error,
       )}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
     >
-      <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <div className="min-w-0 flex-1">
-        <p className="font-semibold">{item.title}</p>
-        {item.description && <p className="mt-0.5 text-[13px] opacity-90">{item.description}</p>}
+      <Icon className={styles.icon} aria-hidden="true" />
+      <div className={styles.content}>
+        <p className={styles.title}>{item.title}</p>
+        {item.description && <p className={styles.description}>{item.description}</p>}
         {item.action && (
           <button
             type="button"
-            className="mt-2 rounded-md bg-ink px-2.5 py-1 text-[12.5px] font-semibold text-white hover:bg-ink-soft"
+            className={styles.action}
             onClick={() => { item.action?.onClick(); dismiss(item.id); }}
           >
             {item.action.label}
@@ -111,11 +112,11 @@ function ToastCard({ toast: item }: { toast: Toast }) {
       </div>
       <button
         type="button"
-        className="-mr-1 -mt-0.5 grid size-7 shrink-0 place-items-center rounded-md opacity-70 hover:opacity-100"
+        className={styles.dismiss}
         aria-label="Mbyll njoftimin"
         onClick={() => dismiss(item.id)}
       >
-        <X className="size-4" aria-hidden="true" />
+        <X className={styles.dismissIcon} aria-hidden="true" />
       </button>
     </li>
   );

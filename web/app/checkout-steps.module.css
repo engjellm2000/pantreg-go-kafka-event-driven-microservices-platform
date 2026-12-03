@@ -1,0 +1,99 @@
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 13px;
+}
+@media (width >= 40rem) {
+  .steps {
+    gap: 0.75rem;
+  }
+}
+.marker {
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: calc(infinity * 1px);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.markerDone {
+  background-color: var(--color-success-600);
+  color: var(--color-white);
+}
+.markerCurrent {
+  background-color: var(--color-brand-700);
+  color: var(--color-white);
+}
+.markerUpcoming {
+  border-style: solid;
+  border-width: 1px;
+  border-color: var(--color-line-strong);
+  background-color: var(--color-surface);
+  color: var(--color-muted);
+}
+.markerIcon {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.label {
+  white-space: nowrap;
+}
+.labelCurrent {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.labelOther {
+  color: var(--color-muted);
+}
+.labelWide {
+  display: none;
+}
+@media (width >= 40rem) {
+  .labelWide {
+    display: inline;
+  }
+}
+.step {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+@media (width >= 40rem) {
+  .step {
+    gap: 0.75rem;
+  }
+}
+.connector {
+  height: 1px;
+  width: 1.5rem;
+}
+@media (width >= 40rem) {
+  .connector {
+    width: 2.5rem;
+  }
+}
+.connectorDone {
+  background-color: var(--color-brand-600);
+}
+.connectorTodo {
+  background-color: var(--color-line-strong);
+}
+.stepLink {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+@media (hover: hover) {
+  .stepLink:hover {
+    text-decoration-line: underline;
+  }
+}
+.stepContent {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}

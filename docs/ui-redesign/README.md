@@ -17,14 +17,14 @@ node scripts/ui-screenshots.mjs ..\docs\ui-redesign\after http://localhost:3000
 
 | Area | Choice |
 | --- | --- |
-| Styling | Tailwind CSS v4. Tokens live in `web/app/globals.css` (`@theme`). |
-| Typography | Inter Variable, self-hosted through `@fontsource-variable/inter`. Body text is 15px, and prices use tabular numbers. |
+| Styling | Plain CSS, no framework. Each component has a CSS Module beside it (`product-card.tsx` → `product-card.module.css`). Design tokens are custom properties in `web/app/tokens.css`; the reset, page base and two global helpers (`sr-only`, `container-page`) are in `web/app/globals.css`. Cascade layers keep overrides predictable: `base`, `components`, `ui` (shared components), `utilities`; page modules are unlayered, so a class a page passes to a shared component wins. |
+| Typography | Inter Variable, self-hosted from `web/public/fonts/` (Latin and Latin Extended, with the OFL licence). Body text is 15px, and prices use tabular numbers. |
 | Colour | Navy `brand-*` for trust and primary actions. Orange `cta-*` only for "Shto në shportë", checkout and deals. Green `success-*` for stock and delivery. Slate neutrals. Text and button colours meet WCAG AA contrast. |
-| Components | `web/components/ui/`: Button and ButtonLink, Badge, Card, Field, Input, NativeSelect, Textarea, Alert, EmptyState, Skeleton, Stat, PageHeader, a Sheet (Radix Dialog) and RatingStars. They use `class-variance-authority`, `clsx` and `tailwind-merge`. |
-| Shared commerce pieces | `product-card.tsx` (card, price line, discount, delivery estimate), `home-carousel.tsx` (Embla shelves), `checkout-steps.tsx`, `mobile-menu.tsx` (Radix Dialog plus Accordion) and `category-navigation.tsx` (mega menu). |
+| Components | `web/components/ui/`: Button and ButtonLink, Badge, Card, Field, Input, NativeSelect, Textarea, Alert, EmptyState, Skeleton, Stat, PageHeader, a Sheet (native `<dialog>`) and RatingStars. Variants come from our own `variants()` and `cn()` in `web/lib/cn.ts`. |
+| Shared commerce pieces | `product-card.tsx` (card, price line, discount, delivery estimate), `home-carousel.tsx` (CSS scroll-snap shelves), `checkout-steps.tsx`, `mobile-menu.tsx` (Sheet plus `<details>` departments) and `category-navigation.tsx` (mega menu). |
 | Legacy screens | Account panels, order detail, seller, admin and the landing editor keep their semantic class names. `web/app/components.css` styles those classes from the same tokens. |
-| Icons | `lucide-react`. Decorative icons are `aria-hidden`, and icon-only buttons carry Albanian `aria-label`s. |
-| Feedback | `sonner` toasts, for example "U shtua në shportë". |
+| Icons | `web/components/icons.tsx`: SVG components drawn from Lucide (ISC notice kept). Decorative icons are `aria-hidden`, and icon-only buttons carry Albanian `aria-label`s. |
+| Feedback | Our own toasts (`web/components/toast.tsx`), for example "U shtua në shportë", announced through text-only live regions. |
 
 Trust signals only show facts the platform enforces:
 - per-seller shipping (`PRICING_SHIPPING_FEE_MINOR` and the free-shipping threshold, mirrored in `web/app/delivery.ts`);

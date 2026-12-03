@@ -1,0 +1,29 @@
+/* Layer order, repeated here because this file may load before globals.css. */
+@layer base, components, ui, utilities;
+
+@layer ui {
+  .rating {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+  .empty {
+    display: flex;
+    color: var(--color-line-strong);
+  }
+  .star {
+    fill: currentcolor;
+  }
+  .filled {
+    position: absolute;
+    inset-block: 0px;
+    left: 0px;
+    display: flex;
+    overflow: hidden;
+    color: var(--color-star);
+  }
+  .filledStar {
+    flex-shrink: 0;
+    fill: currentcolor;
+  }
+}

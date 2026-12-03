@@ -10,6 +10,7 @@ import { Suspense } from "react";
 import { Toaster } from "@/components/toast";
 import NavigationProgress from "./navigation-progress";
 import "./globals.css";
+import styles from "./layout.module.css";
 
 export const metadata: Metadata = {
   title: { default: "ShopClass | Blej online nga dyqane të verifikuara", template: "%s | ShopClass" },
@@ -20,7 +21,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="sq" data-scroll-behavior="smooth">
-      <body className="flex min-h-dvh flex-col">
+      <body className={styles.body}>
         <Suspense fallback={null}><NavigationProgress /></Suspense>
         <ServiceWorkerRegister />
         <OfflineStatus />
@@ -28,7 +29,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <CartProvider>
           <FavoritesProvider>
             <SiteHeader />
-            <div id="main-content" tabIndex={-1} className="flex-1">{children}</div>
+            <div id="main-content" tabIndex={-1} className={styles.main}>{children}</div>
             <SiteFooter />
             <Toaster />
           </FavoritesProvider>

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import SearchResults from "../../search-results";
 import { getMerchantDirectory, type MerchantProfile } from "../../merchant-directory";
 import { loadSearchResults } from "../../search-data";
+import styles from "./page.module.css";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -95,11 +96,11 @@ export default async function MerchantStorefrontPage({
   if (!storefront && !directory.unavailable && !initial.unavailable) notFound();
   if (!storefront) {
     return (
-      <main className="container-page py-10">
-        <div className="mx-auto max-w-lg rounded-xl border border-line bg-surface p-8 text-center">
-          <h1 className="text-xl font-bold text-ink">Dyqani nuk mund të ngarkohet</h1>
-          <p className="mt-1 text-[14px] text-muted">Informacioni i dyqanit nuk është i disponueshëm tani. Provo përsëri pas pak.</p>
-          <Link className="mt-4 inline-block text-[14px] font-semibold text-brand-700 hover:underline" href="/merchants">Kthehu te dyqanet</Link>
+      <main className={`${styles.page} container-page`}>
+        <div className={styles.card}>
+          <h1 className={styles.title}>Dyqani nuk mund të ngarkohet</h1>
+          <p className={styles.text}>Informacioni i dyqanit nuk është i disponueshëm tani. Provo përsëri pas pak.</p>
+          <Link className={styles.backLink} href="/merchants">Kthehu te dyqanet</Link>
         </div>
       </main>
     );

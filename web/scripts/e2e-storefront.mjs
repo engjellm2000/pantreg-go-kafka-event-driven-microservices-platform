@@ -206,13 +206,13 @@ async function journey(viewport) {
       await go(`${base}/c/teknologji`);
       const brands = await until(`(() => {
         const set = [...document.querySelectorAll("aside fieldset")].find((f) => f.querySelector("legend")?.textContent.includes("Marka"));
-        return set && [...set.querySelectorAll("button[aria-pressed]")].map((b) => b.querySelector(".truncate")?.textContent.trim()).join(",");
+        return set && [...set.querySelectorAll("button[aria-pressed]")].map((b) => b.firstElementChild?.lastElementChild?.textContent.trim()).join(",");
       })()`, "brand facet");
       assert(brands.split(",").includes("Apple") && !brands.includes("Lattafa"), `brand facet not scoped to Teknologji: ${brands}`);
       // The cached page's HTML arrives before React hydrates it; retry the
       // click until the filter takes effect.
       for (let attempt = 0; attempt < 20 && !(await evaluate(`location.search.includes("brand=Apple")`)); attempt++) {
-        await click(`[...document.querySelectorAll("aside fieldset button[aria-pressed]")].find((b) => b.querySelector(".truncate")?.textContent.trim() === "Apple")`, "Apple brand");
+        await click(`[...document.querySelectorAll("aside fieldset button[aria-pressed]")].find((b) => b.firstElementChild?.lastElementChild?.textContent.trim() === "Apple")`, "Apple brand");
         await sleep(400);
       }
       await until(`location.search.includes("brand=Apple") && document.querySelectorAll("main article").length > 0`, "brand-filtered results");
@@ -273,7 +273,7 @@ async function journey(viewport) {
     assert(await evaluate(`document.querySelector('input[name="payment"][value="cod"]').checked`), "COD is not the default");
     await checkPage("checkout");
     await click(`document.querySelector('form[aria-labelledby="checkout-title"] button[type="submit"]')`, "place order");
-    reference = await until(`document.body.innerText.includes("Faleminderit") && document.querySelector(".font-mono")?.textContent.trim()`, "confirmation", 30_000);
+    reference = await until(`document.body.innerText.includes("Faleminderit") && [...document.querySelectorAll("p")].find((p) => p.textContent.trim() === "Referenca e porosisë")?.nextElementSibling?.textContent.trim()`, "confirmation", 30_000);
     assert(/^[0-9a-f]{32}$/.test(reference), `unexpected reference "${reference}"`);
     await until(`!document.querySelector('a[href="/cart"]')?.getAttribute("aria-label")?.includes("1 artikull")`, "cart emptied");
   });

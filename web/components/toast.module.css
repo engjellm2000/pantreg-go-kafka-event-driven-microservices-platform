@@ -1,0 +1,99 @@
+/* Layer order, repeated here because this file may load before globals.css. */
+@layer base, components, ui, utilities;
+
+@layer ui {
+  .viewport {
+    pointer-events: none;
+    position: fixed;
+    inset-inline: 0px;
+    top: 1rem;
+    z-index: 60;
+    display: flex;
+    justify-content: center;
+    padding-inline: 1rem;
+  }
+  .list {
+    display: flex;
+    width: 100%;
+    max-width: 360px;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .toast {
+    pointer-events: auto;
+    display: flex;
+    animation: var(--animate-fade-in);
+    align-items: flex-start;
+    gap: 0.75rem;
+    border-radius: var(--radius-lg);
+    border-style: solid;
+    border-width: 1px;
+    padding-inline: 1rem;
+    padding-block: 0.75rem;
+    font-size: 14px;
+    box-shadow: var(--shadow-popover);
+  }
+  .success {
+    border-color: color-mix(in oklab, var(--color-success-600) 25%, transparent);
+    background-color: var(--color-success-50);
+    color: var(--color-success-700);
+  }
+  .error {
+    border-color: color-mix(in oklab, var(--color-danger-600) 25%, transparent);
+    background-color: var(--color-danger-50);
+    color: var(--color-danger-700);
+  }
+  .icon {
+    margin-top: 0.125rem;
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+  }
+  .content {
+    min-width: 0px;
+    flex: 1;
+  }
+  .title {
+    font-weight: 600;
+  }
+  .description {
+    margin-top: 0.125rem;
+    font-size: 13px;
+    opacity: 90%;
+  }
+  .action {
+    margin-top: 0.5rem;
+    border-radius: var(--radius-md);
+    background-color: var(--color-ink);
+    padding-inline: 0.625rem;
+    padding-block: 0.25rem;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--color-white);
+  }
+  @media (hover: hover) {
+    .action:hover {
+      background-color: var(--color-ink-soft);
+    }
+  }
+  .dismiss {
+    margin-top: -0.125rem;
+    margin-right: -0.25rem;
+    display: grid;
+    width: 1.75rem;
+    height: 1.75rem;
+    flex-shrink: 0;
+    place-items: center;
+    border-radius: var(--radius-md);
+    opacity: 70%;
+  }
+  @media (hover: hover) {
+    .dismiss:hover {
+      opacity: 100%;
+    }
+  }
+  .dismissIcon {
+    width: 1rem;
+    height: 1rem;
+  }
+}

@@ -1,5 +1,6 @@
 import { formatPrice } from "./format-price";
 import type { StoreProduct } from "./cart-provider";
+import styles from "./product-price.module.css";
 
 export function PriceReferenceNote({
   product,
@@ -12,7 +13,7 @@ export function PriceReferenceNote({
   if (!reference) return null;
 
   return (
-    <small className="block text-[12px] leading-snug text-muted">
+    <small className={styles.reference}>
       {full ? reference : "Çmim referencë · oferta lokale e pakonfirmuar"}
     </small>
   );
@@ -26,8 +27,8 @@ export default function ProductPrice({
   fullReference?: boolean;
 }) {
   return (
-    <span className="flex flex-col gap-0.5">
-      <strong className="tabular text-[18px] font-bold text-ink">{formatPrice(product.priceMinor, product.currency)}</strong>
+    <span className={styles.priceBlock}>
+      <strong className={styles.price}>{formatPrice(product.priceMinor, product.currency)}</strong>
       <PriceReferenceNote product={product} full={fullReference} />
     </span>
   );

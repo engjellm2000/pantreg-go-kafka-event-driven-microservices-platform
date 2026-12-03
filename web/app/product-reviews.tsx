@@ -6,6 +6,7 @@ import { MessageSquareText } from "@/components/icons";
 import { Alert, Skeleton } from "@/components/ui/primitives";
 import { RatingStars } from "@/components/ui/rating";
 import { useRatingSummary } from "./rating-summaries";
+import styles from "./product-reviews.module.css";
 
 type Review = {
   id: string;
@@ -60,15 +61,15 @@ export function RatingSummary({ productId }: { productId: string }) {
   // Exact average and count across all approved reviews (the list below
   // loads only the most recent 50).
   const summary = useRatingSummary(productId);
-  if (summary === undefined) return <Skeleton className="h-5 w-40" />;
+  if (summary === undefined) return <Skeleton className={styles.summarySkeleton} />;
   if (!summary || summary.count === 0) {
-    return <a href="#product-reviews-title" className="text-[13px] text-muted hover:text-brand-700 hover:underline">Ende pa vlerësime</a>;
+    return <a href="#product-reviews-title" className={styles.noReviews}>Ende pa vlerësime</a>;
   }
   return (
-    <a href="#product-reviews-title" className="inline-flex items-center gap-2 text-[13.5px] hover:underline">
+    <a href="#product-reviews-title" className={styles.summaryLink}>
       <RatingStars value={summary.average} size={16} />
-      <span className="tabular font-semibold text-ink">{summary.average.toFixed(1)}</span>
-      <span className="text-brand-700">({countLabel(summary.count)})</span>
+      <span className={styles.summaryAverage}>{summary.average.toFixed(1)}</span>
+      <span className={styles.summaryCount}>({countLabel(summary.count)})</span>
     </a>
   );
 }
@@ -86,64 +87,64 @@ export default function ProductReviews({ productId }: { productId: string }) {
   }));
 
   return (
-    <section aria-labelledby="product-reviews-title" className="scroll-mt-40">
-      <h2 id="product-reviews-title" className="text-xl font-bold tracking-tight text-ink">Vlerësimet e klientëve</h2>
-      <p className="mt-0.5 text-[13.5px] text-muted">Vlerësimet vijnë nga blerës dhe publikohen pas shqyrtimit.</p>
-      <div className="mt-5 grid gap-6 md:grid-cols-[260px_minmax(0,1fr)]">
-        <div className="rounded-lg border border-line bg-canvas p-5">
+    <section aria-labelledby="product-reviews-title" className={styles.section}>
+      <h2 id="product-reviews-title" className={styles.title}>Vlerësimet e klientëve</h2>
+      <p className={styles.intro}>Vlerësimet vijnë nga blerës dhe publikohen pas shqyrtimit.</p>
+      <div className={styles.layout}>
+        <div className={styles.overview}>
           {loading ? (
-            <Skeleton className="h-24 w-full" />
+            <Skeleton className={styles.overviewSkeleton} />
           ) : (
             <>
-              <div className="flex items-end gap-2">
-                <span className="tabular text-4xl font-extrabold text-ink">{totalCount ? average.toFixed(1) : "–"}</span>
-                <span className="pb-1.5 text-[13px] text-muted">nga 5</span>
+              <div className={styles.score}>
+                <span className={styles.average}>{totalCount ? average.toFixed(1) : "–"}</span>
+                <span className={styles.outOf}>nga 5</span>
               </div>
-              <RatingStars value={average} size={18} className="mt-1" />
-              <p className="mt-1 text-[13px] text-muted">{countLabel(totalCount)}</p>
-              <ul className="mt-4 space-y-1.5" aria-label="Shpërndarja e vlerësimeve">
+              <RatingStars value={average} size={18} className={styles.stars} />
+              <p className={styles.total}>{countLabel(totalCount)}</p>
+              <ul className={styles.distribution} aria-label="Shpërndarja e vlerësimeve">
                 {distribution.map(({ stars, count }) => (
-                  <li key={stars} className="flex items-center gap-2 text-[12.5px] text-ink-soft">
-                    <span className="tabular w-3">{stars}</span>
-                    <span className="h-2 flex-1 overflow-hidden rounded-full bg-line" aria-hidden="true">
-                      <span className="block h-full rounded-full bg-star" style={{ width: reviews.length ? `${(count / reviews.length) * 100}%` : "0%" }} />
+                  <li key={stars} className={styles.bar}>
+                    <span className={styles.barStars}>{stars}</span>
+                    <span className={styles.track} aria-hidden="true">
+                      <span className={styles.fill} style={{ width: reviews.length ? `${(count / reviews.length) * 100}%` : "0%" }} />
                     </span>
-                    <span className="tabular w-6 text-right text-muted">{count}</span>
+                    <span className={styles.barCount}>{count}</span>
                     <span className="sr-only">{`${count} me ${stars} yje`}</span>
                   </li>
                 ))}
               </ul>
             </>
           )}
-          <Link href="/account#vleresimet" className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-md border border-line-strong bg-surface text-[14px] font-semibold text-ink hover:border-ink-soft">
+          <Link href="/account#vleresimet" className={styles.writeLink}>
             Shkruaj një vlerësim
           </Link>
         </div>
-        <div className="min-w-0">
+        <div className={styles.listColumn}>
           {loading ? (
-            <div className="space-y-3" role="status" aria-label="Po ngarkohen vlerësimet">
-              <Skeleton className="h-20 w-full" />
-              <Skeleton className="h-20 w-full" />
+            <div className={styles.listSkeleton} role="status" aria-label="Po ngarkohen vlerësimet">
+              <Skeleton className={styles.reviewSkeleton} />
+              <Skeleton className={styles.reviewSkeleton} />
             </div>
           ) : error ? (
             <Alert tone="danger" role="alert">{error}</Alert>
           ) : !reviews.length ? (
-            <div className="flex flex-col items-center rounded-lg border border-dashed border-line-strong px-6 py-10 text-center">
-              <MessageSquareText className="size-8 text-line-strong" aria-hidden="true" />
-              <p className="mt-3 text-[14.5px] font-semibold text-ink">Ende nuk ka vlerësime të publikuara</p>
-              <p className="mt-1 text-[13.5px] text-muted">
-                Ke blerë këtë produkt? <Link className="font-semibold text-brand-700 hover:underline" href="/account#vleresimet">Lë një vlerësim nga llogaria jote.</Link>
+            <div className={styles.empty}>
+              <MessageSquareText className={styles.emptyIcon} aria-hidden="true" />
+              <p className={styles.emptyTitle}>Ende nuk ka vlerësime të publikuara</p>
+              <p className={styles.emptyText}>
+                Ke blerë këtë produkt? <Link className={styles.emptyLink} href="/account#vleresimet">Lë një vlerësim nga llogaria jote.</Link>
               </p>
             </div>
           ) : (
-            <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
+            <ul className={styles.list}>
               {reviews.map((review) => (
-                <li className="p-4 sm:p-5" key={review.id}>
-                  <div className="flex items-center gap-2">
+                <li className={styles.review} key={review.id}>
+                  <div className={styles.reviewHeader}>
                     <RatingStars value={review.rating} />
-                    <span className="text-[12.5px] font-medium text-success-700">Blerje e verifikuar</span>
+                    <span className={styles.verified}>Blerje e verifikuar</span>
                   </div>
-                  <p className="mt-2 whitespace-pre-line text-[14.5px] leading-relaxed text-ink-soft">{review.body}</p>
+                  <p className={styles.reviewBody}>{review.body}</p>
                 </li>
               ))}
             </ul>

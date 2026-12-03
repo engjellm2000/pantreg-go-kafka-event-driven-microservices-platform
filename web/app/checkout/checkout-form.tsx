@@ -16,6 +16,7 @@ import ProductArtwork from "../product-artwork";
 import { PriceReferenceNote } from "../product-price";
 import { getDeliveryAmounts } from "../delivery";
 import { couponMessage } from "../coupon-messages";
+import styles from "./checkout-form.module.css";
 
 type PaymentMethod = "cod" | "raiffeisen" | "nlb" | "raiffeisen-keste" | "teb" | "procredit";
 
@@ -408,12 +409,12 @@ export default function CheckoutForm() {
     }
   }
 
-  const sectionClass = "rounded-lg border border-line bg-surface p-5 sm:p-6 disabled:opacity-70";
+  const sectionClass = styles.section;
   const sectionTitle = (step: number, title: string, icon: React.ReactNode) => (
-    <legend className="float-left mb-5 flex w-full items-center gap-3">
-      <span className="tabular grid size-7 place-items-center rounded-full bg-brand-700 text-[13px] font-bold text-white" aria-hidden="true">{step}</span>
-      <span className="text-[17px] font-bold text-ink">{title}</span>
-      <span className="ml-auto text-muted [&_svg]:size-5" aria-hidden="true">{icon}</span>
+    <legend className={styles.legend}>
+      <span className={styles.stepNumber} aria-hidden="true">{step}</span>
+      <span className={styles.sectionTitle}>{title}</span>
+      <span className={styles.sectionIcon} aria-hidden="true">{icon}</span>
     </legend>
   );
   const paymentCard = (
@@ -426,9 +427,9 @@ export default function CheckoutForm() {
     <label
       key={option.id}
       className={cn(
-        "relative flex cursor-pointer items-start gap-3 rounded-lg border-2 p-4 transition-colors has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-brand-600/25",
-        payment === option.id ? "border-brand-700 bg-brand-50/60" : "border-line hover:border-line-strong",
-        disabled && "cursor-not-allowed opacity-60 hover:border-line",
+        styles.option,
+        payment === option.id ? styles.optionSelected : styles.optionIdle,
+        disabled && styles.optionDisabled,
       )}
     >
       <input
@@ -437,27 +438,27 @@ export default function CheckoutForm() {
         value={option.id}
         checked={payment === option.id}
         disabled={disabled}
-        className="mt-1 size-4 accent-brand-700"
+        className={styles.radio}
         onChange={() => { setPayment(option.id); idempotencyKey.current = null; }}
       />
-      <span className="min-w-0 flex-1">
-        <span className="block text-[14.5px] font-semibold text-ink">{titleOverride ?? option.title}</span>
-        <span className="mt-0.5 block text-[13px] text-muted">{textOverride ?? option.text}</span>
+      <span className={styles.optionText}>
+        <span className={styles.optionTitle}>{titleOverride ?? option.title}</span>
+        <span className={styles.optionDescription}>{textOverride ?? option.text}</span>
       </span>
-      <span className="grid size-10 shrink-0 place-items-center rounded-md border border-line bg-surface text-brand-700 [&_svg]:size-5" aria-hidden="true">{icon}</span>
+      <span className={styles.optionIcon} aria-hidden="true">{icon}</span>
     </label>
   );
 
   if (!ready) {
     return (
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]" role="status" aria-label="Po ngarkojmë përmbledhjen e porosisë">
-        <Skeleton className="h-96 w-full" />
-        <Skeleton className="h-72 w-full" />
+      <div className={styles.loadingLayout} role="status" aria-label="Po ngarkojmë përmbledhjen e porosisë">
+        <Skeleton className={styles.skeletonForm} />
+        <Skeleton className={styles.skeletonSummary} />
       </div>
     );
   }
   if (hasMixedCurrencies) return (
-    <div className="rounded-lg border border-line bg-surface">
+    <div className={styles.emptyBox}>
       <EmptyState
         icon={<AlertCircle aria-hidden="true" />}
         title="Monedhat e shportës nuk përputhen"
@@ -467,37 +468,37 @@ export default function CheckoutForm() {
     </div>
   );
   if (placed) return (
-    <div className="mx-auto max-w-2xl space-y-5">
+    <div className={styles.confirmation}>
       <CheckoutSteps current={3} />
-      <div className="rounded-xl border border-line bg-surface p-6 text-center shadow-card sm:p-10" role="status">
-        <span className={cn("mx-auto grid size-16 place-items-center rounded-full", fraudReviewPending ? "bg-warning-50 text-warning-600" : "bg-success-50 text-success-600")} aria-hidden="true">
-          {fraudReviewPending ? <Clock className="size-8" /> : <CheckCircle2 className="size-8" />}
+      <div className={styles.confirmationCard} role="status">
+        <span className={cn(styles.statusIcon, fraudReviewPending ? styles.statusPending : styles.statusDone)} aria-hidden="true">
+          {fraudReviewPending ? <Clock className={styles.statusSvg} /> : <CheckCircle2 className={styles.statusSvg} />}
         </span>
-        <h2 className="mt-4 text-2xl font-bold tracking-tight text-ink">Faleminderit për porosinë!</h2>
-        <p className="mt-1 text-[15px] font-semibold text-brand-700">
+        <h2 className={styles.confirmationTitle}>Faleminderit për porosinë!</h2>
+        <p className={styles.confirmationStatus}>
           {fraudReviewPending ? "Porosia po verifikohet" : isInstallment(placedPayment) ? "Kërkesa për financim u regjistrua" : "Kërkesa për porosi u pranua"}
         </p>
-        <p className="mx-auto mt-2 max-w-md text-[14.5px] text-muted">
+        <p className={styles.confirmationText}>
           {fraudReviewPending
             ? "Porosia është në pritje të një verifikimi shtesë. Nuk do të kërkohet pagesë derisa verifikimi të përfundojë."
             : isInstallment(placedPayment)
               ? "Porosia është në pritje të aprovimit të financimit nga banka e zgjedhur. Ekipi do të lidhet me ty për hapat e ardhshëm."
               : "Porosia po përgatitet. Do të marrësh njoftime me email për çdo ndryshim të statusit."}
         </p>
-        {cartUpdateWarning && <Alert tone="warning" role="alert" className="mt-4 text-left">{cartUpdateWarning}</Alert>}
-        <div className="mx-auto mt-6 max-w-sm rounded-lg border border-dashed border-line-strong bg-canvas px-4 py-3">
-          <p className="text-[12.5px] text-muted">Referenca e porosisë</p>
-          <p className="mt-0.5 break-all font-mono text-[14px] font-semibold text-ink">{confirmationNumber}</p>
+        {cartUpdateWarning && <Alert tone="warning" role="alert" className={styles.confirmationAlert}>{cartUpdateWarning}</Alert>}
+        <div className={styles.reference}>
+          <p className={styles.referenceLabel}>Referenca e porosisë</p>
+          <p className={styles.referenceValue}>{confirmationNumber}</p>
         </div>
-        <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
+        <div className={styles.confirmationActions}>
           <ButtonLink href={`/orders/track?reference=${encodeURIComponent(confirmationNumber)}`} variant="primary" size="lg">
             <PackageSearch aria-hidden="true" /> Gjurmo porosinë
           </ButtonLink>
           <ButtonLink href="/" variant="secondary" size="lg">Vazhdo blerjen</ButtonLink>
         </div>
         {placedPayment === "cod" && !fraudReviewPending && (
-          <p className="mt-5 flex items-center justify-center gap-2 text-[13px] text-muted">
-            <Banknote className="size-4" aria-hidden="true" /> Përgatit pagesën me para në dorë për korrierin.
+          <p className={styles.cashNote}>
+            <Banknote className={styles.icon} aria-hidden="true" /> Përgatit pagesën me para në dorë për korrierin.
           </p>
         )}
       </div>
@@ -506,46 +507,46 @@ export default function CheckoutForm() {
 
   return (
     <>
-      <div className="mb-5 space-y-5">
+      <div className={styles.header}>
         <CheckoutSteps current={2} />
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className={styles.headerRow}>
           <div>
-            <h1 id="checkout-title" className="text-2xl font-bold tracking-tight text-ink sm:text-[28px]">Përfundo porosinë</h1>
-            <p className="mt-1 text-[14px] text-muted">
+            <h1 id="checkout-title" className={styles.title}>Përfundo porosinë</h1>
+            <p className={styles.subtitle}>
               {signedIn ? "Je i kyçur; të dhënat u plotësuan nga llogaria jote." : "Porosit si mysafir, llogaria nuk kërkohet."}{" "}
-              {!signedIn && <Link href="/login?next=%2Fcheckout" className="font-semibold text-brand-700 hover:underline">Hyr në llogari</Link>}
+              {!signedIn && <Link href="/login?next=%2Fcheckout" className={styles.signInLink}>Hyr në llogari</Link>}
             </p>
           </div>
-          <p className="flex items-center gap-1.5 text-[13px] font-medium text-success-700">
-            <Lock className="size-4" aria-hidden="true" /> Lidhje e sigurt
+          <p className={styles.secure}>
+            <Lock className={styles.icon} aria-hidden="true" /> Lidhje e sigurt
           </p>
         </div>
       </div>
-      <form ref={formRef} className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]" onSubmit={submit} aria-busy={busy} aria-labelledby="checkout-title">
-        <div className="min-w-0 space-y-4">
+      <form ref={formRef} className={styles.layout} onSubmit={submit} aria-busy={busy} aria-labelledby="checkout-title">
+        <div className={styles.sections}>
           <fieldset disabled={busy} className={sectionClass}>
             {sectionTitle(1, "Të dhënat e kontaktit", <UserRound />)}
-            <div className="clear-both grid gap-4 sm:grid-cols-2">
+            <div className={styles.fieldGrid}>
               <Field label="Emri dhe mbiemri" htmlFor="checkout-name">
                 <Input id="checkout-name" required name="name" autoComplete="name" placeholder="Arta Krasniqi" />
               </Field>
               <Field label="Email" htmlFor="checkout-email" hint="Konfirmimi dhe njoftimet dërgohen këtu.">
                 <Input id="checkout-email" required type="email" name="email" autoComplete="email" placeholder="arta@email.com" />
               </Field>
-              <Field label="Numri i telefonit" htmlFor="checkout-phone" hint="Korrieri të telefonon para dorëzimit." className="sm:col-span-2">
+              <Field label="Numri i telefonit" htmlFor="checkout-phone" hint="Korrieri të telefonon para dorëzimit." className={styles.fullWidth}>
                 <Input id="checkout-phone" required type="tel" name="phone" autoComplete="tel" placeholder="+383 44 000 000" />
               </Field>
             </div>
-            <label className="mt-4 flex items-center gap-2.5 text-[13.5px] text-ink-soft">
-              <input type="checkbox" defaultChecked className="size-4 accent-brand-700" /> Më dërgo njoftime për statusin e porosisë me email
+            <label className={styles.checkRow}>
+              <input type="checkbox" defaultChecked className={styles.checkbox} /> Më dërgo njoftime për statusin e porosisë me email
             </label>
           </fieldset>
 
           <fieldset disabled={busy} className={sectionClass}>
             {sectionTitle(2, "Adresa e dërgesës", <MapPin />)}
-            <div className="clear-both grid gap-4 sm:grid-cols-2">
+            <div className={styles.fieldGrid}>
               {savedAddresses.length > 0 && (
-                <Field label="Adresa e ruajtur" htmlFor="checkout-saved-address" className="sm:col-span-2">
+                <Field label="Adresa e ruajtur" htmlFor="checkout-saved-address" className={styles.fullWidth}>
                   <NativeSelect id="checkout-saved-address" value={selectedAddressId} onChange={(event) => {
                     const address = savedAddresses.find((saved) => saved.id === event.currentTarget.value);
                     if (address) applySavedAddress(address);
@@ -565,7 +566,7 @@ export default function CheckoutForm() {
                   </NativeSelect>
                 </Field>
               )}
-              <Field label="Adresa" htmlFor="checkout-address" className="sm:col-span-2">
+              <Field label="Adresa" htmlFor="checkout-address" className={styles.fullWidth}>
                 <Input id="checkout-address" required name="address" autoComplete="street-address" placeholder="Rruga, numri i banesës / shtëpisë" />
               </Field>
               <Field label="Qyteti" htmlFor="checkout-city">
@@ -574,13 +575,13 @@ export default function CheckoutForm() {
               <Field label="Kodi postar" htmlFor="checkout-postal" optional>
                 <Input id="checkout-postal" name="postalCode" autoComplete="postal-code" placeholder="10000" />
               </Field>
-              <Field label="Udhëzim për korrierin" htmlFor="checkout-note" optional className="sm:col-span-2">
+              <Field label="Udhëzim për korrierin" htmlFor="checkout-note" optional className={styles.fullWidth}>
                 <Textarea id="checkout-note" name="note" placeholder="Më telefono para dorëzimit" rows={2} />
               </Field>
             </div>
             {!signedIn && (
-              <label className="mt-4 flex items-center gap-2.5 text-[13.5px] text-ink-soft">
-                <input type="checkbox" className="size-4 accent-brand-700" checked={rememberDetails} onChange={(event) => {
+              <label className={styles.checkRow}>
+                <input type="checkbox" className={styles.checkbox} checked={rememberDetails} onChange={(event) => {
                   const checked = event.currentTarget.checked;
                   setRememberDetails(checked);
                   if (!checked) {
@@ -594,12 +595,12 @@ export default function CheckoutForm() {
                 Kujto të dhënat e kontaktit dhe dërgesës në këtë pajisje
               </label>
             )}
-            {signedIn && <Link className="mt-4 inline-block text-[13.5px] font-semibold text-brand-700 hover:underline" href="/account#adresat">Menaxho adresat e ruajtura</Link>}
+            {signedIn && <Link className={styles.addressLink} href="/account#adresat">Menaxho adresat e ruajtura</Link>}
           </fieldset>
 
           <fieldset disabled={busy} className={sectionClass}>
             {sectionTitle(3, "Mënyra e pagesës", <Wallet />)}
-            <div className="clear-both space-y-3" role="radiogroup" aria-label="Mënyra e pagesës">
+            <div className={styles.options} role="radiogroup" aria-label="Mënyra e pagesës">
               {deliveryOptions.map((option) => paymentCard(option, <Banknote />))}
               {cardOptions.map((option) => {
                 const disabled = !raiffeisenAvailable;
@@ -612,121 +613,121 @@ export default function CheckoutForm() {
                 );
               })}
               {installmentsEnabled && (
-                <div className="space-y-3 pt-2">
-                  <p className="text-[13px] font-semibold text-ink-soft">Paguaj me këste</p>
+                <div className={styles.installments}>
+                  <p className={styles.installmentsLabel}>Paguaj me këste</p>
                   {installmentOptions.map((option) => paymentCard(option, <Landmark />))}
                 </div>
               )}
             </div>
             {payment === "raiffeisen" && (
-              <Alert tone="info" className="mt-4"><ShieldCheck aria-hidden="true" />Pagesa kryhet në faqen e sigurt të bankës. ShopClass nuk mbledh të dhënat e kartelës.</Alert>
+              <Alert tone="info" className={styles.paymentAlert}><ShieldCheck aria-hidden="true" />Pagesa kryhet në faqen e sigurt të bankës. ShopClass nuk mbledh të dhënat e kartelës.</Alert>
             )}
             {payment === "cod" && (
-              <p className="mt-4 text-[13px] text-muted">Paguan me para në dorë korrierit kur merr çdo paketë.</p>
+              <p className={styles.cashText}>Paguan me para në dorë korrierit kur merr çdo paketë.</p>
             )}
             {isInstallment(payment) && (
-              <Alert tone="warning" className="mt-4">Kërkesa e financimit nuk është miratim i bankës. Miratimi përfundimtar dhe kushtet e kësteve konfirmohen nga banka.</Alert>
+              <Alert tone="warning" className={styles.paymentAlert}>Kërkesa e financimit nuk është miratim i bankës. Miratimi përfundimtar dhe kushtet e kësteve konfirmohen nga banka.</Alert>
             )}
           </fieldset>
         </div>
 
-        <aside className="space-y-3 lg:sticky lg:top-36" aria-labelledby="order-summary-title">
-          <div className="rounded-lg border border-line bg-surface shadow-card">
-            <div className="flex items-center justify-between border-b border-line px-5 py-4">
-              <h2 id="order-summary-title" className="text-[17px] font-bold text-ink">Porosia jote</h2>
-              <Link href="/cart" className="text-[13px] font-semibold text-brand-700 hover:underline">Ndrysho</Link>
+        <aside className={styles.summaryColumn} aria-labelledby="order-summary-title">
+          <div className={styles.summary}>
+            <div className={styles.summaryHeader}>
+              <h2 id="order-summary-title" className={styles.sectionTitle}>Porosia jote</h2>
+              <Link href="/cart" className={styles.editLink}>Ndrysho</Link>
             </div>
             {items.length ? (
-              <ul className="max-h-72 divide-y divide-line overflow-y-auto px-5">
+              <ul className={styles.items}>
                 {items.map(({ product, quantity }) => (
-                  <li key={product.id} className="flex gap-3 py-3">
-                    <span className="relative size-14 shrink-0 overflow-hidden rounded-md border border-line">
+                  <li key={product.id} className={styles.item}>
+                    <span className={styles.itemImage}>
                       <ProductArtwork product={product} />
-                      <span className="tabular absolute -right-0 -top-0 grid h-5 min-w-5 place-items-center rounded-bl-md bg-ink px-1 text-[11px] font-bold text-white">{quantity}</span>
+                      <span className={styles.itemQuantity}>{quantity}</span>
                     </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 text-[13.5px] font-medium leading-snug text-ink">{product.name}</span>
-                      <span className="block text-[12px] text-muted">{quantity} × {formatPrice(product.priceMinor, product.currency)} · {product.merchantName}</span>
+                    <span className={styles.optionText}>
+                      <span className={styles.itemName}>{product.name}</span>
+                      <span className={styles.itemMeta}>{quantity} × {formatPrice(product.priceMinor, product.currency)} · {product.merchantName}</span>
                       <PriceReferenceNote product={product} />
                     </span>
-                    <strong className="tabular shrink-0 text-[13.5px] font-semibold text-ink">{formatPrice(product.priceMinor * quantity, product.currency)}</strong>
+                    <strong className={styles.itemTotal}>{formatPrice(product.priceMinor * quantity, product.currency)}</strong>
                   </li>
                 ))}
               </ul>
-            ) : <p className="px-5 py-4 text-[14px] text-muted">Shporta jote është bosh.</p>}
+            ) : <p className={styles.emptyCart}>Shporta jote është bosh.</p>}
 
             {items.length > 0 && (
-              <div className="border-t border-line px-5 py-4">
-                <label htmlFor="coupon-code" className="mb-1.5 flex items-center gap-1.5 text-[13px] font-semibold text-ink-soft">
-                  <TicketPercent className="size-4" aria-hidden="true" /> Kodi i kuponit
+              <div className={styles.summarySection}>
+                <label htmlFor="coupon-code" className={styles.couponLabel}>
+                  <TicketPercent className={styles.icon} aria-hidden="true" /> Kodi i kuponit
                 </label>
-                <div className="flex gap-2">
-                  <Input id="coupon-code" className="h-10 font-mono text-[14px] uppercase" value={couponInput} maxLength={40} autoComplete="off"
+                <div className={styles.couponRow}>
+                  <Input id="coupon-code" className={styles.couponInput} value={couponInput} maxLength={40} autoComplete="off"
                     placeholder="KODI"
                     onChange={(event) => setCouponInput(event.currentTarget.value.toUpperCase())} />
                   <Button variant="secondary" onClick={() => { setCouponCode(couponInput.trim()); idempotencyKey.current = null; }}>Apliko</Button>
                 </div>
                 {couponCode && !previewError && preview?.couponCode && (
-                  <p className="mt-2 flex items-center justify-between text-[12.5px] font-medium text-success-700">
-                    <span className="flex items-center gap-1"><CheckCircle2 className="size-3.5" aria-hidden="true" /> Kuponi {preview.couponCode} u aplikua</span>
-                    <button className="text-muted underline hover:text-ink" type="button" onClick={() => { setCouponInput(""); setCouponCode(""); idempotencyKey.current = null; }}>Hiq</button>
+                  <p className={styles.couponApplied}>
+                    <span className={styles.couponName}><CheckCircle2 className={styles.smallIcon} aria-hidden="true" /> Kuponi {preview.couponCode} u aplikua</span>
+                    <button className={styles.couponRemove} type="button" onClick={() => { setCouponInput(""); setCouponCode(""); idempotencyKey.current = null; }}>Hiq</button>
                   </p>
                 )}
                 {couponCode && previewError && (
-                  <p className="mt-2 flex items-center justify-between gap-2 text-[12.5px] font-medium text-danger-600" role="alert">
+                  <p className={styles.couponError} role="alert">
                     {previewError}
-                    <button className="shrink-0 text-muted underline hover:text-ink" type="button" onClick={() => { setCouponInput(""); setCouponCode(""); idempotencyKey.current = null; }}>Hiq</button>
+                    <button className={styles.couponErrorRemove} type="button" onClick={() => { setCouponInput(""); setCouponCode(""); idempotencyKey.current = null; }}>Hiq</button>
                   </p>
                 )}
               </div>
             )}
 
-            <dl className="space-y-2 border-t border-line px-5 py-4 text-[14px]">
-              <div className="flex justify-between gap-4"><dt className="text-ink-soft">Nëntotali</dt><dd className="tabular font-medium">{formatPrice(preview?.subtotalMinor ?? subtotalAmount, currency)}</dd></div>
+            <dl className={styles.totals}>
+              <div className={styles.totalRow}><dt className={styles.totalLabel}>Nëntotali</dt><dd className={styles.totalValue}>{formatPrice(preview?.subtotalMinor ?? subtotalAmount, currency)}</dd></div>
               {items.length > 0 && (
-                <div className="flex justify-between gap-4">
-                  <dt className="text-ink-soft">Dërgesa <span className="text-[12px] text-muted">(për çdo dyqan)</span></dt>
-                  <dd className="tabular font-medium">
+                <div className={styles.totalRow}>
+                  <dt className={styles.totalLabel}>Dërgesa <span className={styles.totalNote}>(për çdo dyqan)</span></dt>
+                  <dd className={styles.totalValue}>
                     {(preview ? preview.shippingMinor : shipping)
                       ? formatPrice(preview ? preview.shippingMinor : shipping, currency)
-                      : <span className="text-success-700">Falas</span>}
+                      : <span className={styles.free}>Falas</span>}
                   </dd>
                 </div>
               )}
               {preview && preview.discountMinor > 0 && (
-                <div className="flex justify-between gap-4 text-success-700"><dt>Zbritja ({preview.couponCode})</dt><dd className="tabular font-medium">−{formatPrice(preview.discountMinor, currency)}</dd></div>
+                <div className={styles.discountRow}><dt>Zbritja ({preview.couponCode})</dt><dd className={styles.totalValue}>−{formatPrice(preview.discountMinor, currency)}</dd></div>
               )}
-              <div className="flex items-baseline justify-between gap-4 border-t border-line pt-3">
-                <dt className="text-[15px] font-bold text-ink">Totali</dt>
-                <dd className="tabular text-[22px] font-extrabold text-ink">{formatPrice(items.length ? total : 0, currency)}</dd>
+              <div className={styles.grandTotal}>
+                <dt className={styles.grandLabel}>Totali</dt>
+                <dd className={styles.grandValue}>{formatPrice(items.length ? total : 0, currency)}</dd>
               </div>
               {items.length > 0 && (
-                <p className="text-right text-[12px] text-muted">
+                <p className={styles.vatNote}>
                   {preview ? `Përfshirë TVSH: ${formatPrice(preview.vatMinor, currency)}` : "Po llogarisim totalin përfundimtar…"}
                 </p>
               )}
             </dl>
 
-            <div className="border-t border-line px-5 py-4">
-              {error && <Alert tone="danger" role="alert" className="mb-3"><AlertCircle aria-hidden="true" />{error}</Alert>}
+            <div className={styles.summarySection}>
+              {error && <Alert tone="danger" role="alert" className={styles.submitError}><AlertCircle aria-hidden="true" />{error}</Alert>}
               {busy && (
-                <p className="mb-3 text-[12.5px] font-medium text-warning-600" role="status">
+                <p className={styles.processing} role="status">
                   Mos mbyll ose rifresko faqen derisa të përfundojë regjistrimi i porosisë.
                 </p>
               )}
               <Button type="submit" variant="cta" size="lg" block disabled={busy || items.length === 0}>
-                {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Lock aria-hidden="true" />}
+                {busy ? <Loader2 className={styles.spinner} aria-hidden="true" /> : <Lock aria-hidden="true" />}
                 {busy
                   ? (payment === "raiffeisen" ? "Po përgatisim pagesën…" : isInstallment(payment) ? "Po regjistrojmë kërkesën…" : "Po regjistrojmë porosinë…")
                   : (payment === "raiffeisen" ? "Vazhdo te Raiffeisen" : isInstallment(payment) ? "Dërgo kërkesën për këste" : "Konfirmo porosinë")}
               </Button>
-              <p className="mt-3 text-center text-[12px] text-muted">Duke vazhduar, pranon Kushtet e përdorimit dhe Politikën e privatësisë.</p>
+              <p className={styles.terms}>Duke vazhduar, pranon Kushtet e përdorimit dhe Politikën e privatësisë.</p>
             </div>
           </div>
-          <ul className="space-y-2 rounded-lg border border-line bg-surface p-4 text-[12.5px] text-ink-soft">
-            <li className="flex items-center gap-2"><ShieldCheck className="size-4 shrink-0 text-success-600" aria-hidden="true" /> Çmimi dhe stoku verifikohen para regjistrimit të porosisë</li>
-            <li className="flex items-center gap-2"><Truck className="size-4 shrink-0 text-success-600" aria-hidden="true" /> Çdo dyqan dërgon paketën e vet me numër gjurmimi</li>
-            <li className="flex items-center gap-2"><RotateCcw className="size-4 shrink-0 text-success-600" aria-hidden="true" /> Kthimet kërkohen nga faqja e porosisë</li>
+          <ul className={styles.assurances}>
+            <li className={styles.assurance}><ShieldCheck className={styles.assuranceIcon} aria-hidden="true" /> Çmimi dhe stoku verifikohen para regjistrimit të porosisë</li>
+            <li className={styles.assurance}><Truck className={styles.assuranceIcon} aria-hidden="true" /> Çdo dyqan dërgon paketën e vet me numër gjurmimi</li>
+            <li className={styles.assurance}><RotateCcw className={styles.assuranceIcon} aria-hidden="true" /> Kthimet kërkohen nga faqja e porosisë</li>
           </ul>
         </aside>
       </form>

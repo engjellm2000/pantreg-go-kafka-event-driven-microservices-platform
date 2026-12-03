@@ -1,0 +1,19 @@
+.button {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 40;
+  border-radius: calc(infinity * 1px);
+  background-color: var(--color-brand-800);
+  padding-inline: 1rem;
+  padding-block: 0.625rem;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--color-white);
+  box-shadow: var(--shadow-raised);
+}
+@media (hover: hover) {
+  .button:hover {
+    background-color: var(--color-brand-900);
+  }
+}

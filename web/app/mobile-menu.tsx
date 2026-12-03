@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ChevronDown, Heart, Menu, PackageSearch, Store, UserRound } from "@/components/icons";
 import { Sheet } from "@/components/ui/sheet";
 import { categoryHref, categoryTree } from "./category-tree";
+import styles from "./mobile-menu.module.css";
 
 export default function MobileMenu() {
   const [open, setOpen] = useState(false);
@@ -19,15 +20,15 @@ export default function MobileMenu() {
       trigger={
         <button
           type="button"
-          className="-ml-2 grid size-11 place-items-center rounded-md text-ink-soft hover:bg-canvas hover:text-ink lg:hidden"
+          className={styles.trigger}
           aria-label="Hap menynë"
         >
-          <Menu className="size-6" aria-hidden="true" />
+          <Menu className={styles.triggerIcon} aria-hidden="true" />
         </button>
       }
     >
-      <nav aria-label="Navigimi për celular" className="pb-6">
-        <div className="grid grid-cols-2 gap-2 p-4">
+      <nav aria-label="Navigimi për celular" className={styles.nav}>
+        <div className={styles.quickLinks}>
           {[
             { href: "/account", label: "Llogaria", icon: UserRound },
             { href: "/account#te-ruajtura", label: "Të ruajturat", icon: Heart },
@@ -38,27 +39,27 @@ export default function MobileMenu() {
               key={href}
               href={href}
               onClick={close}
-              className="flex items-center gap-2 rounded-md border border-line px-3 py-3 text-[14px] font-medium text-ink hover:bg-canvas"
+              className={styles.quickLink}
             >
-              <Icon className="size-[18px] text-brand-700" aria-hidden="true" />
+              <Icon className={styles.quickIcon} aria-hidden="true" />
               {label}
             </Link>
           ))}
         </div>
-        <p className="px-4 pb-1 pt-2 text-[12px] font-semibold uppercase tracking-wide text-muted">Kategoritë</p>
+        <p className={styles.sectionTitle}>Kategoritë</p>
         {/* One department open at a time: <details> sharing a name form an exclusive accordion. */}
         <div>
           {categoryTree.map((department) => (
-            <details key={department.name} name="mobile-menu-departments" className="group border-b border-line">
-              <summary className="flex w-full cursor-pointer list-none items-center justify-between px-4 py-3.5 text-left text-[15px] font-medium text-ink [&::-webkit-details-marker]:hidden">
+            <details key={department.name} name="mobile-menu-departments" className={`${styles.department} group`}>
+              <summary className={styles.summary}>
                 {department.name}
-                <ChevronDown className="size-4 text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
+                <ChevronDown className={styles.chevron} aria-hidden="true" />
               </summary>
-              <div className="bg-canvas px-4 pb-3 pt-1">
+              <div className={styles.departmentBody}>
                 <Link
                   href={categoryHref(department.name)}
                   onClick={close}
-                  className="block py-2 text-[14px] font-semibold text-brand-700"
+                  className={styles.allLink}
                 >
                   Të gjitha në {department.name}
                 </Link>
@@ -67,7 +68,7 @@ export default function MobileMenu() {
                     const path = `${department.name} > ${category.name}`;
                     return (
                       <li key={path}>
-                        <Link href={categoryHref(path)} onClick={close} className="block py-2 text-[14px] text-ink-soft">
+                        <Link href={categoryHref(path)} onClick={close} className={styles.categoryLink}>
                           {category.name}
                         </Link>
                       </li>
@@ -78,9 +79,9 @@ export default function MobileMenu() {
             </details>
           ))}
         </div>
-        <div className="space-y-1 p-4">
-          <Link href="/search" onClick={close} className="block py-2 text-[14px] font-medium text-ink">Të gjitha produktet</Link>
-          <Link href="/seller" onClick={close} className="block py-2 text-[14px] font-semibold text-brand-700">Shit në ShopClass</Link>
+        <div className={styles.footerLinks}>
+          <Link href="/search" onClick={close} className={styles.footerLink}>Të gjitha produktet</Link>
+          <Link href="/seller" onClick={close} className={styles.allLink}>Shit në ShopClass</Link>
         </div>
       </nav>
     </Sheet>

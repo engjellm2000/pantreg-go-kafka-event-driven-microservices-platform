@@ -11,6 +11,7 @@ import {
 } from "../../../return-requests";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
+import styles from "./page.module.css";
 
 type Order = {
   id: string;
@@ -220,8 +221,8 @@ export default function OrderDetailPage() {
   return (
     <main className="account-page">
       <section className="order-detail-shell">
-        <Link href="/account" className="mb-3 inline-flex items-center gap-1 text-[13.5px] font-semibold text-brand-700 hover:underline">
-          <ChevronLeft className="size-4" aria-hidden="true" /> Porositë e mia
+        <Link href="/account" className={styles.backLink}>
+          <ChevronLeft className={styles.icon} aria-hidden="true" /> Porositë e mia
         </Link>
         <div className="panel-title">
           <h1>Porosia #{order.id.slice(0, 8).toUpperCase()}</h1>
@@ -237,23 +238,23 @@ export default function OrderDetailPage() {
         </div>
 
         {(order.lines?.length ?? 0) > 0 && (
-          <section className="mb-4 rounded-xl border border-line bg-surface px-5 py-4" aria-labelledby="order-items-title">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 id="order-items-title" className="text-[15px] font-bold text-ink">Produktet</h2>
-              {order.createdAt && <span className="text-[13px] text-muted">Porositur më {orderDate(order.createdAt)}</span>}
+          <section className={styles.summary} aria-labelledby="order-items-title">
+            <div className={styles.summaryHeader}>
+              <h2 id="order-items-title" className={styles.summaryTitle}>Produktet</h2>
+              {order.createdAt && <span className={styles.summaryMeta}>Porositur më {orderDate(order.createdAt)}</span>}
             </div>
             <OrderLineList lines={order.lines ?? []} currency={order.currency ?? "EUR"} />
             {order.breakdown && (
-              <dl className="ml-auto mt-2 max-w-xs space-y-1.5 border-t border-line pt-3 text-[13.5px]">
-                <div className="flex justify-between gap-4"><dt className="text-muted">Nëntotali</dt><dd className="tabular">{formatPrice(order.breakdown.subtotalMinor, order.currency ?? "EUR")}</dd></div>
-                <div className="flex justify-between gap-4"><dt className="text-muted">Dërgesa</dt><dd className="tabular">{order.breakdown.shippingMinor ? formatPrice(order.breakdown.shippingMinor, order.currency ?? "EUR") : "Falas"}</dd></div>
+              <dl className={styles.totals}>
+                <div className={styles.totalRow}><dt className={styles.totalLabel}>Nëntotali</dt><dd className={styles.tabular}>{formatPrice(order.breakdown.subtotalMinor, order.currency ?? "EUR")}</dd></div>
+                <div className={styles.totalRow}><dt className={styles.totalLabel}>Dërgesa</dt><dd className={styles.tabular}>{order.breakdown.shippingMinor ? formatPrice(order.breakdown.shippingMinor, order.currency ?? "EUR") : "Falas"}</dd></div>
                 {order.breakdown.discountMinor > 0 && (
-                  <div className="flex justify-between gap-4 text-success-700"><dt>Zbritja{order.breakdown.couponCode ? ` (${order.breakdown.couponCode})` : ""}</dt><dd className="tabular">−{formatPrice(order.breakdown.discountMinor, order.currency ?? "EUR")}</dd></div>
+                  <div className={styles.discountRow}><dt>Zbritja{order.breakdown.couponCode ? ` (${order.breakdown.couponCode})` : ""}</dt><dd className={styles.tabular}>−{formatPrice(order.breakdown.discountMinor, order.currency ?? "EUR")}</dd></div>
                 )}
                 {typeof order.totalMinor === "number" && (
-                  <div className="flex justify-between gap-4 border-t border-line pt-1.5 text-[15px] font-bold text-ink"><dt>Totali</dt><dd className="tabular">{formatPrice(order.totalMinor, order.currency ?? "EUR")}</dd></div>
+                  <div className={styles.grandTotal}><dt>Totali</dt><dd className={styles.tabular}>{formatPrice(order.totalMinor, order.currency ?? "EUR")}</dd></div>
                 )}
-                <div className="flex justify-between gap-4 text-[12px] text-muted"><dt>Përfshirë TVSH</dt><dd className="tabular">{formatPrice(order.breakdown.vatMinor, order.currency ?? "EUR")}</dd></div>
+                <div className={styles.vatRow}><dt>Përfshirë TVSH</dt><dd className={styles.tabular}>{formatPrice(order.breakdown.vatMinor, order.currency ?? "EUR")}</dd></div>
               </dl>
             )}
           </section>

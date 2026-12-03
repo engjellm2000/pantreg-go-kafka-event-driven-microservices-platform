@@ -12,6 +12,7 @@ import ProductCard from "./product-card";
 import { categoryHref, categoryOptionsFromFacets, categorySegments } from "./category-tree";
 import MerchantAvatar from "./merchant-avatar";
 import type { MerchantProfile } from "./merchant-directory";
+import styles from "./search-results.module.css";
 
 const pageSize = 24;
 const allowedSorts = ["relevance", "newest", "price-asc", "price-desc", "name-asc"] as const;
@@ -253,18 +254,18 @@ export default function SearchResults({
   }
 
   const optionClass = (selected: boolean) => cn(
-    "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[13.5px] transition-colors",
-    selected ? "bg-brand-50 font-semibold text-brand-800" : "text-ink-soft hover:bg-canvas hover:text-ink",
+    styles.option,
+    selected ? styles.optionSelected : styles.optionIdle,
   );
-  const legendClass = "mb-2 text-[12.5px] font-bold uppercase tracking-wide text-ink";
+  const legendClass = styles.legend;
 
   function renderFilters(idPrefix: string) {
     const visibleBrands = brandsExpanded ? brandOptions : brandOptions.slice(0, 8);
     return (
-      <div className="space-y-5">
+      <div className={styles.filters}>
         <fieldset>
           <legend className={legendClass}>Kategoria</legend>
-          <ul className="space-y-0.5">
+          <ul className={styles.categoryOptions}>
             <li>
               <button type="button" className={optionClass(!filters.category)} aria-pressed={!filters.category} onClick={() => updateFilters({ category: "" })}>
                 Të gjitha kategoritë
@@ -281,8 +282,8 @@ export default function SearchResults({
                   aria-pressed={filters.category === option.path}
                   onClick={() => updateFilters({ category: option.path })}
                 >
-                  <span className="min-w-0 truncate">{option.name}</span>
-                  <span className="tabular shrink-0 text-[12px] text-muted">{option.count}</span>
+                  <span className={styles.optionLabel}>{option.name}</span>
+                  <span className={styles.optionCount}>{option.count}</span>
                 </button>
               </li>
             ))}
@@ -290,28 +291,28 @@ export default function SearchResults({
         </fieldset>
 
         {brandOptions.length > 0 && (
-          <fieldset className="border-t border-line pt-5">
-            <legend className={cn(legendClass, "float-left w-full")}>Marka</legend>
-            <ul className="clear-both space-y-0.5">
+          <fieldset className={styles.filterGroup}>
+            <legend className={cn(legendClass, styles.legendRow)}>Marka</legend>
+            <ul className={styles.optionList}>
               {visibleBrands.map((facet) => {
                 const selected = filters.brandName === facet.value;
                 return (
                   <li key={facet.value}>
                     <button type="button" className={optionClass(selected)} aria-pressed={selected} onClick={() => updateFilters({ brandName: selected ? "" : facet.value })}>
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className={cn("grid size-4 shrink-0 place-items-center rounded-xs border", selected ? "border-brand-700 bg-brand-700 text-white" : "border-line-strong bg-surface")} aria-hidden="true">
-                          {selected && <Check className="size-3" strokeWidth={3} />}
+                      <span className={styles.checkLabel}>
+                        <span className={cn(styles.checkbox, selected ? styles.checkboxOn : styles.checkboxOff)} aria-hidden="true">
+                          {selected && <Check className={styles.checkIcon} strokeWidth={3} />}
                         </span>
-                        <span className="truncate">{facet.value}</span>
+                        <span className={styles.truncate}>{facet.value}</span>
                       </span>
-                      <span className="tabular shrink-0 text-[12px] text-muted">{facet.count}</span>
+                      <span className={styles.optionCount}>{facet.count}</span>
                     </button>
                   </li>
                 );
               })}
             </ul>
             {brandOptions.length > 8 && (
-              <button type="button" className="mt-1.5 px-2.5 text-[13px] font-semibold text-brand-700 hover:underline" onClick={() => setBrandsExpanded((value) => !value)}>
+              <button type="button" className={styles.showMore} onClick={() => setBrandsExpanded((value) => !value)}>
                 {brandsExpanded ? "Shfaq më pak" : `Shfaq të gjitha (${brandOptions.length})`}
               </button>
             )}
@@ -319,16 +320,16 @@ export default function SearchResults({
         )}
 
         {!storefront && (facets?.merchants.length ?? 0) > 0 && (
-          <fieldset className="border-t border-line pt-5">
-            <legend className={cn(legendClass, "float-left w-full")}>Dyqani</legend>
-            <ul className="clear-both space-y-0.5">
+          <fieldset className={styles.filterGroup}>
+            <legend className={cn(legendClass, styles.legendRow)}>Dyqani</legend>
+            <ul className={styles.optionList}>
               {facets?.merchants.map((merchant) => {
                 const selected = filters.merchantId === merchant.id;
                 return (
                   <li key={merchant.id}>
                     <button type="button" className={optionClass(selected)} aria-pressed={selected} onClick={() => updateFilters({ merchantId: selected ? "" : merchant.id })}>
-                      <span className="truncate">{merchant.name}</span>
-                      <span className="tabular shrink-0 text-[12px] text-muted">{merchant.count}</span>
+                      <span className={styles.truncate}>{merchant.name}</span>
+                      <span className={styles.optionCount}>{merchant.count}</span>
                     </button>
                   </li>
                 );
@@ -338,9 +339,9 @@ export default function SearchResults({
         )}
 
         {!storefront && (
-          <fieldset className="border-t border-line pt-5">
-            <legend className={cn(legendClass, "float-left w-full")}>Shitësi</legend>
-            <div className="clear-both grid grid-cols-3 gap-1 rounded-md bg-canvas p-1">
+          <fieldset className={styles.filterGroup}>
+            <legend className={cn(legendClass, styles.legendRow)}>Shitësi</legend>
+            <div className={styles.segmented}>
               {[
                 { value: "", label: "Të gjithë" },
                 { value: "OWN", label: "ShopClass" },
@@ -350,7 +351,7 @@ export default function SearchResults({
                   type="button"
                   key={option.value || "all"}
                   aria-pressed={filters.merchantType === option.value}
-                  className={cn("rounded-sm px-1 py-1.5 text-[12.5px] font-semibold", filters.merchantType === option.value ? "bg-surface text-ink shadow-card" : "text-muted hover:text-ink")}
+                  className={cn(styles.segment, filters.merchantType === option.value ? styles.segmentOn : styles.segmentOff)}
                   onClick={() => updateFilters({ merchantType: option.value as MerchantType })}
                 >
                   {option.label}
@@ -361,11 +362,11 @@ export default function SearchResults({
         )}
 
         {(facets?.currencies.length ?? 0) > 1 || filters.currency ? (
-          <div className="border-t border-line pt-5">
-            <label className={cn(legendClass, "block")} htmlFor={`${idPrefix}-currency`}>Monedha</label>
+          <div className={styles.filterGroup}>
+            <label className={cn(legendClass, styles.block)} htmlFor={`${idPrefix}-currency`}>Monedha</label>
             <NativeSelect
               id={`${idPrefix}-currency`}
-              className="h-10 text-[14px]"
+              className={styles.compactSelect}
               value={filters.currency}
               onChange={(event) => updateFilters({ currency: event.target.value })}
             >
@@ -377,17 +378,17 @@ export default function SearchResults({
           </div>
         ) : null}
 
-        <form className="border-t border-line pt-5" onSubmit={applyPriceRange} noValidate>
+        <form className={styles.filterGroup} onSubmit={applyPriceRange} noValidate>
           <fieldset>
-            <legend className={cn(legendClass, "float-left w-full")}>
+            <legend className={cn(legendClass, styles.legendRow)}>
               Çmimi {filters.currency || soleCurrency() ? `(${filters.currency || soleCurrency()})` : ""}
             </legend>
-            <div className="clear-both flex items-center gap-2">
-              <label className="min-w-0 flex-1">
+            <div className={styles.priceRange}>
+              <label className={styles.priceInput}>
                 <span className="sr-only">Çmimi minimal</span>
                 <Input
                   id={`${idPrefix}-min-price`}
-                  className="h-10 text-[14px]"
+                  className={styles.compactSelect}
                   type="number"
                   min="0"
                   step="0.01"
@@ -397,12 +398,12 @@ export default function SearchResults({
                   onChange={(event) => setMinPriceDraft(event.target.value)}
                 />
               </label>
-              <span className="text-muted" aria-hidden="true">–</span>
-              <label className="min-w-0 flex-1">
+              <span className={styles.dash} aria-hidden="true">–</span>
+              <label className={styles.priceInput}>
                 <span className="sr-only">Çmimi maksimal</span>
                 <Input
                   id={`${idPrefix}-max-price`}
-                  className="h-10 text-[14px]"
+                  className={styles.compactSelect}
                   type="number"
                   min="0"
                   step="0.01"
@@ -413,13 +414,13 @@ export default function SearchResults({
                 />
               </label>
             </div>
-            <Button type="submit" variant="secondary" size="sm" block className="mt-2">Apliko çmimin</Button>
+            <Button type="submit" variant="secondary" size="sm" block className={styles.applyPrice}>Apliko çmimin</Button>
           </fieldset>
-          {filterError && <p className="mt-2 text-[12.5px] font-medium text-danger-600" role="alert">{filterError}</p>}
+          {filterError && <p className={styles.filterError} role="alert">{filterError}</p>}
         </form>
 
         {hasActiveFilterState && (
-          <div className="border-t border-line pt-4">
+          <div className={styles.filterFooter}>
             <Button variant="ghost" size="sm" onClick={clearFilters}>Pastro të gjitha filtrat</Button>
           </div>
         )}
@@ -428,20 +429,20 @@ export default function SearchResults({
   }
 
   return (
-    <main className="container-page pb-6 pt-4 sm:pt-6">
-      <nav aria-label="Gjurma e navigimit" className="mb-3 text-[13px] text-muted">
-        <ol className="flex flex-wrap items-center gap-1">
-          <li><Link href="/" className="hover:text-brand-700 hover:underline">Kryefaqja</Link></li>
-          <li aria-hidden="true"><ChevronRight className="size-3.5" /></li>
+    <main className={`${styles.page} container-page`}>
+      <nav aria-label="Gjurma e navigimit" className={styles.breadcrumbs}>
+        <ol className={styles.crumbs}>
+          <li><Link href="/" className={styles.crumbLink}>Kryefaqja</Link></li>
+          <li aria-hidden="true"><ChevronRight className={styles.crumbIcon} /></li>
           {storefront ? (
-            <li><Link href="/merchants" className="hover:text-brand-700 hover:underline">Dyqanet</Link></li>
+            <li><Link href="/merchants" className={styles.crumbLink}>Dyqanet</Link></li>
           ) : (
             <>
-              <li><Link href="/search" className="hover:text-brand-700 hover:underline">Produktet</Link></li>
+              <li><Link href="/search" className={styles.crumbLink}>Produktet</Link></li>
               {categoryTrail.map((segment, index) => (
-                <li key={`${segment}-${index}`} className="flex items-center gap-1">
-                  <ChevronRight className="size-3.5" aria-hidden="true" />
-                  <Link href={categoryHref(categoryTrail.slice(0, index + 1).join(" > "))} className="hover:text-brand-700 hover:underline">{segment}</Link>
+                <li key={`${segment}-${index}`} className={styles.crumb}>
+                  <ChevronRight className={styles.crumbIcon} aria-hidden="true" />
+                  <Link href={categoryHref(categoryTrail.slice(0, index + 1).join(" > "))} className={styles.crumbLink}>{segment}</Link>
                 </li>
               ))}
             </>
@@ -449,33 +450,33 @@ export default function SearchResults({
         </ol>
       </nav>
 
-      <header className="mb-5 flex min-w-0 items-center gap-4">
+      <header className={styles.storeHeader}>
         {storefront && (
-          <span className="relative size-16 shrink-0 overflow-hidden rounded-full border border-line bg-surface">
+          <span className={styles.storeAvatar}>
             <MerchantAvatar name={storefront.storeName} imageUrl={storefront.profileImageUrl} decorative />
           </span>
         )}
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-[28px]">{heading}</h1>
-          <p className="mt-0.5 text-[14px] text-muted" aria-live="polite">
+        <div className={styles.headingText}>
+          <h1 className={styles.title}>{heading}</h1>
+          <p className={styles.subtitle} aria-live="polite">
             {storefront ? "Dyqan partner i verifikuar · " : ""}
             {loading ? "Po përditësohen rezultatet…" : `${total.toLocaleString("sq")} ${total === 1 ? "produkt" : "produkte"}`}
           </p>
         </div>
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-8">
-        <aside className="hidden lg:block" aria-label="Filtro rezultatet">
-          <div className="sticky top-36 max-h-[calc(100dvh-10rem)] overflow-y-auto rounded-lg border border-line bg-surface p-4">
+      <div className={styles.layout}>
+        <aside className={styles.sidebar} aria-label="Filtro rezultatet">
+          <div className={styles.sidebarPanel}>
             {renderFilters("desktop")}
           </div>
         </aside>
 
-        <section aria-labelledby="search-results-title" aria-busy={loading} className="min-w-0">
+        <section aria-labelledby="search-results-title" aria-busy={loading} className={styles.headingText}>
           {/* Product titles are h3: this keeps the outline h1 > h2 > h3. */}
           <h2 id="search-results-title" className="sr-only">Produktet e gjetura</h2>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-2.5">
-            <div className="flex items-center gap-3">
+          <div className={styles.toolbar}>
+            <div className={styles.toolbarStart}>
               <Sheet
                 open={mobileFiltersOpen}
                 onOpenChange={setMobileFiltersOpen}
@@ -483,11 +484,11 @@ export default function SearchResults({
                 title="Filtrat"
                 description={`${total} ${total === 1 ? "produkt" : "produkte"}`}
                 trigger={
-                  <Button variant="secondary" className="lg:hidden">
+                  <Button variant="secondary" className={styles.filtersButton}>
                     <SlidersHorizontal aria-hidden="true" />
                     Filtrat
                     {activeFilterCount > 0 && (
-                      <span className="grid size-5 place-items-center rounded-full bg-brand-700 text-[11px] text-white">{activeFilterCount}</span>
+                      <span className={styles.filterCount}>{activeFilterCount}</span>
                     )}
                   </Button>
                 }
@@ -497,18 +498,18 @@ export default function SearchResults({
                   </Button>
                 }
               >
-                <div className="p-4">{renderFilters("mobile")}</div>
+                <div className={styles.sheetBody}>{renderFilters("mobile")}</div>
               </Sheet>
-              <p className="hidden text-[13.5px] text-muted sm:block">
+              <p className={styles.resultCount}>
                 {total === 0 ? "Asnjë rezultat" : `Shfaqen ${start}–${end} nga ${total}`}
               </p>
             </div>
-            <label className="flex items-center gap-2" htmlFor="search-sort">
-              <span className="hidden whitespace-nowrap text-[13px] text-muted sm:inline">Rendit sipas</span>
-              <span className="sr-only sm:hidden">Rendit sipas</span>
+            <label className={styles.sortLabel} htmlFor="search-sort">
+              <span className={styles.sortText}>Rendit sipas</span>
+              <span className={`${styles.sortTextShort} sr-only`}>Rendit sipas</span>
               <NativeSelect
                 id="search-sort"
-                className="h-10 w-auto min-w-0 text-[14px] font-medium"
+                className={styles.sortSelect}
                 value={filters.sort}
                 onChange={(event) => {
                   const sort = event.target.value as SortOrder;
@@ -526,7 +527,7 @@ export default function SearchResults({
           </div>
 
           {hasActiveFilterState && (
-            <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Filtrat aktivë">
+            <div className={styles.chips} aria-label="Filtrat aktivë">
               {filters.category && <FilterChip key="category" label={categorySegments(filters.category).at(-1) ?? filters.category} onRemove={() => updateFilters({ category: "" })} />}
               {filters.brandName && <FilterChip key="brand" label={filters.brandName} onRemove={() => updateFilters({ brandName: "" })} />}
               {!storefront && filters.merchantId && <FilterChip key="merchant" label={facets?.merchants.find((merchant) => merchant.id === filters.merchantId)?.name ?? "Dyqani i zgjedhur"} onRemove={() => updateFilters({ merchantId: "" })} />}
@@ -538,33 +539,33 @@ export default function SearchResults({
                   updateFilters({ minPrice: "", maxPrice: "" });
                 }} />}
               {filters.sort !== "relevance" && <FilterChip key="sort" label={filters.sort === "newest" ? "Më të rejat" : filters.sort === "name-asc" ? "Emri: A–Z" : filters.sort === "price-asc" ? "Çmimi në rritje" : "Çmimi në zbritje"} onRemove={() => updateFilters({ sort: "relevance" })} />}
-              <button type="button" className="px-1 text-[13px] font-semibold text-brand-700 hover:underline" onClick={clearFilters}>Pastro të gjitha</button>
+              <button type="button" className={styles.clearAll} onClick={clearFilters}>Pastro të gjitha</button>
             </div>
           )}
 
           {error ? (
-            <Alert tone="danger" role="alert" className="items-center justify-between">
-              <span><strong className="block">Kërkimi nuk u ngarkua</strong>Kontrollo lidhjen dhe provo përsëri.</span>
+            <Alert tone="danger" role="alert" className={styles.alertRow}>
+              <span><strong className={styles.block}>Kërkimi nuk u ngarkua</strong>Kontrollo lidhjen dhe provo përsëri.</span>
               <Button variant="secondary" size="sm" onClick={() => setRetry((value) => value + 1)}>Provo përsëri</Button>
             </Alert>
           ) : result?.items.length ? (
-            <div className={cn("grid grid-cols-2 gap-3 transition-opacity sm:gap-4 md:grid-cols-3 xl:grid-cols-4", loading && "opacity-60")}>
+            <div className={cn(styles.results, loading && styles.resultsLoading)}>
               {result.items.map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}
             </div>
           ) : loading ? (
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4" aria-hidden="true">
+            <div className={styles.skeletonGrid} aria-hidden="true">
               {Array.from({ length: 8 }, (_, index) => (
-                <div key={index} className="rounded-lg border border-line bg-surface p-3">
-                  <Skeleton className="aspect-square w-full" />
-                  <Skeleton className="mt-3 h-4 w-4/5" />
-                  <Skeleton className="mt-2 h-5 w-1/3" />
+                <div key={index} className={styles.skeletonCard}>
+                  <Skeleton className={styles.skeletonImage} />
+                  <Skeleton className={styles.skeletonName} />
+                  <Skeleton className={styles.skeletonPrice} />
                 </div>
               ))}
             </div>
           ) : (
-            <div className="rounded-lg border border-line bg-surface">
+            <div className={styles.emptyBox}>
               <EmptyState
                 icon={<SearchX aria-hidden="true" />}
                 title="Nuk gjetëm produkte"
@@ -572,7 +573,7 @@ export default function SearchResults({
                 action={
                   <>
                     {hasActiveFilterState && <Button variant="primary" onClick={clearFilters}>Pastro filtrat</Button>}
-                    <Link href="/search" className="inline-flex h-10 items-center px-4 text-sm font-semibold text-brand-700 hover:underline">Shfleto të gjitha produktet</Link>
+                    <Link href="/search" className={styles.browseAll}>Shfleto të gjitha produktet</Link>
                   </>
                 }
               />
@@ -580,19 +581,19 @@ export default function SearchResults({
           )}
 
           {(hasPrevious || hasNext) && (
-            <nav className="mt-8 flex flex-wrap items-center justify-center gap-1.5" aria-label="Faqet e rezultateve">
+            <nav className={styles.pagination} aria-label="Faqet e rezultateve">
               <Button variant="secondary" disabled={!hasPrevious || loading} onClick={() => goToPage(currentPage - 1)}>
-                <ChevronLeft aria-hidden="true" /> <span className="hidden sm:inline">Më parë</span>
-                <span className="sr-only sm:hidden">Faqja e mëparshme</span>
+                <ChevronLeft aria-hidden="true" /> <span className={styles.wideOnly}>Më parë</span>
+                <span className={`${styles.sortTextShort} sr-only`}>Faqja e mëparshme</span>
               </Button>
               {pageNumbers.map((page, index) => (
-                <span key={page} className="flex items-center gap-1.5">
-                  {index > 0 && page - pageNumbers[index - 1] > 1 && <span className="px-1 text-muted" aria-hidden="true">…</span>}
+                <span key={page} className={styles.pageGroup}>
+                  {index > 0 && page - pageNumbers[index - 1] > 1 && <span className={styles.ellipsis} aria-hidden="true">…</span>}
                   <button
                     type="button"
                     className={cn(
-                      "tabular grid size-10 place-items-center rounded-md text-sm font-semibold",
-                      page === currentPage ? "bg-brand-700 text-white" : "border border-line bg-surface text-ink hover:border-ink-soft",
+                      styles.pageButton,
+                      page === currentPage ? styles.pageCurrent : styles.pageOther,
                     )}
                     aria-current={page === currentPage ? "page" : undefined}
                     aria-label={`Faqja ${page}`}
@@ -613,8 +614,8 @@ export default function SearchResults({
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
               >
-                <span className="hidden sm:inline">Më pas</span>
-                <span className="sr-only sm:hidden">Faqja tjetër</span>
+                <span className={styles.wideOnly}>Më pas</span>
+                <span className={`${styles.sortTextShort} sr-only`}>Faqja tjetër</span>
                 <ChevronRight aria-hidden="true" />
               </Button>
             </nav>
@@ -630,11 +631,11 @@ function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }
     <button
       type="button"
       onClick={onRemove}
-      className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 py-1 pl-3 pr-2 text-[12.5px] font-medium text-brand-800 hover:border-brand-600"
+      className={styles.chip}
       aria-label={`Hiq filtrin: ${label}`}
     >
-      <span className="truncate">{label}</span>
-      <X className="size-3.5 shrink-0" aria-hidden="true" />
+      <span className={styles.truncate}>{label}</span>
+      <X className={styles.chipIcon} aria-hidden="true" />
     </button>
   );
 }

@@ -6,6 +6,7 @@ import { categoryHref, categorySegments, categoryTree } from "./category-tree";
 import { HomeHero, CategoryTiles, ProductShelf, MerchantStrip, SellerBanner, HomeDiscovery } from "./home-sections";
 import ManagedHomepage from "./managed-homepage";
 import { getHomepageConfiguration } from "./homepage-content";
+import styles from "./home-page.module.css";
 
 /**
  * Renders the storefront home page. The public home is cached (see
@@ -31,7 +32,7 @@ export default async function HomePage({
     throw new Error("Catalog unavailable; keeping the cached home page.");
   }
   if (previewDraft && !homepageConfiguration) {
-    return <main className="container-page py-16"><EmptyState
+    return <main className={`${styles.emptyPage} container-page`}><EmptyState
       as="h1"
       title="Drafti nuk mund të shfaqet."
       description="Kontrollo që je hyrë si administrator dhe provo ta ruash draftin përsëri."
@@ -97,11 +98,11 @@ export default async function HomePage({
     .filter((shelf) => shelf.products.length > 0)
     .slice(0, 3);
   return (
-    <main className="container-page space-y-10 pb-4 pt-4 sm:space-y-12 sm:pt-6">
+    <main className={`${styles.page} container-page`}>
       <HomeHero featured={featured} previewMode={previewMode} />
       <CategoryTiles departments={categoryTree.map((department) => department.name)} />
       {previewMode && (
-        <p className="rounded-md border border-warning-600/25 bg-warning-50 px-4 py-3 text-[13.5px] text-warning-600" role="status">
+        <p className={styles.previewNotice} role="status">
           Katalogu real nuk është i disponueshëm tani. Produktet më poshtë janë shembuj ilustrues dhe nuk mund të blihen.
         </p>
       )}

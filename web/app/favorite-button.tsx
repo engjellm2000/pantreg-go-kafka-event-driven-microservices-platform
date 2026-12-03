@@ -7,6 +7,7 @@ import { Heart } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import type { StoreProduct } from "./cart-provider";
 import { rememberPendingFavorite, useFavorites } from "./favorites-provider";
+import styles from "./favorite-button.module.css";
 
 export default function FavoriteButton({
   product,
@@ -22,13 +23,13 @@ export default function FavoriteButton({
   const saved = isFavorite(product.id);
   const pending = pendingIds.includes(product.id);
   const className = cn(
-    "inline-flex items-center justify-center gap-2 font-semibold transition-colors disabled:opacity-60",
+    styles.button,
     compact
-      ? "size-9 rounded-full border border-line bg-surface/95 text-ink-soft shadow-card hover:text-cta-600"
-      : "h-12 rounded-md border border-line-strong bg-surface px-4 text-[14px] text-ink hover:border-ink-soft",
-    saved && "text-cta-600",
+      ? styles.round
+      : styles.wide,
+    saved && styles.active,
   );
-  const icon = <Heart className={cn(compact ? "size-[18px]" : "size-5", saved && "fill-current")} aria-hidden="true" />;
+  const icon = <Heart className={cn(compact ? styles.iconSmall : styles.iconLarge, saved && styles.iconFilled)} aria-hidden="true" />;
 
   if (authStatus === "guest") {
     // Remember the product and come back to this page after signing in; the
@@ -67,6 +68,6 @@ export default function FavoriteButton({
       {icon}
       {!compact && <span>{saved ? "U ruajt" : "Ruaje"}</span>}
     </button>
-    {saveFailed && <small className="text-[12px] font-medium text-danger-600" role="status">Lista nuk u përditësua. Provo përsëri.</small>}
+    {saveFailed && <small className={styles.error} role="status">Lista nuk u përditësua. Provo përsëri.</small>}
   </>;
 }

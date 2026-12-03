@@ -3,6 +3,7 @@ import { Banknote, CreditCard, Mail, RotateCcw, ShieldCheck, Truck } from "@/com
 import { BrandLogo } from "./site-header";
 import { STANDARD_DELIVERY_FEE_MINOR } from "./delivery";
 import { formatPrice } from "./format-price";
+import styles from "./site-footer.module.css";
 
 const assurances = [
   { icon: Truck, title: "Dërgesë për çdo dyqan", text: `${formatPrice(STANDARD_DELIVERY_FEE_MINOR, "EUR")} për dërgesë, me gjurmim për çdo paketë.` },
@@ -41,43 +42,43 @@ const columns = [
 
 export default function SiteFooter() {
   return (
-    <footer className="mt-16 border-t border-line bg-surface">
-      <div className="border-b border-line">
-        <ul className="container-page grid gap-6 py-8 sm:grid-cols-2 lg:grid-cols-4">
+    <footer className={styles.footer}>
+      <div className={styles.assurances}>
+        <ul className={`${styles.assuranceList} container-page`}>
           {assurances.map(({ icon: Icon, title, text }) => (
-            <li key={title} className="flex gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-700">
-                <Icon className="size-5" aria-hidden="true" />
+            <li key={title} className={styles.assurance}>
+              <span className={styles.assuranceIcon}>
+                <Icon className={styles.assuranceSvg} aria-hidden="true" />
               </span>
               <span>
-                <span className="block text-[14px] font-semibold text-ink">{title}</span>
-                <span className="block text-[13px] text-muted">{text}</span>
+                <span className={styles.assuranceTitle}>{title}</span>
+                <span className={styles.assuranceText}>{text}</span>
               </span>
             </li>
           ))}
         </ul>
       </div>
-      <div className="container-page grid gap-10 py-10 md:grid-cols-[1.4fr_repeat(3,1fr)]">
-        <div className="max-w-xs">
+      <div className={`${styles.columns} container-page`}>
+        <div className={styles.about}>
           <BrandLogo />
-          <p className="mt-3 text-[13.5px] text-muted">
+          <p className={styles.aboutText}>
             Tregu shqiptar ku ShopClass dhe dyqanet partnere të miratuara shesin në një vend, me çmime me TVSH të përfshirë.
           </p>
-          <a href="mailto:support@shopclass.al" className="mt-4 inline-flex items-center gap-2 text-[13.5px] font-medium text-brand-700 hover:underline">
-            <Mail className="size-4" aria-hidden="true" />
+          <a href="mailto:support@shopclass.al" className={styles.supportLink}>
+            <Mail className={styles.smallIcon} aria-hidden="true" />
             support@shopclass.al
           </a>
         </div>
         {columns.map((column) => (
           <nav key={column.title} aria-label={column.title}>
-            <h2 className="text-[13px] font-semibold uppercase tracking-wide text-ink">{column.title}</h2>
-            <ul className="mt-3 space-y-2">
+            <h2 className={styles.columnTitle}>{column.title}</h2>
+            <ul className={styles.columnLinks}>
               {column.links.map((link) => (
                 <li key={link.label}>
                   {link.href.startsWith("mailto:") ? (
-                    <a className="text-[13.5px] text-muted hover:text-brand-700" href={link.href}>{link.label}</a>
+                    <a className={styles.columnLink} href={link.href}>{link.label}</a>
                   ) : (
-                    <Link className="text-[13.5px] text-muted hover:text-brand-700" href={link.href}>{link.label}</Link>
+                    <Link className={styles.columnLink} href={link.href}>{link.label}</Link>
                   )}
                 </li>
               ))}
@@ -85,12 +86,12 @@ export default function SiteFooter() {
           </nav>
         ))}
       </div>
-      <div className="border-t border-line bg-canvas">
-        <div className="container-page flex flex-col gap-3 py-4 text-[12.5px] text-muted sm:flex-row sm:items-center sm:justify-between">
+      <div className={styles.bottom}>
+        <div className={`${styles.bottomRow} container-page`}>
           <p>© {new Date().getFullYear()} ShopClass. Të gjitha çmimet përfshijnë TVSH-në.</p>
-          <div className="flex items-center gap-3">
-            <span className="flex items-center gap-1.5"><Banknote className="size-4" aria-hidden="true" /> Para në dorë</span>
-            <span className="flex items-center gap-1.5"><CreditCard className="size-4" aria-hidden="true" /> Kartë · Raiffeisen</span>
+          <div className={styles.payments}>
+            <span className={styles.payment}><Banknote className={styles.smallIcon} aria-hidden="true" /> Para në dorë</span>
+            <span className={styles.payment}><CreditCard className={styles.smallIcon} aria-hidden="true" /> Kartë · Raiffeisen</span>
           </div>
         </div>
       </div>

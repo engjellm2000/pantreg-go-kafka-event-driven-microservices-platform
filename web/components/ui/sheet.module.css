@@ -1,0 +1,108 @@
+/* Layer order, repeated here because this file may load before globals.css. */
+@layer base, components, ui, utilities;
+
+@layer ui {
+  .sheet {
+    position: fixed;
+    margin: 0px;
+    display: flex;
+    max-height: none;
+    max-width: none;
+    flex-direction: column;
+    border-style: solid;
+    border-width: 0px;
+    background-color: var(--color-surface);
+    padding: 0px;
+    color: var(--color-ink);
+    box-shadow: var(--shadow-popover);
+  }
+  .sheet::backdrop {
+    animation: var(--animate-fade-in);
+    background-color: color-mix(in oklab, var(--color-ink) 45%, transparent);
+  }
+  .sheet:focus {
+    outline-style: none;
+  }
+  .sheet:not([open]) {
+    display: none;
+  }
+  .right {
+    inset-block: 0px;
+    right: 0px;
+    left: auto;
+    height: 100dvh;
+    width: min(92vw, 400px);
+    animation: var(--animate-slide-in-right);
+  }
+  .left {
+    inset-block: 0px;
+    right: auto;
+    left: 0px;
+    height: 100dvh;
+    width: min(92vw, 360px);
+    animation: var(--animate-slide-in-left);
+  }
+  .bottom {
+    inset-inline: 0px;
+    top: auto;
+    bottom: 0px;
+    max-height: 88dvh;
+    width: 100%;
+    animation: var(--animate-slide-up);
+    border-top-left-radius: var(--radius-xl);
+    border-top-right-radius: var(--radius-xl);
+  }
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border-bottom-style: solid;
+    border-bottom-width: 1px;
+    border-color: var(--color-line);
+    padding-inline: 1rem;
+    padding-block: 0.75rem;
+  }
+  .heading {
+    min-width: 0px;
+  }
+  .title {
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+  .description {
+    font-size: 13px;
+    color: var(--color-muted);
+  }
+  .close {
+    display: grid;
+    width: 2.25rem;
+    height: 2.25rem;
+    place-items: center;
+    border-radius: var(--radius-md);
+    color: var(--color-ink-soft);
+  }
+  @media (hover: hover) {
+    .close:hover {
+      background-color: var(--color-canvas);
+      color: var(--color-ink);
+    }
+  }
+  .closeIcon {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .body {
+    min-height: 0px;
+    flex: 1;
+    overflow-y: auto;
+  }
+  .footer {
+    border-top-style: solid;
+    border-top-width: 1px;
+    border-color: var(--color-line);
+    padding: 1rem;
+  }
+}

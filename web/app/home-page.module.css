@@ -1,0 +1,31 @@
+.emptyPage {
+  padding-block: 4rem;
+}
+:where(.page > :not(:last-child)) {
+  margin-block-start: 0;
+  margin-block-end: 2.5rem;
+}
+.page {
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+}
+@media (width >= 40rem) {
+  :where(.page > :not(:last-child)) {
+    margin-block-start: 0;
+    margin-block-end: 3rem;
+  }
+  .page {
+    padding-top: 1.5rem;
+  }
+}
+.previewNotice {
+  border-radius: var(--radius-md);
+  border-style: solid;
+  border-width: 1px;
+  border-color: color-mix(in oklab, var(--color-warning-600) 25%, transparent);
+  background-color: var(--color-warning-50);
+  padding-inline: 1rem;
+  padding-block: 0.75rem;
+  font-size: 13.5px;
+  color: var(--color-warning-600);
+}

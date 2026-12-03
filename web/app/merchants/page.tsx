@@ -6,6 +6,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { Alert, EmptyState } from "@/components/ui/primitives";
 import MerchantAvatar from "../merchant-avatar";
 import { getMerchantDirectory } from "../merchant-directory";
+import styles from "./page.module.css";
 
 export const metadata: Metadata = {
   title: "Dyqanet",
@@ -17,18 +18,18 @@ export default async function MerchantsPage() {
   const { merchants, unavailable } = await getMerchantDirectory();
 
   return (
-    <main className="container-page pb-6 pt-4 sm:pt-6">
-      <nav aria-label="Gjurma e navigimit" className="mb-3 text-[13px] text-muted">
-        <ol className="flex items-center gap-1">
-          <li><Link href="/" className="hover:text-brand-700 hover:underline">Kryefaqja</Link></li>
-          <li aria-hidden="true"><ChevronRight className="size-3.5" /></li>
+    <main className={`${styles.page} container-page`}>
+      <nav aria-label="Gjurma e navigimit" className={styles.breadcrumbs}>
+        <ol className={styles.crumbs}>
+          <li><Link href="/" className={styles.crumbLink}>Kryefaqja</Link></li>
+          <li aria-hidden="true"><ChevronRight className={styles.crumbIcon} /></li>
           <li aria-current="page">Dyqanet</li>
         </ol>
       </nav>
-      <section className="mb-6 flex flex-wrap items-end justify-between gap-4" aria-labelledby="merchant-directory-title">
+      <section className={styles.header} aria-labelledby="merchant-directory-title">
         <div>
-          <h1 id="merchant-directory-title" className="text-2xl font-bold tracking-tight text-ink sm:text-[28px]">Dyqanet në ShopClass</h1>
-          <p className="mt-1 max-w-2xl text-[14.5px] text-muted">
+          <h1 id="merchant-directory-title" className={styles.title}>Dyqanet në ShopClass</h1>
+          <p className={styles.intro}>
             Çdo dyqan partner shqyrtohet dhe miratohet nga ekipi ynë para se të shesë. Hap një dyqan për të parë listimet e tij.
           </p>
         </div>
@@ -40,30 +41,30 @@ export default async function MerchantsPage() {
       {unavailable ? (
         <Alert tone="warning" role="status">Lista e dyqaneve nuk mund të ngarkohet tani. Provo përsëri pas pak.</Alert>
       ) : merchants.length > 0 ? (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5" aria-label="Dyqanet e miratuara">
+        <ul className={styles.grid} aria-label="Dyqanet e miratuara">
           {merchants.map((merchant) => (
             <li key={merchant.id}>
               <Link
-                className="group flex h-full flex-col items-center gap-3 rounded-lg border border-line bg-surface p-5 text-center hover:border-brand-200 hover:shadow-raised"
+                className={`${styles.card} group`}
                 href={`/merchants/${encodeURIComponent(merchant.id)}`}
                 aria-label={`Shfleto produktet e ${merchant.storeName}`}
               >
-                <span className="relative size-20 overflow-hidden rounded-full border border-line bg-canvas">
+                <span className={styles.avatar}>
                   <MerchantAvatar name={merchant.storeName} imageUrl={merchant.profileImageUrl} decorative />
                 </span>
-                <span className="flex items-center gap-1 text-[15px] font-semibold text-ink">
-                  <span className="line-clamp-1">{merchant.storeName}</span>
-                  <BadgeCheck className="size-4 shrink-0 text-brand-600" aria-hidden="true" />
+                <span className={styles.name}>
+                  <span className={styles.nameText}>{merchant.storeName}</span>
+                  <BadgeCheck className={styles.verifiedIcon} aria-hidden="true" />
                 </span>
-                <span className="mt-auto inline-flex items-center gap-0.5 text-[13px] font-semibold text-brand-700 group-hover:underline">
-                  Shiko produktet <ChevronRight className="size-4" aria-hidden="true" />
+                <span className={styles.more}>
+                  Shiko produktet <ChevronRight className={styles.moreIcon} aria-hidden="true" />
                 </span>
               </Link>
             </li>
           ))}
         </ul>
       ) : (
-        <div className="rounded-lg border border-line bg-surface">
+        <div className={styles.emptyBox}>
           <EmptyState
             icon={<Store aria-hidden="true" />}
             title="Dyqanet e reja po përgatiten"

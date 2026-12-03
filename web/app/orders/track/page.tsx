@@ -13,6 +13,7 @@ import { OrderLineList, orderDate, type OrderLine } from "../../order-lines";
 import {
   returnDeadline, returnReasonLabel, returnReasons, returnRefusalMessage, returnStatusLabel, type ReturnRequest,
 } from "../../return-requests";
+import styles from "./page.module.css";
 
 type TrackedOrder = {
   id: string;
@@ -199,22 +200,22 @@ export default function GuestOrderTrackingPage() {
   const ended = order?.status === "CANCELLED" || order?.status === "FAILED";
 
   return (
-    <main className="container-page pb-6 pt-6 sm:pt-10">
-      <div className="mx-auto grid max-w-5xl items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <section className="rounded-xl border border-line bg-surface p-6 shadow-card sm:p-8" aria-labelledby="track-title">
-          <span className="grid size-12 place-items-center rounded-full bg-brand-50 text-brand-700" aria-hidden="true">
-            <PackageSearch className="size-6" />
+    <main className={`${styles.page} container-page`}>
+      <div className={styles.layout}>
+        <section className={styles.card} aria-labelledby="track-title">
+          <span className={styles.cardIcon} aria-hidden="true">
+            <PackageSearch className={styles.cardIconSvg} />
           </span>
-          <h1 id="track-title" className="mt-4 text-2xl font-bold tracking-tight text-ink">Gjurmo porosinë</h1>
-          <p className="mt-1 text-[14.5px] text-muted">Kontrollo statusin e porosisë pa llogari, me referencën dhe çelësin e porosisë.</p>
+          <h1 id="track-title" className={styles.title}>Gjurmo porosinë</h1>
+          <p className={styles.intro}>Kontrollo statusin e porosisë pa llogari, me referencën dhe çelësin e porosisë.</p>
 
-          <form onSubmit={submit} className="mt-6 space-y-4">
+          <form onSubmit={submit} className={styles.form}>
             <Field label="Referenca e porosisë" htmlFor="track-reference">
-              <div className="flex gap-2">
+              <div className={styles.inputRow}>
                 <Input
                   id="track-reference"
                   required
-                  className="font-mono text-[14px]"
+                  className={styles.monoInput}
                   value={reference}
                   onChange={(event) => setReference(event.target.value)}
                   placeholder="2f4c…"
@@ -227,12 +228,12 @@ export default function GuestOrderTrackingPage() {
               </div>
             </Field>
             <Field label="Çelësi i porosisë" htmlFor="track-key" hint="ID privat që u ruajt në këtë pajisje gjatë porosisë.">
-              <div className="flex gap-2">
+              <div className={styles.inputRow}>
                 <Input
                   id="track-key"
                   aria-describedby={fieldHintId("track-key")}
                   required
-                  className="font-mono text-[14px]"
+                  className={styles.monoInput}
                   value={key}
                   onChange={(event) => setKey(event.target.value)}
                   placeholder="ID privat i përdorur gjatë porosisë"
@@ -244,29 +245,29 @@ export default function GuestOrderTrackingPage() {
                 )}
               </div>
             </Field>
-            <p className="text-[13px] font-medium text-success-700 empty:hidden" role="status">
+            <p className={styles.copyStatus} role="status">
               {copied ? (copied === "Nuk u kopjua" ? copied : `${copied} u kopjua.`) : ""}
             </p>
             <Button type="submit" variant="primary" size="lg" block disabled={loading}>
-              {loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />}
+              {loading ? <Loader2 className={styles.spinner} aria-hidden="true" /> : <Search aria-hidden="true" />}
               {loading ? "Po kontrollojmë…" : "Shfaq statusin"}
             </Button>
           </form>
 
-          {error && <Alert tone="danger" role="alert" className="mt-5"><AlertCircle aria-hidden="true" />{error}</Alert>}
+          {error && <Alert tone="danger" role="alert" className={styles.formAlert}><AlertCircle aria-hidden="true" />{error}</Alert>}
 
           <p className="sr-only" role="status">
             {loading ? "" : order ? `Porosia #${order.id.slice(0, 8).toUpperCase()}: ${orderLabel(order.status)}.` : ""}
           </p>
 
           {order && (
-            <section className="mt-6 rounded-lg border border-line" aria-labelledby="tracked-order-title">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas px-5 py-3">
-                <h2 id="tracked-order-title" className="font-mono text-[13.5px] font-semibold text-ink">Porosia #{order.id.slice(0, 8).toUpperCase()}</h2>
+            <section className={styles.order} aria-labelledby="tracked-order-title">
+              <div className={styles.orderHeader}>
+                <h2 id="tracked-order-title" className={styles.orderNumber}>Porosia #{order.id.slice(0, 8).toUpperCase()}</h2>
                 <Badge tone={ended ? "danger" : step >= 3 ? "success" : "brand"}>{orderLabel(order.status)}</Badge>
               </div>
               {!ended ? (
-                <ol className="grid grid-cols-3 gap-2 px-5 py-6" aria-label="Përparimi i porosisë">
+                <ol className={styles.progress} aria-label="Përparimi i porosisë">
                   {[
                     { label: "U regjistrua", icon: ClipboardCheck },
                     { label: "Po përpunohet", icon: PackageOpen },
@@ -274,14 +275,14 @@ export default function GuestOrderTrackingPage() {
                   ].map(({ label, icon: Icon }, index) => {
                     const done = step >= index + 1;
                     return (
-                      <li key={label} className="relative flex flex-col items-center text-center">
+                      <li key={label} className={styles.progressStep}>
                         {index > 0 && (
-                          <span className={cn("absolute right-1/2 top-5 h-0.5 w-full", done ? "bg-success-600" : "bg-line")} aria-hidden="true" />
+                          <span className={cn(styles.progressLine, done ? styles.progressLineDone : styles.progressLineTodo)} aria-hidden="true" />
                         )}
-                        <span className={cn("relative grid size-10 place-items-center rounded-full", done ? "bg-success-600 text-white" : "border-2 border-line bg-surface text-muted")} aria-hidden="true">
-                          <Icon className="size-5" />
+                        <span className={cn(styles.progressDot, done ? styles.progressDotDone : styles.progressDotTodo)} aria-hidden="true">
+                          <Icon className={styles.progressIcon} />
                         </span>
-                        <span className={cn("mt-2 text-[12.5px] font-semibold", done ? "text-ink" : "text-muted")}>
+                        <span className={cn(styles.progressLabel, done ? styles.progressLabelDone : styles.progressLabelTodo)}>
                           {label}
                           <span className="sr-only">{done ? " (përfunduar)" : " (në pritje)"}</span>
                         </span>
@@ -290,39 +291,39 @@ export default function GuestOrderTrackingPage() {
                   })}
                 </ol>
               ) : (
-                <p className="px-5 py-5 text-[14px] text-muted">Kjo porosi nuk është më aktive. Nëse ke pyetje, na kontakto me referencën e saj.</p>
+                <p className={styles.orderNote}>Kjo porosi nuk është më aktive. Nëse ke pyetje, na kontakto me referencën e saj.</p>
               )}
               {(order.lines?.length ?? 0) > 0 && (
-                <div className="border-t border-line px-5 py-2">
+                <div className={styles.orderLines}>
                   <OrderLineList lines={order.lines ?? []} currency={order.currency ?? "EUR"} />
                   {typeof order.totalMinor === "number" && (
-                    <p className="flex justify-between border-t border-line py-2.5 text-[14px] font-bold text-ink">
-                      <span>Totali{order.createdAt ? <span className="ml-2 text-[12.5px] font-normal text-muted">· {orderDate(order.createdAt)}</span> : null}</span>
-                      <span className="tabular">{formatPrice(order.totalMinor, order.currency ?? "EUR")}</span>
+                    <p className={styles.orderTotal}>
+                      <span>Totali{order.createdAt ? <span className={styles.orderTotalNote}>· {orderDate(order.createdAt)}</span> : null}</span>
+                      <span className={styles.tabular}>{formatPrice(order.totalMinor, order.currency ?? "EUR")}</span>
                     </p>
                   )}
                 </div>
               )}
               {documents.length > 0 && (
-                <div className="border-t border-line px-5 py-3">
-                  <h3 className="text-[14px] font-bold text-ink">Faturat dhe notat e kreditit</h3>
-                  <ul className="mt-2 divide-y divide-line">
+                <div className={styles.orderSection}>
+                  <h3 className={styles.sectionTitle}>Faturat dhe notat e kreditit</h3>
+                  <ul className={styles.documents}>
                     {documents.map((document) => (
-                      <li key={document.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13.5px]">
+                      <li key={document.id} className={styles.document}>
                         <span>
-                          <span className="font-semibold text-ink">
+                          <span className={styles.documentName}>
                             {document.documentType === "CREDIT_NOTE" ? "Notë krediti " : "Fatura "}{document.number}
                           </span>
-                          {document.issuerName && <span className="block text-[12.5px] text-muted">Shitësi: {document.issuerName}</span>}
+                          {document.issuerName && <span className={styles.documentMeta}>Shitësi: {document.issuerName}</span>}
                         </span>
-                        <span className="flex items-center gap-3">
-                          <span className="tabular font-semibold text-ink">{formatPrice(document.totalMinor, document.currency)}</span>
+                        <span className={styles.documentActions}>
+                          <span className={styles.documentAmount}>{formatPrice(document.totalMinor, document.currency)}</span>
                           <a
-                            className="-mr-2 inline-flex min-h-10 items-center gap-1.5 rounded-md px-2 font-semibold text-brand-700 hover:underline"
+                            className={styles.downloadLink}
                             href={`/api/orders/track/documents/${encodeURIComponent(document.id)}?t=${encodeURIComponent(linkToken)}`}
                             aria-label={`Shkarko PDF ${document.documentType === "CREDIT_NOTE" ? "e notës së kreditit" : "e faturës"} ${document.number ?? ""}`}
                           >
-                            <Download className="size-4" aria-hidden="true" /> PDF
+                            <Download className={styles.icon} aria-hidden="true" /> PDF
                           </a>
                         </span>
                       </li>
@@ -338,27 +339,27 @@ export default function GuestOrderTrackingPage() {
                   onRequested={(request) => setLinkedReturn({ ...linkedReturn, request })}
                 />
               )}
-              <div className="border-t border-line px-5 py-3">
+              <div className={styles.orderSection}>
                 <Button variant="ghost" size="sm" disabled={loading} onClick={() => void (linkToken ? lookupByLink(linkToken) : lookup(reference, key))}>
                   <RefreshCw aria-hidden="true" /> Rifresko statusin
                 </Button>
               </div>
             </section>
           )}
-          {checked && !loading && !error && !order && <p className="mt-5 text-[14px] text-muted" role="status">Porosia ende po përpunohet.</p>}
+          {checked && !loading && !error && !order && <p className={styles.sectionText} role="status">Porosia ende po përpunohet.</p>}
         </section>
 
-        <aside className="space-y-3">
-          <div className="rounded-xl border border-line bg-surface p-5">
-            <h2 className="text-[15px] font-bold text-ink">Ke llogari?</h2>
-            <p className="mt-1 text-[13.5px] text-muted">Te llogaria shikon çdo dërgesë me numrin e gjurmimit, faturat dhe kthimet.</p>
-            <ButtonLink href="/login?next=%2Faccount" variant="secondary" block className="mt-4">Hyr në llogari</ButtonLink>
+        <aside className={styles.aside}>
+          <div className={styles.asideCard}>
+            <h2 className={styles.asideTitle}>Ke llogari?</h2>
+            <p className={styles.asideText}>Te llogaria shikon çdo dërgesë me numrin e gjurmimit, faturat dhe kthimet.</p>
+            <ButtonLink href="/login?next=%2Faccount" variant="secondary" block className={styles.asideAction}>Hyr në llogari</ButtonLink>
           </div>
-          <div className="rounded-xl border border-line bg-surface p-5 text-[13.5px] text-muted">
-            <h2 className="text-[15px] font-bold text-ink">Ku i gjej të dhënat?</h2>
-            <p className="mt-1">Referenca shfaqet pas porosisë. Kur porosit nga kjo pajisje, çelësi plotësohet vetë nga lidhja e konfirmimit.</p>
-            <a href="mailto:support@shopclass.al" className="mt-3 inline-flex items-center gap-1.5 font-semibold text-brand-700 hover:underline">
-              <Mail className="size-4" aria-hidden="true" /> support@shopclass.al
+          <div className={styles.asideNote}>
+            <h2 className={styles.asideTitle}>Ku i gjej të dhënat?</h2>
+            <p className={styles.asideNoteText}>Referenca shfaqet pas porosisë. Kur porosit nga kjo pajisje, çelësi plotësohet vetë nga lidhja e konfirmimit.</p>
+            <a href="mailto:support@shopclass.al" className={styles.asideLink}>
+              <Mail className={styles.icon} aria-hidden="true" /> support@shopclass.al
             </a>
           </div>
         </aside>
@@ -416,23 +417,23 @@ function GuestReturn({ token, returnBy, request, onRequested }: {
   }
 
   return (
-    <section className="border-t border-line px-5 py-4" aria-labelledby="guest-return-title">
-      <h3 id="guest-return-title" className="flex items-center gap-2 text-[14px] font-bold text-ink">
-        <RotateCcw className="size-4" aria-hidden="true" /> Kërko kthim
+    <section className={styles.returnSection} aria-labelledby="guest-return-title">
+      <h3 id="guest-return-title" className={styles.returnTitle}>
+        <RotateCcw className={styles.icon} aria-hidden="true" /> Kërko kthim
       </h3>
       {request ? (
-        <div ref={summaryRef} tabIndex={-1} className="mt-2 text-[13.5px] focus:outline-none">
+        <div ref={summaryRef} tabIndex={-1} className={styles.returnStatus}>
           <Badge tone={request.status === "REJECTED" ? "danger" : request.status === "REQUESTED" ? "brand" : "success"}>
             {returnStatusLabel(request.status)}
           </Badge>
-          <p className="mt-2 text-muted">{returnReasonLabel(request.reason)}{request.details ? ` · ${request.details}` : ""}</p>
-          {request.decisionNote && <p className="mt-1 text-ink">{request.decisionNote}</p>}
+          <p className={styles.returnLabel}>{returnReasonLabel(request.reason)}{request.details ? ` · ${request.details}` : ""}</p>
+          {request.decisionNote && <p className={styles.returnValue}>{request.decisionNote}</p>}
         </div>
       ) : deadline && !deadline.open ? (
-        <p className="mt-2 text-[13.5px] text-muted">{deadline.text} Për pyetje, na shkruaj te support@shopclass.al.</p>
+        <p className={styles.returnText}>{deadline.text} Për pyetje, na shkruaj te support@shopclass.al.</p>
       ) : (
-        <form onSubmit={submit} className="mt-3 space-y-3">
-          <p className="text-[13px] text-muted">
+        <form onSubmit={submit} className={styles.returnForm}>
+          <p className={styles.returnHint}>
             Porosia e dorëzuar mund të shqyrtohet për kthim. Ky hap nuk nis automatikisht rimbursimin.
             {deadline ? ` ${deadline.text}` : ""}
           </p>
@@ -460,7 +461,7 @@ function GuestReturn({ token, returnBy, request, onRequested }: {
           </Field>
           {error && <Alert tone="danger" role="alert"><AlertCircle aria-hidden="true" />{error}</Alert>}
           <Button type="submit" variant="secondary" disabled={busy || !reason}>
-            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
+            {busy ? <Loader2 className={styles.spinner} aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
             {busy ? "Po dërgohet…" : "Dërgo kërkesën"}
           </Button>
         </form>

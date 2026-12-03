@@ -1,8 +1,9 @@
 import { cn, variants, type VariantProps } from "@/lib/cn";
 import { cloneElement, isValidElement, type ComponentProps, type ReactNode } from "react";
+import styles from "./primitives.module.css";
 
 export function Card({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("rounded-lg border border-line bg-surface shadow-card", className)} {...props} />;
+  return <div className={cn(styles.card, className)} {...props} />;
 }
 
 export function CardHeader({
@@ -19,10 +20,10 @@ export function CardHeader({
   as?: "h1" | "h2" | "h3";
 }) {
   return (
-    <div className={cn("flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-4", className)}>
-      <div className="min-w-0">
-        <Heading className="text-base font-semibold text-ink">{title}</Heading>
-        {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
+    <div className={cn(styles.cardHeader, className)}>
+      <div className={styles.shrinkable}>
+        <Heading className={styles.cardTitle}>{title}</Heading>
+        {description && <p className={styles.cardDescription}>{description}</p>}
       </div>
       {action}
     </div>
@@ -30,17 +31,17 @@ export function CardHeader({
 }
 
 export const badgeVariants = variants(
-  "inline-flex items-center gap-1 whitespace-nowrap rounded-xs px-1.5 py-0.5 text-[11.5px] font-semibold leading-4 [&_svg]:size-3",
+  styles.badge,
   {
     variants: {
       tone: {
-        neutral: "bg-canvas text-ink-soft ring-1 ring-line ring-inset",
-        brand: "bg-brand-50 text-brand-800",
-        success: "bg-success-50 text-success-700",
-        warning: "bg-warning-50 text-warning-600",
-        danger: "bg-danger-50 text-danger-700",
-        deal: "bg-cta-600 text-white",
-        dark: "bg-ink text-white",
+        neutral: styles.toneNeutral,
+        brand: styles.toneBrand,
+        success: styles.toneSuccess,
+        warning: styles.toneWarning,
+        danger: styles.toneDanger,
+        deal: styles.toneDeal,
+        dark: styles.toneDark,
       },
     },
     defaultVariants: { tone: "neutral" },
@@ -56,14 +57,14 @@ export function Badge({
 }
 
 export const fieldClass =
-  "block w-full rounded-md border border-line-strong bg-surface px-3 text-[15px] text-ink placeholder:text-muted/80 transition-colors hover:border-ink-soft/60 focus:border-brand-600 focus:outline-none focus:ring-3 focus:ring-brand-600/15 disabled:cursor-not-allowed disabled:bg-canvas disabled:text-muted aria-invalid:border-danger-600 aria-invalid:ring-danger-600/15";
+  styles.field;
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
-  return <input className={cn(fieldClass, "h-11", className)} {...props} />;
+  return <input className={cn(fieldClass, styles.input, className)} {...props} />;
 }
 
 export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
-  return <textarea className={cn(fieldClass, "min-h-24 py-2.5", className)} {...props} />;
+  return <textarea className={cn(fieldClass, styles.textarea, className)} {...props} />;
 }
 
 export function NativeSelect({ className, ...props }: ComponentProps<"select">) {
@@ -71,7 +72,7 @@ export function NativeSelect({ className, ...props }: ComponentProps<"select">) 
     <select
       className={cn(
         fieldClass,
-        "h-11 appearance-none bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%2356667b%22 stroke-width=%222%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[length:18px] bg-[right_0.6rem_center] bg-no-repeat pr-9",
+        styles.select,
         className,
       )}
       {...props}
@@ -80,7 +81,7 @@ export function NativeSelect({ className, ...props }: ComponentProps<"select">) 
 }
 
 export function Label({ className, ...props }: ComponentProps<"label">) {
-  return <label className={cn("mb-1.5 block text-[13px] font-semibold text-ink-soft", className)} {...props} />;
+  return <label className={cn(styles.label, className)} {...props} />;
 }
 
 /** The id of a Field's hint, for aria-describedby on a control it wraps indirectly. */
@@ -119,25 +120,25 @@ export function Field({
     ? cloneElement(children, { "aria-describedby": describedBy, ...(error ? { "aria-invalid": true } : {}) })
     : children;
   return (
-    <div className={cn("min-w-0", className)}>
+    <div className={cn(styles.shrinkable, className)}>
       <Label htmlFor={htmlFor}>
         {label}
-        {optional && <span className="ml-1 font-normal text-muted">(opsionale)</span>}
+        {optional && <span className={styles.optional}>(opsionale)</span>}
       </Label>
       {control}
-      {hint && !error && <p id={fieldHintId(htmlFor)} className="mt-1 text-[12.5px] text-muted">{hint}</p>}
-      {error && <p id={fieldErrorId(htmlFor)} className="mt-1 text-[12.5px] font-medium text-danger-600" role="alert">{error}</p>}
+      {hint && !error && <p id={fieldHintId(htmlFor)} className={styles.hint}>{hint}</p>}
+      {error && <p id={fieldErrorId(htmlFor)} className={styles.error} role="alert">{error}</p>}
     </div>
   );
 }
 
-const alertVariants = variants("flex gap-3 rounded-md border px-4 py-3 text-sm [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0", {
+const alertVariants = variants(styles.alert, {
   variants: {
     tone: {
-      info: "border-brand-200 bg-brand-50 text-brand-900",
-      success: "border-success-600/25 bg-success-50 text-success-700",
-      warning: "border-warning-600/25 bg-warning-50 text-warning-600",
-      danger: "border-danger-600/25 bg-danger-50 text-danger-700",
+      info: styles.alertInfo,
+      success: styles.alertSuccess,
+      warning: styles.alertWarning,
+      danger: styles.alertDanger,
     },
   },
   defaultVariants: { tone: "info" },
@@ -152,7 +153,7 @@ export function Alert({
 }
 
 export function Skeleton({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("animate-pulse rounded-md bg-line/70", className)} aria-hidden="true" {...props} />;
+  return <div className={cn(styles.skeleton, className)} aria-hidden="true" {...props} />;
 }
 
 export function PageHeader({
@@ -169,13 +170,13 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-wrap items-end justify-between gap-4", className)}>
-      <div className="min-w-0">
-        {eyebrow && <div className="mb-1 text-[13px] font-medium text-muted">{eyebrow}</div>}
-        <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-[28px]">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-[15px] text-muted">{description}</p>}
+    <div className={cn(styles.pageHeader, className)}>
+      <div className={styles.shrinkable}>
+        {eyebrow && <div className={styles.eyebrow}>{eyebrow}</div>}
+        <h1 className={styles.pageTitle}>{title}</h1>
+        {description && <p className={styles.pageDescription}>{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {actions && <div className={styles.pageActions}>{actions}</div>}
     </div>
   );
 }
@@ -196,25 +197,25 @@ export function EmptyState({
   as?: "h1" | "h2" | "h3";
 }) {
   return (
-    <div className={cn("flex flex-col items-center px-6 py-14 text-center", className)}>
-      {icon && <div className="mb-4 grid size-14 place-items-center rounded-full bg-brand-50 text-brand-700 [&_svg]:size-7">{icon}</div>}
-      <Heading className="text-lg font-semibold text-ink">{title}</Heading>
-      {description && <p className="mt-1 max-w-md text-sm text-muted">{description}</p>}
-      {action && <div className="mt-5 flex flex-wrap justify-center gap-2">{action}</div>}
+    <div className={cn(styles.empty, className)}>
+      {icon && <div className={styles.emptyIcon}>{icon}</div>}
+      <Heading className={styles.emptyTitle}>{title}</Heading>
+      {description && <p className={styles.emptyDescription}>{description}</p>}
+      {action && <div className={styles.emptyActions}>{action}</div>}
     </div>
   );
 }
 
 export function Stat({ label, value, hint, className }: { label: ReactNode; value: ReactNode; hint?: ReactNode; className?: string }) {
   return (
-    <div className={cn("rounded-lg border border-line bg-surface p-4 shadow-card", className)}>
-      <div className="text-[13px] font-medium text-muted">{label}</div>
-      <div className="tabular mt-1 text-2xl font-bold tracking-tight text-ink">{value}</div>
-      {hint && <div className="mt-0.5 text-[12.5px] text-muted">{hint}</div>}
+    <div className={cn(styles.stat, className)}>
+      <div className={styles.statLabel}>{label}</div>
+      <div className={styles.statValue}>{value}</div>
+      {hint && <div className={styles.statHint}>{hint}</div>}
     </div>
   );
 }
 
 export function Divider({ className }: { className?: string }) {
-  return <hr className={cn("border-line", className)} />;
+  return <hr className={cn(styles.divider, className)} />;
 }

@@ -2,6 +2,7 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import styles from "./navigation-progress.module.css";
 
 const START_EVENT = "shopclass:navigation-start";
 
@@ -97,12 +98,12 @@ export default function NavigationProgress() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-x-0 top-0 z-[70] h-[3px]"
+      className={styles.bar}
       style={{ opacity: visible ? 1 : 0, transition: "opacity 250ms ease" }}
     >
       <div
         data-navigation-progress={visible ? "active" : "idle"}
-        className="h-full bg-cta-600 shadow-[0_0_8px_rgb(201_79_32/0.6)]"
+        className={styles.fill}
         style={{ width: `${progress}%`, transition: progress === 0 ? "none" : "width 250ms ease" }}
       />
     </div>

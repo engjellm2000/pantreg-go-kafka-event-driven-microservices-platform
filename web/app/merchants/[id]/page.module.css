@@ -1,0 +1,37 @@
+.page {
+  padding-block: 2.5rem;
+}
+.card {
+  margin-inline: auto;
+  max-width: 32rem;
+  border-radius: var(--radius-xl);
+  border-style: solid;
+  border-width: 1px;
+  border-color: var(--color-line);
+  background-color: var(--color-surface);
+  padding: 2rem;
+  text-align: center;
+}
+.title {
+  font-size: var(--text-xl);
+  line-height: var(--text-xl--line-height);
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.text {
+  margin-top: 0.25rem;
+  font-size: 14px;
+  color: var(--color-muted);
+}
+.backLink {
+  margin-top: 1rem;
+  display: inline-block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-brand-700);
+}
+@media (hover: hover) {
+  .backLink:hover {
+    text-decoration-line: underline;
+  }
+}

@@ -5,6 +5,7 @@ import type { StoreProduct } from "./cart-provider";
 import { safeProductImageUrls } from "./product-images";
 import ProductCard, { ProductGrid } from "./product-card";
 import { SectionHeading } from "./home-carousel";
+import styles from "./product-discovery.module.css";
 
 const recentProductsKey = "shopclass-recent-products";
 const maxRecentProducts = 8;
@@ -41,7 +42,7 @@ function readRecentProducts(): StoreProduct[] {
 
 function ProductCards({ products, previewMode = false }: { products: StoreProduct[]; previewMode?: boolean }) {
   return (
-    <ProductGrid className="xl:grid-cols-6 md:grid-cols-4">
+    <ProductGrid className={styles.wideGrid}>
       {products.map((product) => (
         <ProductCard key={product.id} product={product} previewMode={previewMode} />
       ))}
@@ -113,7 +114,7 @@ export default function ProductDiscovery({
   }
 
   return (
-    <div className="space-y-10 empty:hidden">
+    <div className={styles.sections}>
       {recentProducts.length > 0 && (
         <section aria-labelledby={`${idPrefix}-recent-title`}>
           <SectionHeading
@@ -121,7 +122,7 @@ export default function ProductDiscovery({
             title={recentTitle}
             description={recentDescription}
             action={
-              <button className="text-[13.5px] font-medium text-ink-soft underline-offset-4 hover:text-ink hover:underline" type="button" onClick={clearRecentProducts}>
+              <button className={styles.clearHistory} type="button" onClick={clearRecentProducts}>
                 Pastro historikun
               </button>
             }

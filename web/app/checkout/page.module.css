@@ -1,0 +1,9 @@
+.page {
+  padding-top: 1rem;
+  padding-bottom: 1.5rem;
+}
+@media (width >= 40rem) {
+  .page {
+    padding-top: 1.5rem;
+  }
+}

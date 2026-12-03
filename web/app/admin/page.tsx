@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { PageHeader, Skeleton, Stat } from "@/components/ui/primitives";
 import { Coupons, UserRoles } from "./admin-tools";
+import styles from "./page.module.css";
 
 type Seller = { id: string; legalName: string; storeName: string; status: string };
 type ReturnRequest = {
@@ -162,7 +163,7 @@ export default function AdminPage() {
   const pendingSellers = sellers.filter((seller) => seller.status === "PENDING").length;
 
   return <main className="account-page">
-    <section className="admin-shell mx-auto max-w-6xl space-y-5 !p-0">
+    <section className={`${styles.shell} admin-shell`}>
       <PageHeader
         eyebrow="ShopClass · Administrimi"
         title="Paneli i administratorit"
@@ -171,8 +172,8 @@ export default function AdminPage() {
       />
       {error && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="seller-submit-status" role="status">{notice}</p>}
-      {loading ? <div className="grid gap-3 sm:grid-cols-3"><Skeleton className="h-24" /><Skeleton className="h-24" /><Skeleton className="h-24" /></div> : <>
-        <div className="grid gap-3 sm:grid-cols-3">
+      {loading ? <div className={styles.stats}><Skeleton className={styles.statSkeleton} /><Skeleton className={styles.statSkeleton} /><Skeleton className={styles.statSkeleton} /></div> : <>
+        <div className={styles.stats}>
           <Stat label="Rimbursime në pritje" value={refunds.length} />
           <Stat label="Kthime për shqyrtim" value={pendingReturns} hint={`${returns.length} gjithsej`} />
           <Stat label="Shitës në pritje" value={pendingSellers} hint={`${sellers.length} gjithsej`} />

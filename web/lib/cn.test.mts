@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { cn, variants } from "./cn.ts";
 
-test("cn joins truthy class names and lets a later Tailwind class win", () => {
+test("cn joins truthy class names in order", () => {
   assert.equal(cn("a", false, null, undefined, 0, ["b", ["c"]], { d: true, e: false }), "a 0 b c d");
-  assert.equal(cn("h-10 px-4", "h-12"), "px-4 h-12");
+  assert.equal(cn("button md", "wide"), "button md wide");
 });
 
 test("variants picks options, applies defaults and compound rules", () => {

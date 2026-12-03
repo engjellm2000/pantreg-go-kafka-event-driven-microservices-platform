@@ -11,6 +11,7 @@ import ProductArtwork from "./product-artwork";
 import { clientProduct } from "./client-product";
 import ProductCard, { ProductPriceLine } from "./product-card";
 import ProductDiscovery from "./product-discovery";
+import styles from "./home-sections.module.css";
 
 export function HomeHero({
   featured,
@@ -30,54 +31,54 @@ export function HomeHero({
   ctaHref?: string;
 }) {
   return (
-    <section className="grid gap-3 sm:gap-4 lg:grid-cols-3" aria-labelledby={titleId}>
-      <div className="relative overflow-hidden rounded-xl bg-brand-900 px-6 py-8 text-white sm:px-10 sm:py-12 lg:col-span-2">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 size-80 rounded-full bg-brand-700/50" />
-        <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 right-24 size-72 rounded-full bg-brand-800" />
-        <div className="relative max-w-xl">
-          <p className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[12.5px] font-medium text-white/90">
-            <Store className="size-3.5" aria-hidden="true" />
+    <section className={styles.hero} aria-labelledby={titleId}>
+      <div className={styles.heroBanner}>
+        <div aria-hidden="true" className={styles.glowTop} />
+        <div aria-hidden="true" className={styles.glowBottom} />
+        <div className={styles.heroContent}>
+          <p className={styles.heroEyebrow}>
+            <Store className={styles.heroEyebrowIcon} aria-hidden="true" />
             ShopClass dhe dyqane partnere të verifikuara
           </p>
-          <h1 id={titleId} className="text-[30px] font-extrabold leading-[1.1] tracking-tight sm:text-[42px]">
+          <h1 id={titleId} className={styles.heroTitle}>
             {title}
           </h1>
-          <p className="mt-3 max-w-md text-[15px] text-white/80 sm:text-base">
+          <p className={styles.heroText}>
             {description}
           </p>
-          <div className="mt-6 flex flex-wrap gap-3">
+          <div className={styles.heroActions}>
             <ButtonLink href={ctaHref} variant="cta" size="lg">
               {ctaLabel} <ArrowRight aria-hidden="true" />
             </ButtonLink>
-            <ButtonLink href="/merchants" size="lg" className="border-white/30 bg-white/10 text-white hover:border-white/60 hover:bg-white/15">
+            <ButtonLink href="/merchants" size="lg" className={styles.heroSecondary}>
               Shiko dyqanet
             </ButtonLink>
           </div>
-          <ul className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-white/80">
-            <li className="flex items-center gap-1.5"><Banknote className="size-4" aria-hidden="true" /> Paguaj në dorëzim</li>
-            <li className="flex items-center gap-1.5"><CreditCard className="size-4" aria-hidden="true" /> Kartë me Raiffeisen</li>
-            <li className="flex items-center gap-1.5"><RotateCcw className="size-4" aria-hidden="true" /> Kthime nga llogaria</li>
+          <ul className={styles.heroPoints}>
+            <li className={styles.heroPoint}><Banknote className={styles.icon} aria-hidden="true" /> Paguaj në dorëzim</li>
+            <li className={styles.heroPoint}><CreditCard className={styles.icon} aria-hidden="true" /> Kartë me Raiffeisen</li>
+            <li className={styles.heroPoint}><RotateCcw className={styles.icon} aria-hidden="true" /> Kthime nga llogaria</li>
           </ul>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-1" role="group" aria-label={previewMode ? "Produkte shembull" : "Produkte të veçuara"}>
+      <div className={styles.featured} role="group" aria-label={previewMode ? "Produkte shembull" : "Produkte të veçuara"}>
         {featured.map((product) => (
           <Link
             key={product.id}
             href={`/products/${encodeURIComponent(product.id)}`}
-            className="group flex flex-col overflow-hidden rounded-xl border border-line bg-surface hover:shadow-raised lg:flex-row lg:items-center"
+            className={`${styles.featuredCard} group`}
           >
-            <span className="relative block aspect-[4/3] shrink-0 lg:aspect-square lg:h-full lg:w-[45%]">
+            <span className={styles.featuredImage}>
               <ProductArtwork product={clientProduct(product)} />
             </span>
-            <span className="flex min-w-0 flex-col gap-1 p-3.5 sm:p-4">
-              <span className="text-[12px] font-semibold uppercase tracking-wide text-brand-700">
+            <span className={styles.featuredBody}>
+              <span className={styles.featuredMerchant}>
                 {previewMode ? "Shembull" : product.merchantType === "OWN" ? "Nga ShopClass" : "Dyqan partner"}
               </span>
-              <span className="line-clamp-2 text-[14px] font-semibold leading-snug text-ink group-hover:text-brand-700">{product.name}</span>
+              <span className={styles.featuredName}>{product.name}</span>
               <ProductPriceLine product={product} />
-              <span className="mt-1 hidden items-center gap-1 text-[13px] font-semibold text-brand-700 sm:flex">
-                Shiko produktin <ChevronRight className="size-4" aria-hidden="true" />
+              <span className={styles.featuredMore}>
+                Shiko produktin <ChevronRight className={styles.icon} aria-hidden="true" />
               </span>
             </span>
           </Link>
@@ -99,15 +100,15 @@ export function CategoryTiles({
   description?: string;
 }) {
   return (
-    <section id={id === "categories-title" ? "kategorite" : undefined} aria-labelledby={id} className="scroll-mt-40">
+    <section id={id === "categories-title" ? "kategorite" : undefined} aria-labelledby={id} className={styles.categories}>
       <SectionHeading
         id={id}
         title={title}
         description={description}
-        action={<Link href="/search" className="flex items-center gap-1 text-[13.5px] font-semibold text-brand-700 hover:underline">Të gjitha <ChevronRight className="size-4" aria-hidden="true" /></Link>}
+        action={<Link href="/search" className={styles.seeAll}>Të gjitha <ChevronRight className={styles.icon} aria-hidden="true" /></Link>}
       />
       <nav aria-label="Kategoritë e produkteve">
-        <ul className="grid grid-cols-4 gap-2 sm:gap-3 md:grid-cols-8">
+        <ul className={styles.categoryGrid}>
           {departments.map((name) => {
             const Icon = departmentIcon(name.split(" > ")[0]);
             return (
@@ -115,12 +116,12 @@ export function CategoryTiles({
                 <Link
                   href={categoryHref(name)}
                   title={name}
-                  className="group flex h-full flex-col items-center gap-2 rounded-lg border border-line bg-surface px-1.5 py-3 text-center hover:border-brand-200 hover:bg-brand-50 sm:py-4"
+                  className={`${styles.categoryTile} group`}
                 >
-                  <span className="grid size-11 place-items-center rounded-full bg-brand-50 text-brand-700 group-hover:bg-white sm:size-12">
-                    <Icon className="size-5 sm:size-6" aria-hidden="true" />
+                  <span className={styles.categoryIcon}>
+                    <Icon className={styles.categoryIconSvg} aria-hidden="true" />
                   </span>
-                  <span className="line-clamp-2 text-[12px] font-medium leading-tight text-ink sm:text-[13px]">{name.split(" > ").at(-1)}</span>
+                  <span className={styles.categoryName}>{name.split(" > ").at(-1)}</span>
                 </Link>
               </li>
             );
@@ -153,7 +154,7 @@ export function ProductShelf({
   return (
     <section
       aria-labelledby={`${id}-title`}
-      className={tone === "deal" ? "rounded-xl border border-cta-600/15 bg-cta-50 p-4 sm:p-6" : undefined}
+      className={tone === "deal" ? styles.deals : undefined}
     >
       <SectionHeading
         id={`${id}-title`}
@@ -161,8 +162,8 @@ export function ProductShelf({
         description={description}
         action={
           actionLabel ? (
-            <Link href={href} className="flex items-center gap-1 text-[13.5px] font-semibold text-brand-700 hover:underline">
-              {actionLabel} <ChevronRight className="size-4" aria-hidden="true" />
+            <Link href={href} className={styles.seeAll}>
+              {actionLabel} <ChevronRight className={styles.icon} aria-hidden="true" />
             </Link>
           ) : undefined
         }
@@ -197,21 +198,21 @@ export function MerchantStrip({
         id={id}
         title={title}
         description={description}
-        action={<Link href="/merchants" className="flex items-center gap-1 text-[13.5px] font-semibold text-brand-700 hover:underline">Të gjitha dyqanet <ChevronRight className="size-4" aria-hidden="true" /></Link>}
+        action={<Link href="/merchants" className={styles.seeAll}>Të gjitha dyqanet <ChevronRight className={styles.icon} aria-hidden="true" /></Link>}
       />
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <ul className={styles.merchantGrid}>
         {merchants.map((merchant) => (
           <li key={merchant.id}>
             <Link
               href={`/search?merchantId=${encodeURIComponent(merchant.id)}`}
-              className="flex h-full flex-col items-center gap-2 rounded-lg border border-line bg-surface p-4 text-center hover:border-brand-200 hover:shadow-raised"
+              className={styles.merchantCard}
               aria-label={`Shfleto produktet nga ${merchant.storeName}`}
             >
-              <span className="relative size-14 overflow-hidden rounded-full border border-line bg-canvas">
+              <span className={styles.merchantAvatar}>
                 <MerchantAvatar name={merchant.storeName} imageUrl={merchant.profileImageUrl} decorative />
               </span>
-              <span className="line-clamp-1 text-[14px] font-semibold text-ink">{merchant.storeName}</span>
-              <span className="text-[12.5px] text-brand-700">Shiko produktet</span>
+              <span className={styles.merchantName}>{merchant.storeName}</span>
+              <span className={styles.merchantMore}>Shiko produktet</span>
             </Link>
           </li>
         ))}
@@ -236,15 +237,15 @@ export function SellerBanner({
   return (
     <section
       aria-labelledby={id}
-      className="flex flex-col items-start justify-between gap-5 rounded-xl border border-line bg-surface p-6 sm:flex-row sm:items-center sm:p-8"
+      className={styles.sellerCta}
     >
-      <div className="flex gap-4">
-        <span className="hidden size-12 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-700 sm:grid">
-          <Store className="size-6" aria-hidden="true" />
+      <div className={styles.sellerCtaBody}>
+        <span className={styles.sellerCtaIcon}>
+          <Store className={styles.sellerCtaIconSvg} aria-hidden="true" />
         </span>
         <div>
-          <h2 id={id} className="text-lg font-bold text-ink sm:text-xl">{title}</h2>
-          {description && <p className="mt-1 max-w-xl text-[14px] text-muted">{description}</p>}
+          <h2 id={id} className={styles.sellerCtaTitle}>{title}</h2>
+          {description && <p className={styles.sellerCtaText}>{description}</p>}
         </div>
       </div>
       {ctaLabel && <ButtonLink href={ctaHref} variant="primary" size="lg">{ctaLabel}</ButtonLink>}

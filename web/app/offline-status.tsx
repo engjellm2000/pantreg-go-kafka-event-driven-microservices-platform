@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { cn } from "@/lib/cn";
+import styles from "./offline-status.module.css";
 
 export default function OfflineStatus() {
   const [offline, setOffline] = useState(false);
@@ -8,10 +10,11 @@ export default function OfflineStatus() {
   const onlineTimer = useRef<number | null>(null);
 
   useEffect(() => {
-    const updateStatus = () => {
+    // "Connection restored" only after an actual reconnect, not on every load.
+    const updateStatus = (event?: Event) => {
       const isOffline = !navigator.onLine;
       setOffline(isOffline);
-      if (!isOffline) {
+      if (!isOffline && event?.type === "online") {
         setRecentlyOnline(true);
         if (onlineTimer.current !== null) window.clearTimeout(onlineTimer.current);
         onlineTimer.current = window.setTimeout(() => setRecentlyOnline(false), 3_000);
@@ -30,7 +33,7 @@ export default function OfflineStatus() {
   if (!offline && !recentlyOnline) return null;
 
   return (
-    <div className={`px-4 py-2 text-center text-[13px] font-medium ${offline ? "bg-warning-50 text-warning-600" : "bg-success-50 text-success-700"}`} role="status" aria-live="polite">
+    <div className={cn(styles.banner, offline ? styles.offline : styles.online)} role="status" aria-live="polite">
       {offline ? "Je jashtë linje. Shfaqen vetëm faqet që janë ruajtur." : "Lidhja u rikthye."}
     </div>
   );

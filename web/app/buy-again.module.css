@@ -1,0 +1,12 @@
+/* Layer order, repeated here because this file may load before globals.css. */
+@layer base, components, ui, utilities;
+
+@layer ui {
+  .icon {
+    width: 1rem;
+    height: 1rem;
+  }
+  .spinning {
+    animation: var(--animate-spin);
+  }
+}

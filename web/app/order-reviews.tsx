@@ -6,6 +6,7 @@ import { Star } from "@/components/icons";
 import { RatingStars } from "@/components/ui/rating";
 import { cn } from "@/lib/cn";
 import { OrderLineThumbnail, type OrderLine } from "./order-lines";
+import styles from "./order-reviews.module.css";
 
 type MyReview = { productId: string; reviewId?: string; rating?: number; body?: string; status: string };
 
@@ -51,10 +52,10 @@ function ReviewForm({ line, onSubmitted }: { line: OrderLine; onSubmitted: (revi
   }
 
   return (
-    <form onSubmit={submit} className="mt-2 space-y-2" aria-busy={busy}>
+    <form onSubmit={submit} className={styles.form} aria-busy={busy}>
       <fieldset>
         <legend className="sr-only">Vlerësimi për {line.name}</legend>
-        <div className="flex gap-1" role="radiogroup" aria-label={`Vlerësimi për ${line.name}`}>
+        <div className={styles.stars} role="radiogroup" aria-label={`Vlerësimi për ${line.name}`}>
           {[1, 2, 3, 4, 5].map((value) => (
             <button
               key={value}
@@ -63,25 +64,25 @@ function ReviewForm({ line, onSubmitted }: { line: OrderLine; onSubmitted: (revi
               aria-checked={rating === value}
               aria-label={`${value} ${value === 1 ? "yll" : "yje"}`}
               onClick={() => setRating(value)}
-              className="rounded-sm p-0.5 text-line-strong hover:text-star"
+              className={styles.starButton}
             >
-              <Star className={cn("size-6", value <= rating && "fill-star text-star")} strokeWidth={1.5} aria-hidden="true" />
+              <Star className={cn(styles.starIcon, value <= rating && styles.starOn)} strokeWidth={1.5} aria-hidden="true" />
             </button>
           ))}
         </div>
       </fieldset>
-      <label className="block">
+      <label className={styles.block}>
         <span className="sr-only">Komenti për {line.name}</span>
         <textarea
           name="body"
           rows={2}
           maxLength={2000}
           placeholder="Si ishte produkti?"
-          className="block w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-muted/80 focus:border-brand-600 focus:outline-none focus:ring-3 focus:ring-brand-600/15"
+          className={styles.textarea}
         />
       </label>
-      {error && <p className="text-[12.5px] font-medium text-danger-600" role="alert">{error}</p>}
-      <button type="submit" disabled={busy} className="inline-flex h-9 items-center rounded-md bg-brand-700 px-4 text-[13.5px] font-semibold text-white hover:bg-brand-800 disabled:opacity-60">
+      {error && <p className={styles.error} role="alert">{error}</p>}
+      <button type="submit" disabled={busy} className={styles.submit}>
         {busy ? "Po dërgohet…" : "Dërgo vlerësimin"}
       </button>
     </form>
@@ -112,27 +113,27 @@ export default function OrderReviews({ lines }: { lines: OrderLine[] }) {
   if (failed || lines.length === 0) return null;
 
   return (
-    <section className="mt-4 rounded-xl border border-line bg-surface px-5 py-4" aria-labelledby="order-reviews-title">
-      <h2 id="order-reviews-title" className="text-[15px] font-bold text-ink">Vlerëso produktet</h2>
-      <p className="text-[13px] text-muted">Vlerësimi yt ndihmon blerësit e tjerë. Publikohet pas shqyrtimit.</p>
-      <ul className="mt-2 divide-y divide-line">
+    <section className={styles.panel} aria-labelledby="order-reviews-title">
+      <h2 id="order-reviews-title" className={styles.title}>Vlerëso produktet</h2>
+      <p className={styles.intro}>Vlerësimi yt ndihmon blerësit e tjerë. Publikohet pas shqyrtimit.</p>
+      <ul className={styles.list}>
         {lines.map((line) => {
           const review = mine?.get(line.productId);
           return (
-            <li key={line.productId} className="flex gap-3 py-3">
+            <li key={line.productId} className={styles.item}>
               <OrderLineThumbnail productId={line.productId} size={48} />
-              <div className="min-w-0 flex-1">
-                <Link href={`/products/${encodeURIComponent(line.productId)}`} className="text-[14px] font-medium text-ink hover:text-brand-700 hover:underline">
+              <div className={styles.itemBody}>
+                <Link href={`/products/${encodeURIComponent(line.productId)}`} className={styles.itemLink}>
                   {line.name || line.productId}
                 </Link>
                 {mine === null ? (
-                  <p className="mt-1 h-5 w-32 animate-pulse rounded bg-canvas" aria-hidden="true" />
+                  <p className={styles.skeleton} aria-hidden="true" />
                 ) : !review ? (
-                  <p className="mt-1 text-[13px] text-muted">Mund ta vlerësosh sapo të përfundojë regjistrimi i dorëzimit.</p>
+                  <p className={styles.itemText}>Mund ta vlerësosh sapo të përfundojë regjistrimi i dorëzimit.</p>
                 ) : review.status === "NOT_REVIEWED" ? (
                   <ReviewForm line={line} onSubmitted={(submitted) => setMine((current) => new Map(current ?? []).set(line.productId, submitted))} />
                 ) : (
-                  <p className="mt-1 flex items-center gap-2 text-[13px] text-muted">
+                  <p className={styles.itemStatus}>
                     <RatingStars value={review.rating ?? 0} size={14} />
                     {statusLabel[review.status] ?? review.status}
                   </p>

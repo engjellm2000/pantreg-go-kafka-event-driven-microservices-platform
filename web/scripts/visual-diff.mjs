@@ -86,7 +86,8 @@ for (const origin of [baseline, candidate]) {
 
 async function capture(url, viewport) {
   await go(url);
-  await sleep(2000);
+  // 3.5 s: older builds flash "Lidhja u rikthye." for 3 s after every load.
+  await sleep(3500);
   await evaluate(`(async () => {
     await document.fonts.ready;
     for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise(r => setTimeout(r, 100)); }

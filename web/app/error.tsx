@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { AlertTriangle } from "@/components/icons";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/primitives";
+import styles from "./error.module.css";
 
 export default function ErrorPage({
   error,
@@ -17,8 +18,8 @@ export default function ErrorPage({
   }, [error]);
 
   return (
-    <main className="container-page py-10 sm:py-16" role="alert">
-      <div className="mx-auto max-w-xl rounded-xl border border-line bg-surface">
+    <main className={`${styles.page} container-page`} role="alert">
+      <div className={styles.box}>
         <EmptyState
           as="h1"
           icon={<AlertTriangle aria-hidden="true" />}
