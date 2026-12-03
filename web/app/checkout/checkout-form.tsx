@@ -6,7 +6,7 @@ import { getCheckoutIdempotencyKey, saveGuestOrderTracking, useCart } from "../c
 import {
   AlertCircle, Banknote, CheckCircle2, Clock, CreditCard, Landmark, Loader2, Lock, MapPin, PackageSearch,
   RotateCcw, ShieldCheck, TicketPercent, Truck, UserRound, Wallet,
-} from "lucide-react";
+} from "@/components/icons";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Alert, EmptyState, Field, Input, NativeSelect, Skeleton, Textarea } from "@/components/ui/primitives";
 import { cn } from "@/lib/cn";

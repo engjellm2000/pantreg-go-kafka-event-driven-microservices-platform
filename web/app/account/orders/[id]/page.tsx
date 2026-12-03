@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft } from "@/components/icons";
 import { formatPrice } from "../../../format-price";
 import { OrderLineList, orderDate, type OrderLine } from "../../../order-lines";
 import OrderReviews from "../../../order-reviews";

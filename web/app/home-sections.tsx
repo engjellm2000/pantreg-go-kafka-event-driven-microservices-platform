@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Banknote, ChevronRight, CreditCard, RotateCcw, Store } from "lucide-react";
+import { ArrowRight, Banknote, ChevronRight, CreditCard, RotateCcw, Store } from "@/components/icons";
 import { ButtonLink } from "@/components/ui/button";
 import type { StoreProduct } from "./cart-provider";
 import { categoryHref } from "./category-tree";

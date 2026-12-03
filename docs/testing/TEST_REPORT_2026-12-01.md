@@ -692,6 +692,36 @@ Only the gateway's signing key was refused in production. A deployment that kept
   - The normal http stack starts as before.
 - Full race and integration suite (32 packages), smoke and all 28 E2E steps pass.
 
+## Storefront without UI libraries (stage 1 of removing Tailwind)
+
+The storefront's own pages and components already were our code, but they leaned on six runtime UI libraries, and six more Radix packages were installed but never imported. Those are now our own code. The runtime dependencies are `next`, `react` and `react-dom`, plus `tailwind-merge` until Tailwind itself goes in stage 3. 56 packages left `node_modules`.
+
+| Was | Now |
+| --- | --- |
+| `lucide-react` (66 icons in 34 files) | `components/icons.tsx`: the same drawings as plain SVG components, generated once from the icons in use, with Lucide's ISC notice kept. Unlabelled icons are `aria-hidden` as before. |
+| `@radix-ui/react-dialog` (mobile menu, mobile filters) | `components/ui/sheet.tsx` on the native `<dialog>` and `showModal()`: focus stays inside, the page behind is inert, Escape closes and focus returns to the trigger. We added the backdrop click, a page scroll lock and `aria-haspopup`/`aria-expanded` on the trigger. |
+| `@radix-ui/react-accordion` (mobile menu departments) | `<details>`/`<summary>` sharing a `name`: one department open at a time, natively. |
+| `embla-carousel-react` (home shelves) | Native horizontal scrolling with CSS scroll-snap. Swipe and trackpad come from the browser; the arrows step one slide, and their state follows the scroll position. Unused dot and auto-height options were dropped. |
+| `sonner` (5 toast calls) | `components/toast.tsx`, same `toast.success` / `toast.error` API. Screen readers hear toasts through two hidden live regions that hold only text (polite and assertive). The visible toasts, which hold buttons, are not live, so the E2E exception for the old library is gone. They pause on hover or focus and close after 3.5 s. |
+| `class-variance-authority`, `clsx` | `variants()` and `cn()` in `lib/cn.ts`, with unit tests. |
+| `@fontsource-variable/inter` | Two `@font-face` rules in `globals.css`. The Latin and Latin Extended files (enough for Albanian) and the OFL licence are in `public/fonts/`. |
+
+**Found and fixed while testing:**
+- The closed dialog's `aria-labelledby` pointed at a title that rendered only when open, so the header now always renders.
+- The carousel arrows first moved 12 px instead of a slide, from measuring with `offsetLeft` inside a negatively offset track. They also stayed disabled when no frames were drawn. Slides are now measured with `getBoundingClientRect`, and the arrows set their state from the destination.
+- The E2E's `aria-describedby` check split IDs on the letter "s" (an escaping slip in the template string) and now splits on whitespace.
+
+**Tests:**
+- **Live, at 375 px, the mobile menu:**
+  - it opens as a modal with focus inside, the page inert and scroll locked;
+  - opening a second department closes the first;
+  - Escape closes it and returns focus to "Hap menynë" with `aria-expanded="false"`.
+- **Live, the filter sheet:** it opens at the bottom and closes on a backdrop click.
+- **Live, at 1440 px, the carousel:** the arrows step 0 → 242 → 483 and back to 0, "previous" enables and disables, and "next" disables at the end.
+- **Live, add to cart:** the toast shows the title, the product and "Shiko shportën", it is announced through the polite region, and it closes after 3.5 s.
+- **Live, the font:** Inter loads from `/fonts/` (200) and renders Albanian letters.
+- Typecheck, lint, 27 web unit tests and all 30 E2E steps pass.
+
 ## Accessibility pass: pages added since the redesign
 
 **Scope:**

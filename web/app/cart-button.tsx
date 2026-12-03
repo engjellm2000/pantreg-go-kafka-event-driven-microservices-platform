@@ -2,8 +2,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ShoppingCart } from "lucide-react";
-import { toast } from "sonner";
+import { Check, ShoppingCart } from "@/components/icons";
+import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { useCart, type StoreProduct } from "./cart-provider";

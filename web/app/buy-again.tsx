@@ -2,8 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { RotateCw } from "lucide-react";
-import { toast } from "sonner";
+import { RotateCw } from "@/components/icons";
+import { toast } from "@/components/toast";
 import { cn } from "@/lib/cn";
 import { useCart, type StoreProduct } from "./cart-provider";
 import { clientProduct } from "./client-product";

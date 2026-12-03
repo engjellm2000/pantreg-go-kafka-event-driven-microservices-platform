@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { memo, useState } from "react";
-import { ImageOff } from "lucide-react";
+import { ImageOff } from "@/components/icons";
 import type { StoreProduct } from "./cart-provider";
 import { safeProductImageUrls } from "./product-images";
 

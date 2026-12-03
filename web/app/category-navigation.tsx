@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Menu } from "lucide-react";
+import { ChevronDown, ChevronRight, Menu } from "@/components/icons";
 import { categoryHref, categoryTree } from "./category-tree";
 
 export default function CategoryNavigation() {

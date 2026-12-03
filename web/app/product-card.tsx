@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BadgeCheck, Truck } from "lucide-react";
+import { BadgeCheck, Truck } from "@/components/icons";
 import { Badge } from "@/components/ui/primitives";
 import { cn } from "@/lib/cn";
 import CartButton from "./cart-button";

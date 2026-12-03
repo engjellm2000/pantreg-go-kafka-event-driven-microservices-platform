@@ -1,71 +1,92 @@
 "use client";
 
-import useEmblaCarousel from "embla-carousel-react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Children, useCallback, useEffect, useState, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight } from "@/components/icons";
+import { Children, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 /**
- * Horizontal shelf built on Embla: swipe on touch, arrow buttons on desktop,
- * optional dots for banner-style slides. `slideClassName` controls how many
- * slides are visible per breakpoint.
+ * Horizontal shelf on native scrolling with CSS scroll-snap: swipe and
+ * trackpad scrolling come from the browser, arrow buttons on desktop step
+ * one slide at a time. `slideClassName` sets how many slides are visible per
+ * breakpoint.
  */
 export default function HomeCarousel({
   id,
   label,
   children,
   slideClassName = "basis-[46%] sm:basis-[31%] lg:basis-[23.5%] xl:basis-[19%]",
-  showDots = false,
-  autoHeight = false,
 }: {
   id: string;
   label: string;
   children: ReactNode;
   slideClassName?: string;
-  showDots?: boolean;
-  autoHeight?: boolean;
 }) {
   const slides = Children.toArray(children);
-  const [viewportRef, embla] = useEmblaCarousel({ align: "start", containScroll: "trimSnaps", skipSnaps: true });
-  const [selected, setSelected] = useState(0);
-  const [snaps, setSnaps] = useState<number[]>([]);
+  const trackRef = useRef<HTMLDivElement>(null);
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(false);
 
   const sync = useCallback(() => {
-    if (!embla) return;
-    setSelected(embla.selectedScrollSnap());
-    setSnaps(embla.scrollSnapList());
-    setCanPrev(embla.canScrollPrev());
-    setCanNext(embla.canScrollNext());
-  }, [embla]);
+    const track = trackRef.current;
+    if (!track) return;
+    const max = track.scrollWidth - track.clientWidth;
+    setCanPrev(track.scrollLeft > 1);
+    setCanNext(track.scrollLeft < max - 1);
+  }, []);
 
   useEffect(() => {
-    if (!embla) return;
-    embla.on("select", sync).on("reInit", sync);
-    const frame = window.requestAnimationFrame(sync);
+    const track = trackRef.current;
+    if (!track) return;
+    // State updates are skipped when nothing changed, so syncing on every
+    // scroll event is cheap (and, unlike animation frames, also runs in a
+    // background tab).
+    const resize = new ResizeObserver(sync);
+    resize.observe(track);
+    track.addEventListener("scroll", sync, { passive: true });
+    sync();
     return () => {
-      window.cancelAnimationFrame(frame);
-      embla.off("select", sync).off("reInit", sync);
+      resize.disconnect();
+      track.removeEventListener("scroll", sync);
     };
-  }, [embla, sync]);
+  }, [sync]);
+
+  /** Scrolls so the next (or previous) slide starts at the left edge. */
+  const step = (direction: 1 | -1) => {
+    const track = trackRef.current;
+    if (!track) return;
+    // Each slide's start in the track's scroll coordinates.
+    const origin = track.getBoundingClientRect().left - track.scrollLeft;
+    const starts = [...track.children].map((slide) => Math.round(slide.getBoundingClientRect().left - origin));
+    const target = direction === 1
+      ? starts.find((start) => start > track.scrollLeft + 1)
+      : [...starts].reverse().find((start) => start < track.scrollLeft - 1);
+    if (target === undefined) return;
+    track.scrollTo({ left: target, behavior: "smooth" });
+    // Set the arrows from the destination now: scroll events only arrive as
+    // frames are drawn, which a background tab does not do.
+    const max = track.scrollWidth - track.clientWidth;
+    setCanPrev(target > 1);
+    setCanNext(Math.min(target, max) < max - 1);
+  };
 
   return (
     <div className="relative" role="region" aria-label={label} aria-roledescription="karusel">
-      <div className="overflow-hidden" ref={viewportRef} id={`${id}-track`}>
-        <div className={cn("-ml-3 flex touch-pan-y sm:-ml-4", autoHeight ? "items-start" : "items-stretch")}>
-          {slides.map((slide, index) => (
-            <div
-              className={cn("min-w-0 shrink-0 grow-0 pl-3 sm:pl-4 [&>*]:h-full", slideClassName)}
-              key={index}
-              role="group"
-              aria-roledescription="rrëshqitje"
-              aria-label={`${index + 1} nga ${slides.length}`}
-            >
-              {slide}
-            </div>
-          ))}
-        </div>
+      <div
+        ref={trackRef}
+        id={`${id}-track`}
+        className="-ml-3 flex snap-x snap-mandatory items-stretch overflow-x-auto overscroll-x-contain [scrollbar-width:none] sm:-ml-4 [&::-webkit-scrollbar]:hidden"
+      >
+        {slides.map((slide, index) => (
+          <div
+            className={cn("min-w-0 shrink-0 grow-0 snap-start pl-3 sm:pl-4 [&>*]:h-full", slideClassName)}
+            key={index}
+            role="group"
+            aria-roledescription="rrëshqitje"
+            aria-label={`${index + 1} nga ${slides.length}`}
+          >
+            {slide}
+          </div>
+        ))}
       </div>
       {slides.length > 1 && (
         <>
@@ -75,7 +96,7 @@ export default function HomeCarousel({
             aria-label={`Më parë: ${label}`}
             aria-controls={`${id}-track`}
             disabled={!canPrev}
-            onClick={() => embla?.scrollPrev()}
+            onClick={() => step(-1)}
           >
             <ChevronLeft className="size-5" aria-hidden="true" />
           </button>
@@ -85,26 +106,11 @@ export default function HomeCarousel({
             aria-label={`Më pas: ${label}`}
             aria-controls={`${id}-track`}
             disabled={!canNext}
-            onClick={() => embla?.scrollNext()}
+            onClick={() => step(1)}
           >
             <ChevronRight className="size-5" aria-hidden="true" />
           </button>
         </>
-      )}
-      {showDots && snaps.length > 1 && (
-        <div className="mt-3 flex justify-center gap-1.5" role="group" aria-label="Zgjidh rrëshqitjen">
-          {snaps.map((_, index) => (
-            <button
-              type="button"
-              key={index}
-              className={cn("h-2 rounded-full transition-all", selected === index ? "w-6 bg-brand-700" : "w-2 bg-line-strong hover:bg-muted")}
-              aria-label={`Shko te rrëshqitja ${index + 1}`}
-              aria-pressed={selected === index}
-              aria-controls={`${id}-track`}
-              onClick={() => embla?.scrollTo(index)}
-            />
-          ))}
-        </div>
       )}
     </div>
   );

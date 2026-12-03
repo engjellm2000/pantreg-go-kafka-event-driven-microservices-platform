@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Check, ChevronLeft, ChevronRight, SearchX, SlidersHorizontal, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, SearchX, SlidersHorizontal, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Alert, EmptyState, Input, NativeSelect, Skeleton } from "@/components/ui/primitives";
 import { Sheet } from "@/components/ui/sheet";

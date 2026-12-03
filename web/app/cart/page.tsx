@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Banknote, BadgeCheck, ChevronLeft, Heart, Info, Lock, Minus, Plus, RotateCcw, ShieldCheck, ShoppingCart, Store, Trash2 } from "lucide-react";
+import { AlertCircle, Banknote, BadgeCheck, ChevronLeft, Heart, Info, Lock, Minus, Plus, RotateCcw, ShieldCheck, ShoppingCart, Store, Trash2 } from "@/components/icons";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Alert, EmptyState, Skeleton } from "@/components/ui/primitives";
 import { useCart, type StoreProduct } from "../cart-provider";

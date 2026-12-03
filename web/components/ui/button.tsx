@@ -1,9 +1,8 @@
-import { cva, type VariantProps } from "class-variance-authority";
+import { cn, variants, type VariantProps } from "@/lib/cn";
 import Link from "next/link";
 import type { ComponentProps } from "react";
-import { cn } from "@/lib/cn";
 
-export const buttonVariants = cva(
+export const buttonVariants = variants(
   "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md font-semibold transition-colors select-none disabled:pointer-events-none disabled:opacity-55 aria-disabled:pointer-events-none aria-disabled:opacity-55 [&_svg]:size-[1.1em] [&_svg]:shrink-0",
   {
     variants: {

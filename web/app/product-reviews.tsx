@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { MessageSquareText } from "lucide-react";
+import { MessageSquareText } from "@/components/icons";
 import { Alert, Skeleton } from "@/components/ui/primitives";
 import { RatingStars } from "@/components/ui/rating";
 import { useRatingSummary } from "./rating-summaries";

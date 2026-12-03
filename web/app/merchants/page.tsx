@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { BadgeCheck, ChevronRight, Store } from "lucide-react";
+import { BadgeCheck, ChevronRight, Store } from "@/components/icons";
 import { ButtonLink } from "@/components/ui/button";
 import { Alert, EmptyState } from "@/components/ui/primitives";
 import MerchantAvatar from "../merchant-avatar";

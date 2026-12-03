@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Share2 } from "lucide-react";
+import { Share2 } from "@/components/icons";
 
 export default function ShareProduct({ title }: { title: string }) {
   const [status, setStatus] = useState("");

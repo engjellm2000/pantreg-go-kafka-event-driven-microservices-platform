@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2 } from "@/components/icons";
 import type { StoreProduct } from "./cart-provider";
 import ProductDiscovery from "./product-discovery";
 import { clientProduct } from "./client-product";

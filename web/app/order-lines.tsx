@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ImageOff } from "lucide-react";
+import { ImageOff } from "@/components/icons";
 import { formatPrice } from "./format-price";
 import { safeProductImageUrls } from "./product-images";
 

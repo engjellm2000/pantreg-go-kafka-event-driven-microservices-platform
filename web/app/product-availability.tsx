@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BellRing, CheckCircle2, Info, XCircle } from "lucide-react";
+import { BellRing, CheckCircle2, Info, XCircle } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/primitives";
 import CartButton from "./cart-button";

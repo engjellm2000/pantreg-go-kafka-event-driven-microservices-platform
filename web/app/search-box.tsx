@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowRight, ArrowUpLeft, Search } from "lucide-react";
+import { ArrowRight, ArrowUpLeft, Search } from "@/components/icons";
 import { formatPrice } from "./format-price";
 import { startNavigationProgress } from "./navigation-progress";
 import ProductArtwork from "./product-artwork";

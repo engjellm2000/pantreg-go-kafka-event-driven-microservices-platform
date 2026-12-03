@@ -7,7 +7,7 @@ import OfflineStatus from "./offline-status";
 import InstallApp from "./install-app";
 import { FavoritesProvider } from "./favorites-provider";
 import { Suspense } from "react";
-import { Toaster } from "sonner";
+import { Toaster } from "@/components/toast";
 import NavigationProgress from "./navigation-progress";
 import "./globals.css";
 
@@ -30,7 +30,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <SiteHeader />
             <div id="main-content" tabIndex={-1} className="flex-1">{children}</div>
             <SiteFooter />
-            <Toaster position="top-center" richColors closeButton containerAriaLabel="Njoftimet" toastOptions={{ duration: 3500, closeButtonAriaLabel: "Mbyll njoftimin" }} />
+            <Toaster />
           </FavoritesProvider>
         </CartProvider>
       </body>

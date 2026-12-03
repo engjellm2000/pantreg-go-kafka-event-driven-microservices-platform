@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Banknote, Heart, RotateCcw, ShieldCheck, Store, Truck, UserRound } from "lucide-react";
+import { Banknote, Heart, RotateCcw, ShieldCheck, Store, Truck, UserRound } from "@/components/icons";
 import CartButton from "./cart-button";
 import CategoryNavigation from "./category-navigation";
 import MobileMenu from "./mobile-menu";

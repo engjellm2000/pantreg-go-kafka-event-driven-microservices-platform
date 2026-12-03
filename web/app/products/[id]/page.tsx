@@ -6,7 +6,7 @@ import { formatPrice } from "../../format-price";
 import ProductGallery from "../../product-gallery";
 import ProductDiscovery from "../../product-discovery";
 import ShareProduct from "../../share-product";
-import { Banknote, BadgeCheck, ChevronRight, ExternalLink, Info, RotateCcw, Store, Truck } from "lucide-react";
+import { Banknote, BadgeCheck, ChevronRight, ExternalLink, Info, RotateCcw, Store, Truck } from "@/components/icons";
 import { Alert, Badge } from "@/components/ui/primitives";
 import FavoriteButton from "../../favorite-button";
 import ProductReviews, { RatingSummary } from "../../product-reviews";

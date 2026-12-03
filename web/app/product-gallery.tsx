@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import type { StoreProduct } from "./cart-provider";
 import ProductArtwork from "./product-artwork";

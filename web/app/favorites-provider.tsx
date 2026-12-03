@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@/components/toast";
 import type { StoreProduct } from "./cart-provider";
 import { safeProductImageUrls } from "./product-images";
 

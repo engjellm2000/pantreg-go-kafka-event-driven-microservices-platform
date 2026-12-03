@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, Download, ShieldAlert, ShieldCheck, Smartphone, Trash2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Download, ShieldAlert, ShieldCheck, Smartphone, Trash2 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Alert, Badge, Field, Input } from "@/components/ui/primitives";
 import { FormEvent, useEffect, useState } from "react";

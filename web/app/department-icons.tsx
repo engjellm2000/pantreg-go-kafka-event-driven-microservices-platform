@@ -1,6 +1,6 @@
-import { Baby, BookOpen, Coffee, Dumbbell, LayoutGrid, Shirt, Smartphone, Sofa, Sparkles, type LucideIcon } from "lucide-react";
+import { Baby, BookOpen, Coffee, Dumbbell, LayoutGrid, Shirt, Smartphone, Sofa, Sparkles, type IconComponent } from "@/components/icons";
 
-const icons: Record<string, LucideIcon> = {
+const icons: Record<string, IconComponent> = {
   "Teknologji": Smartphone,
   "Bukuri & kujdes": Sparkles,
   "Modë": Shirt,
@@ -11,6 +11,6 @@ const icons: Record<string, LucideIcon> = {
   "Ushqim & pije": Coffee,
 };
 
-export function departmentIcon(name: string): LucideIcon {
+export function departmentIcon(name: string): IconComponent {
   return icons[name] ?? LayoutGrid;
 }

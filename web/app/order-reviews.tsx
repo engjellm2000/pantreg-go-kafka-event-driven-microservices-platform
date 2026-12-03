@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
-import { Star } from "lucide-react";
+import { Star } from "@/components/icons";
 import { RatingStars } from "@/components/ui/rating";
 import { cn } from "@/lib/cn";
 import { OrderLineThumbnail, type OrderLine } from "./order-lines";

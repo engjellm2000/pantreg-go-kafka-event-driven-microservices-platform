@@ -1,6 +1,5 @@
-import { cva, type VariantProps } from "class-variance-authority";
+import { cn, variants, type VariantProps } from "@/lib/cn";
 import { cloneElement, isValidElement, type ComponentProps, type ReactNode } from "react";
-import { cn } from "@/lib/cn";
 
 export function Card({ className, ...props }: ComponentProps<"div">) {
   return <div className={cn("rounded-lg border border-line bg-surface shadow-card", className)} {...props} />;
@@ -30,7 +29,7 @@ export function CardHeader({
   );
 }
 
-export const badgeVariants = cva(
+export const badgeVariants = variants(
   "inline-flex items-center gap-1 whitespace-nowrap rounded-xs px-1.5 py-0.5 text-[11.5px] font-semibold leading-4 [&_svg]:size-3",
   {
     variants: {
@@ -132,7 +131,7 @@ export function Field({
   );
 }
 
-const alertVariants = cva("flex gap-3 rounded-md border px-4 py-3 text-sm [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0", {
+const alertVariants = variants("flex gap-3 rounded-md border px-4 py-3 text-sm [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0", {
   variants: {
     tone: {
       info: "border-brand-200 bg-brand-50 text-brand-900",

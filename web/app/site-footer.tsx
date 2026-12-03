@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Banknote, CreditCard, Mail, RotateCcw, ShieldCheck, Truck } from "lucide-react";
+import { Banknote, CreditCard, Mail, RotateCcw, ShieldCheck, Truck } from "@/components/icons";
 import { BrandLogo } from "./site-header";
 import { STANDARD_DELIVERY_FEE_MINOR } from "./delivery";
 import { formatPrice } from "./format-price";

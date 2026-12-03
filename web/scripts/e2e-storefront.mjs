@@ -95,17 +95,15 @@ async function checkPage(label) {
       imagesWithoutAlt: [...document.images].filter((img) => !img.hasAttribute("alt")).length,
       unnamedControls: [...document.querySelectorAll("button, a[href]")].filter((el) => visible(el) && !el.closest('[aria-hidden=true]') && !nameOf(el) && !el.querySelector("img[alt]:not([alt=''])")).map((el) => el.outerHTML.slice(0, 80)),
       // A live region is re-read whenever it changes: it must hold a short
-      // message, never controls. The toast container (sonner) is the
-      // library's own live region; its toasts carry a close button by design.
+      // message, never controls.
       liveRegionsWithControls: [...document.querySelectorAll('[role="status"], [role="alert"], [aria-live]:not([aria-live="off"])')]
-        .filter((el) => !el.querySelector("[data-sonner-toaster]") && !el.closest("[data-sonner-toaster]"))
         .filter((el) => el.querySelector("a[href], button, input, select, textarea"))
         .map((el) => el.outerHTML.slice(0, 80)),
       unlabelledFields: [...document.querySelectorAll("input:not([type=hidden]), select, textarea")]
         .filter((el) => visible(el) && !el.labels?.length && !el.getAttribute("aria-label") && !el.getAttribute("aria-labelledby"))
         .map((el) => el.outerHTML.slice(0, 80)),
       brokenDescriptions: [...document.querySelectorAll("[aria-describedby]")]
-        .filter((el) => el.getAttribute("aria-describedby").split(/\s+/).some((id) => !document.getElementById(id)))
+        .filter((el) => el.getAttribute("aria-describedby").split(/\\s+/).some((id) => !document.getElementById(id)))
         .map((el) => el.outerHTML.slice(0, 80)),
       headingSkips: (() => {
         const levels = [...document.querySelectorAll("h1, h2, h3, h4, h5, h6")]
@@ -147,9 +145,9 @@ async function journey(viewport) {
   if (viewport.mobile) {
     await step("mobile menu drawer opens with categories", async () => {
       await click(`document.querySelector('button[aria-label="Hap menynë"]')`, "menu button");
-      await until(`document.querySelector('[role="dialog"]')?.textContent.includes("Kategoritë")`, "menu drawer");
+      await until(`document.querySelector('dialog[open]')?.textContent.includes("Kategoritë")`, "menu drawer");
       await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-      await until(`!document.querySelector('[role="dialog"]')`, "drawer closed by Escape");
+      await until(`!document.querySelector('dialog[open]')`, "drawer closed by Escape");
     });
   }
 
@@ -185,9 +183,9 @@ async function journey(viewport) {
   if (viewport.mobile) {
     await step("mobile filter sheet opens and closes", async () => {
       await click(byText("button", "Filtrat"), "filters button");
-      await until(`document.querySelector('[role="dialog"]')?.textContent.includes("Kategoria")`, "filter sheet");
-      await click(byText('[role="dialog"] button', "Shfaq"), "show results button");
-      await until(`!document.querySelector('[role="dialog"]')`, "filter sheet closed");
+      await until(`document.querySelector('dialog[open]')?.textContent.includes("Kategoria")`, "filter sheet");
+      await click(byText('dialog[open] button', "Shfaq"), "show results button");
+      await until(`!document.querySelector('dialog[open]')`, "filter sheet closed");
     });
   } else {
     await step("category facet narrows results", async () => {

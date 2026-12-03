@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { Heart } from "lucide-react";
+import { Heart } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import type { StoreProduct } from "./cart-provider";
 import { rememberPendingFavorite, useFavorites } from "./favorites-provider";

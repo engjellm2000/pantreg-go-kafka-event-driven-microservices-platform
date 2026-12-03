@@ -17,11 +17,11 @@ import BuyAgainButton from "../buy-again";
 import { returnReasonLabel, returnStatusLabel, type ReturnRequest } from "../return-requests";
 import {
   BellRing, ChevronRight, FileText, Heart, KeyRound, LifeBuoy, MapPin, Package, RotateCcw, ShieldCheck, Star, Store, UserRound,
-  type LucideIcon,
-} from "lucide-react";
+  type IconComponent,
+} from "@/components/icons";
 
 type Tab = "profile" | "orders" | "saved" | "reviews" | "stock-alerts" | "invoices" | "returns" | "addresses" | "password" | "security" | "support";
-const tabs: { id: Tab; label: string; icon: LucideIcon }[] = [
+const tabs: { id: Tab; label: string; icon: IconComponent }[] = [
   { id: "profile", label: "Të dhënat personale", icon: UserRound },
   { id: "orders", label: "Porositë", icon: Package },
   { id: "saved", label: "Lista e dëshirave", icon: Heart },
