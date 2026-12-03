@@ -183,6 +183,11 @@ Run the seller-to-invoice Compose smoke test with
 `pwsh -File tests/compose-smoke.ps1` (Windows PowerShell 5.1 also works). It
 needs `IDENTITY_DEV_EXPOSE_TOKENS=true` and `GATEWAY_AUTH_LIMIT` of at least 15
 on identity and the gateway for the duration of the run.
+Check storefront styling changes with the visual diff: freeze the current look
+with `powershell -File tests/visual-diff.ps1 -SetBaseline`, change and rebuild
+`web`, then run `powershell -File tests/visual-diff.ps1`. It screenshots 11
+pages at desktop and mobile widths on both builds and writes differences to
+`tmp/visual-diff` (exit code 1 when a page differs).
 
 ## Reliability rules
 

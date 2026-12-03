@@ -778,12 +778,41 @@ The storefront's own pages and components already were our code, but they leaned
   - an 18 s browse run with the search container stopped for 5 s printed `GET /v1/search (119)` and `GET /v1/search/suggest (46)`, all `HTTP 503: upstream service unavailable`, with the other endpoints unaffected.
   - Search was started again and is healthy.
 
+## Visual diff (stage 2 of removing Tailwind)
+
+Stage 3 rewrites every class name, and a mistake there only shows up on screen. Before starting it, there is now a check that compares the storefront's look between two builds. It needs no new packages: headless Chrome takes the screenshots and also compares them, pixel by pixel on a canvas.
+
+**How it works:**
+- `tests/visual-diff.ps1 -SetBaseline` tags the current web image as `shopclass-web:baseline`.
+- Each run, `docker-compose.visual.yml` recreates that image as `web-baseline` on port 3001, beside the live storefront on 3000. Both use the same gateway and data, and both page caches start fresh.
+- `web/scripts/visual-diff.mjs` screenshots 11 pages on both builds at 1440 px (desktop) and 390 px (mobile, 2× pixels, touch): home, category, search, product, cart, checkout, order lookup, login, merchants, 404 and account. `-SignIn admin` adds the seller and admin panels, and `-TrackPath` adds a tracking-link page.
+- **Before capturing:**
+  - it signs in once and puts the same product in both carts;
+  - it stops animations, transitions and the text caret, and swallows the browser's install prompt;
+  - it scrolls through the page so lazy images load, then waits for fonts.
+- A pixel counts as changed when a colour channel differs by more than 24. By default a page passes only with no changed pixels and the same size.
+- Failing pages get both screenshots plus a diff image (changed pixels in red) in `tmp/visual-diff`, with `report.md`. The exit code is 1.
+- A page that stalls fails after 90 s on its own instead of hanging the run.
+
+**Tests:**
+- **Same build on both sides:** all 22 screenshots match exactly, in about 5½ minutes.
+- **One colour token planted** (`--color-cta-600` moved by 32 in the blue channel, barely visible):
+  - 20 of 22 differ, from 0.06% (the logo's "Class" and the cart badge) to 4.4% (the category page on mobile, full of orange buttons);
+  - the diff images mark exactly those elements.
+  - Login and account at desktop, where the logo and badge are the only orange, changed 0.046% and slipped under the first allowance of 0.05%. The allowance is now 0, which identical builds still pass.
+- Reverted and rebuilt: all 22 match again, with 0 changed pixels on every page under the zero allowance.
+
+**Found and fixed while testing:**
+- The browser's install prompt arrives at a random moment and showed the "Instalo aplikacionin" button on one build only. It is now swallowed before the page sees it.
+- The first mobile page hung: it waited for lazy images in a carousel's off-screen slides, which never load. That wait now stops after 5 s.
+
 ## How to rerun
 
 ```powershell
 go test ./...
 cd web; npm test; npm run lint; npm run build; npm run test:e2e
 powershell -File tests\compose-smoke.ps1
+powershell -File tests\visual-diff.ps1            # after -SetBaseline on the build to compare against
 go run ./tests/load -scenario all -duration 60s -concurrency 32 -customers 120
 python tests/load/stages.py 3
 go run ./tests/load -scenario checkout -duration 60s -customers 400
