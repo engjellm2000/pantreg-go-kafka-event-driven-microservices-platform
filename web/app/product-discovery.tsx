@@ -6,6 +6,7 @@ import { safeProductImageUrls } from "./product-images";
 import ProductCard, { ProductGrid } from "./product-card";
 import { SectionHeading } from "./home-carousel";
 import styles from "./product-discovery.module.css";
+import { whenIdle } from "./when-idle";
 
 const recentProductsKey = "shopclass-recent-products";
 const maxRecentProducts = 8;
@@ -78,25 +79,32 @@ export default function ProductDiscovery({
         : recent.slice(0, visibleRecentProducts));
     };
 
-    const recent = readRecentProducts();
-    if (currentProduct) {
-      const updated = [
-        currentProduct,
-        ...recent.filter((product) => product.id !== currentProduct.id),
-      ].slice(0, maxRecentProducts);
-      try {
-        window.localStorage.setItem(recentProductsKey, JSON.stringify(updated));
-      } catch {
-        // The current page still works when browser storage is unavailable.
-      }
-    }
-    updateRecentProducts();
-
     const handleStorage = (event: StorageEvent) => {
       if (event.key === recentProductsKey || event.key === null) updateRecentProducts();
     };
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
+
+    // Below the fold and not urgent: read and record recently viewed products
+    // once the page is idle.
+    const cancel = whenIdle(() => {
+      const recent = readRecentProducts();
+      if (currentProduct) {
+        const updated = [
+          currentProduct,
+          ...recent.filter((product) => product.id !== currentProduct.id),
+        ].slice(0, maxRecentProducts);
+        try {
+          window.localStorage.setItem(recentProductsKey, JSON.stringify(updated));
+        } catch {
+          // The current page still works when browser storage is unavailable.
+        }
+      }
+      updateRecentProducts();
+      window.addEventListener("storage", handleStorage);
+    });
+    return () => {
+      cancel();
+      window.removeEventListener("storage", handleStorage);
+    };
   }, [currentProduct]);
 
   const recentProductIds = new Set(recentProducts.map((product) => product.id));

@@ -146,10 +146,59 @@ The notification service persists each attempt, uses an explicit delivery
 lease, and moves a message to `DEAD` after five failed attempts for operator
 review.
 
+### Product photos
+
+Sellers upload up to 12 photos per product in the seller panel (JPEG, PNG or WebP, up to 10 MB, at least 300×300), reorder them (the first is the main photo) and remove them; a public HTTPS address can still be pasted instead.
+
+1. The storefront (`web/app/api/seller/media`) checks that the file really is an image (decompression bombs refused), turns it upright from the camera's orientation tag, removes its metadata (a phone photo's GPS position among it), shrinks it to fit 2000×2000 and saves it as WebP.
+2. The catalog service stores it in S3-compatible storage under `products/<seller>/<random>.webp`, records which shop owns it, and accepts only real WebP of at most 3 MB (a seller can call the API directly). A listing may use only its own shop's uploads.
+3. Photos are served at `/media/products/...` with a one-year cache and resized for each card and photo by the Next.js image optimizer, like images from other hosts.
+
+Storage is any S3-compatible service, set with `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`: Compose runs SeaweedFS (`media-storage`, a pinned `chrislusf/seaweedfs` image; MinIO no longer publishes free images); production uses Amazon S3 or Cloudflare R2 (`S3_REGION auto`). In Kubernetes the endpoint and keys are optional entries of the `shopclass-app` secret; without them the catalog runs with uploads switched off. The bucket is created on first start.
+
+The product page shows every photo with thumbnails, arrows, a counter, keyboard arrows, swiping on phones and a full-screen view (Escape closes it).
+
+Sellers can describe each photo in a sentence (up to 150 characters, stored in `image_alts` in photo order). The description becomes the photo's alt text on the product page, read by screen readers and used by image search; without one it is "<product name>, foto N". Product cards keep an empty alt, because the name is printed right beside the photo.
+
+Once a day the catalog deletes photos that no listing and no homepage content uses: ones a seller removed from a listing, or uploaded for a listing that was never saved. A photo is kept for 24 hours after upload, so a listing still being written keeps its photos. The file is deleted before its record, so a failed delete is retried the next day. With several catalog replicas, one runs the cleanup (a Postgres advisory lock).
+
+### Buyers' review photos
+
+Buyers can add up to 4 photos to a review (account → order → "Vlerëso produktet"). Each is processed like a seller's photo (checked, turned upright, metadata including GPS removed, WebP) and stored by the reviews service, in the same storage under `reviews/<random>.webp`. Only customers who received the product may upload (20 photos a day at most). Photos become public only with their review, after an administrator approves it in `/admin` → "Vlerësime për shqyrtim", which shows them large enough to judge. On the product page they appear under the product photos as "Fotot nga blerësit" and on each review, opening a full-screen viewer with the review's stars and text. Uploads never attached to a review are deleted after a day.
+
+### Search
+
+Search forgives what shoppers type:
+
+- **Case and accents:** "kepuce" finds "Këpucë". The index keeps a folded copy of the text (`search_folded`).
+- **Word beginnings:** "galax" finds Galaxy.
+- **Synonyms:** "handy" finds phones (`searchSynonyms` in `services/search/cmd/search/search_text.go`).
+- **Typos:** a misspelt word is replaced by the closest word of the catalogue, within one edit for 4–5 letters and two for longer words. Swapped neighbouring letters count as one edit, so "iphnoe" finds iPhone. The page then says which word it searched for.
+- **No exact match:** results that match any word or are merely similar are shown, marked as the closest matches, instead of an empty page.
+
+### Seller statistics
+
+The seller panel shows, per listing and per day over the last 7 or 30 days:
+
+- views,
+- add-to-cart clicks,
+- paid orders and units,
+- gross sales (VAT included, after discounts),
+- conversion.
+
+The storefront reports a product view or an add-to-cart at most once per browser session and product, with no identifier of the shopper (`POST /v1/analytics/interactions`, rate limited at the gateway). The analytics service learns which shop sells each product from `ProductPublished` and order lines. It resolves the signed-in seller with the sellers service, so a seller sees only their own listings. Numbers are kept 30 days. Sales are counted from paid orders, so cash-on-delivery orders appear once delivered and paid.
+
+### Often bought together
+
+The product page ("Blihen shpesh bashkë") and the cart ("Blerësit shtuan edhe këto") show products that were in the same paid orders. When an order is paid, the analytics service counts every pair of different products in it, in both directions (`analytics_co_purchases`). `GET /v1/analytics/bought-together?productIds=…` returns the most frequent partners and never the products asked about. A pair is shown only once at least two different orders contained it, so a recommendation never reveals one shopper's basket. Pairs not bought together for a year are dropped. Orders paid before this feature are not counted, so the sections stay hidden until enough new orders arrive.
+
 ## Run locally
 
 1. Copy `.env.example` to `.env` and replace development-only secrets.
-2. Run `docker compose up --build`.
+2. Run `docker compose up --build`. A fresh stack fills itself with a demo
+   catalogue (`CATALOG_SEED_DEMO_DATA`) and gives each demo product 50 units of
+   stock (`INVENTORY_SEED_DEMO_STOCK`; counts set later are kept), so it can be
+   browsed and bought straight away. Turn both off outside development.
 3. Open `http://localhost:3000` for the storefront and `http://localhost:8080`
    for the gateway.
 4. Open `http://localhost:9090` for the local Prometheus UI. The gateway's

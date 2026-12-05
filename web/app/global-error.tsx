@@ -38,7 +38,7 @@ export default function GlobalError({
               Ndodhi një gabim
             </p>
             <h1 style={{ margin: 0, fontSize: 24, letterSpacing: "-0.02em" }}>
-              ShopClass nuk u ngarkua.
+              Pantreg nuk u ngarkua.
             </h1>
             <p style={{ lineHeight: 1.6, color: "#64748b" }}>
               Provo të ngarkosh faqen përsëri.

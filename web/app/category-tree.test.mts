@@ -9,6 +9,7 @@ import {
   categorySegments,
   flattenCategoryTree,
   leafCategoryOptions,
+  stockedCategoryTree,
 } from "./category-tree.ts";
 
 test("category paths parse and match only exact descendants", () => {
@@ -64,4 +65,15 @@ test("unknown category slugs and paths are rejected or fall back to search", () 
   assert.equal(categoryPathFromSlugs([]), null);
   assert.equal(categoryHref("Kategori e panjohur"), "/search?category=Kategori%20e%20panjohur");
   assert.equal(categoryHref(""), "/search");
+});
+
+test("stockedCategoryTree keeps only categories with products", () => {
+  const tree = [
+    { name: "Teknologji", children: [{ name: "Telefona", children: [{ name: "iPhone" }, { name: "Android" }] }, { name: "Tableta" }] },
+    { name: "Modë", children: [{ name: "Veshje" }] },
+  ];
+  assert.deepEqual(stockedCategoryTree([{ value: "Teknologji > Telefona > iPhone", count: 2 }], tree), [
+    { name: "Teknologji", children: [{ name: "Telefona", children: [{ name: "iPhone" }] }] },
+  ]);
+  assert.deepEqual(stockedCategoryTree([], tree), []);
 });

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/shopclass/commerce/contracts"
 	"github.com/shopclass/commerce/platform/testdb"
@@ -193,5 +194,74 @@ func TestCouponPerCustomerLimitHoldsUnderConcurrentCheckouts(t *testing.T) {
 	}
 	if uses := couponUses(t, a, "ONCE"); uses != 1 {
 		t.Fatalf("uses = %d, want 1", uses)
+	}
+}
+
+// A verified account gets one welcome coupon however often the event arrives;
+// it is emailed, listed for its owner only, refused for anyone else, and gives
+// 5 € off an order of at least 30 €.
+func TestWelcomeCoupon(t *testing.T) {
+	ctx := context.Background()
+	a := couponTestApp(t, `SELECT 1`)
+	customer := contracts.CustomerVerifiedData{CustomerID: "cust-new", Email: "arta@example.test", OffersOptIn: true}
+	for i := 0; i < 2; i++ {
+		if err := a.issueWelcomeCoupon(ctx, customer, time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var code string
+	var emails int
+	if err := a.db.QueryRow(ctx, `SELECT code FROM welcome_coupons WHERE customer_id='cust-new'`).Scan(&code); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.db.QueryRow(ctx, `SELECT count(*) FROM outbox WHERE topic='commerce.notifications.v1'
+		AND payload->'data'->>'recipient'='arta@example.test' AND payload->'data'->>'body' LIKE '%'||$1||'%'`, code).Scan(&emails); err != nil {
+		t.Fatal(err)
+	}
+	if emails != 1 {
+		t.Fatalf("welcome emails = %d, want 1", emails)
+	}
+
+	mine := func(customerID string) string {
+		request := httptest.NewRequest(http.MethodGet, "/v1/coupons/mine", nil)
+		request.Header.Set("X-Customer-ID", customerID)
+		recorder := httptest.NewRecorder()
+		a.myCoupons(recorder, request)
+		return recorder.Body.String()
+	}
+	if got := mine("cust-new"); !strings.Contains(got, code) {
+		t.Fatalf("owner's coupons = %s, want %s", got, code)
+	}
+	if got := mine("someone-else"); strings.Contains(got, code) {
+		t.Fatalf("another customer sees the coupon: %s", got)
+	}
+
+	// Without consent to offer emails the coupon is still issued, but not emailed.
+	quiet := contracts.CustomerVerifiedData{CustomerID: "cust-quiet", Email: "besa@example.test"}
+	if err := a.issueWelcomeCoupon(ctx, quiet, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	var quietEmails int
+	if err := a.db.QueryRow(ctx, `SELECT count(*) FROM outbox WHERE payload->'data'->>'recipient'='besa@example.test'`).Scan(&quietEmails); err != nil {
+		t.Fatal(err)
+	}
+	if got := mine("cust-quiet"); !strings.Contains(got, "MIRESEVINI-") || quietEmails != 0 {
+		t.Fatalf("without consent: coupons %s, emails %d; want a coupon and no email", got, quietEmails)
+	}
+
+	if status, _, message := quoteFor(t, a, "someone-else", "k-1", code); status != 422 || message != errCouponOtherAccount.Error() {
+		t.Fatalf("other account: %d %q", status, message)
+	}
+	// The seeded product costs 50,00 €: above the 30 € minimum.
+	status, quoteID, message := quoteFor(t, a, "cust-new", "k-2", code)
+	if status != 201 && status != 200 {
+		t.Fatalf("owner's quote: %d %q", status, message)
+	}
+	var discount int64
+	if err := a.db.QueryRow(ctx, `SELECT (breakdown->>'discountMinor')::bigint FROM quotes WHERE id=$1`, quoteID).Scan(&discount); err != nil {
+		t.Fatal(err)
+	}
+	if discount != 500 {
+		t.Fatalf("discount = %d, want 500", discount)
 	}
 }

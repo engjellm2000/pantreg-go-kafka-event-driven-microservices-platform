@@ -1,7 +1,7 @@
 import { readLimitedRequestText } from "../../request-limits";
 import { applyCorrelationHeaders } from "../../correlation";
 
-const allowed = new Set(["register", "verify-email", "login", "logout", "me", "profile", "password", "addresses", "oauth/providers",
+const allowed = new Set(["register", "verify-email", "login", "lookup", "logout", "me", "profile", "preferences", "password", "addresses", "oauth/providers",
   "password/forgot", "password/reset", "verify-email/resend", "export", "account/delete", "mfa/setup", "mfa/enable", "mfa/disable"]);
 const identityRequestTimeoutMs = 28_000;
 

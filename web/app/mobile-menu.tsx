@@ -1,89 +1,39 @@
 "use client";
 
-import Link from "next/link";
-import { useState } from "react";
-import { ChevronDown, Heart, Menu, PackageSearch, Store, UserRound } from "@/components/icons";
-import { Sheet } from "@/components/ui/sheet";
-import { categoryHref, categoryTree } from "./category-tree";
+import dynamic from "next/dynamic";
+import { forwardRef, useState, type ComponentPropsWithoutRef } from "react";
+import { Menu } from "@/components/icons";
+import type { CategoryNode } from "./category-tree";
 import styles from "./mobile-menu.module.css";
 
-export default function MobileMenu() {
-  const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
-
+/** The header's menu button; the drawer itself is MobileMenuSheet. */
+export const MenuButton = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<"button">>(function MenuButton(props, ref) {
   return (
-    <Sheet
-      open={open}
-      onOpenChange={setOpen}
-      side="left"
-      title="Menyja"
-      trigger={
-        <button
-          type="button"
-          className={styles.trigger}
-          aria-label="Hap menynë"
-        >
-          <Menu className={styles.triggerIcon} aria-hidden="true" />
-        </button>
-      }
-    >
-      <nav aria-label="Navigimi për celular" className={styles.nav}>
-        <div className={styles.quickLinks}>
-          {[
-            { href: "/account", label: "Llogaria", icon: UserRound },
-            { href: "/account#te-ruajtura", label: "Të ruajturat", icon: Heart },
-            { href: "/orders/track", label: "Gjurmo porosinë", icon: PackageSearch },
-            { href: "/merchants", label: "Dyqanet", icon: Store },
-          ].map(({ href, label, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              onClick={close}
-              className={styles.quickLink}
-            >
-              <Icon className={styles.quickIcon} aria-hidden="true" />
-              {label}
-            </Link>
-          ))}
-        </div>
-        <p className={styles.sectionTitle}>Kategoritë</p>
-        {/* One department open at a time: <details> sharing a name form an exclusive accordion. */}
-        <div>
-          {categoryTree.map((department) => (
-            <details key={department.name} name="mobile-menu-departments" className={`${styles.department} group`}>
-              <summary className={styles.summary}>
-                {department.name}
-                <ChevronDown className={styles.chevron} aria-hidden="true" />
-              </summary>
-              <div className={styles.departmentBody}>
-                <Link
-                  href={categoryHref(department.name)}
-                  onClick={close}
-                  className={styles.allLink}
-                >
-                  Të gjitha në {department.name}
-                </Link>
-                <ul>
-                  {department.children?.map((category) => {
-                    const path = `${department.name} > ${category.name}`;
-                    return (
-                      <li key={path}>
-                        <Link href={categoryHref(path)} onClick={close} className={styles.categoryLink}>
-                          {category.name}
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            </details>
-          ))}
-        </div>
-        <div className={styles.footerLinks}>
-          <Link href="/search" onClick={close} className={styles.footerLink}>Të gjitha produktet</Link>
-          <Link href="/seller" onClick={close} className={styles.allLink}>Shit në ShopClass</Link>
-        </div>
-      </nav>
-    </Sheet>
+    <button ref={ref} type="button" className={styles.trigger} aria-label="Hap menynë" {...props}>
+      <Menu className={styles.triggerIcon} aria-hidden="true" />
+    </button>
   );
+});
+
+const loadSheet = () => import("./mobile-menu-sheet");
+// While the drawer's code arrives, the same button stays in place.
+const MobileMenuSheet = dynamic(loadSheet, { ssr: false, loading: () => <MenuButton aria-busy="true" /> });
+
+/**
+ * The mobile menu. Only its button ships with every page; the drawer (links,
+ * categories) downloads when the shopper first reaches for it and opens at once.
+ */
+export default function MobileMenu({ tree, hasOffers = false }: { tree: CategoryNode[]; hasOffers?: boolean }) {
+  const [wanted, setWanted] = useState(false);
+  const [open, setOpen] = useState(false);
+  if (!wanted) {
+    return (
+      <MenuButton
+        onPointerEnter={() => void loadSheet()}
+        onFocus={() => void loadSheet()}
+        onClick={() => { setWanted(true); setOpen(true); }}
+      />
+    );
+  }
+  return <MobileMenuSheet tree={tree} hasOffers={hasOffers} open={open} onOpenChange={setOpen} />;
 }

@@ -58,7 +58,7 @@ export function OrderLineThumbnail({ productId, size = 56 }: { productId: string
       aria-hidden="true"
     >
       {image ? (
-        <Image src={image} alt="" fill sizes={`${size}px`} className={styles.thumbnailImage} unoptimized />
+        <Image src={image} alt="" fill sizes={`${size}px`} className={styles.thumbnailImage} />
       ) : image === null ? (
         <ImageOff className={styles.thumbnailIcon} />
       ) : (

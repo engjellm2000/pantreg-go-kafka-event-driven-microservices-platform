@@ -79,7 +79,7 @@ func TestOrderPlacedDataCarriesContactSnapshot(t *testing.T) {
 func TestRenderDocumentPDF(t *testing.T) {
 	pdf := renderDocumentPDF(document{
 		Type: "INVOICE", Number: "SC-2026-000001", OrderID: "order-1", Currency: "EUR", TotalMinor: 1250, VATMinor: 191,
-		Issuer: issuer{Name: "ShopClass", LegalName: "ShopClass SH.P.K."}, BuyerName: "Ardit Krasniqi",
+		Issuer: issuer{Name: "Pantreg", LegalName: "Pantreg SH.P.K."}, BuyerName: "Ardit Krasniqi",
 		IssuedAt: time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC), FiscalStatus: "NOT_FISCALIZED",
 		Lines: []draftLine{{ProductID: "product-1", Description: "Çantë lëkure", Quantity: 2, UnitMinor: 625, VATRateBps: 1800, VATMinor: 191, NetMinor: 1250}},
 	})

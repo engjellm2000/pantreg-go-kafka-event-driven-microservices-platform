@@ -7,7 +7,7 @@ import { OrderLineList, orderDate, type OrderLine } from "../../../order-lines";
 import OrderReviews from "../../../order-reviews";
 import BuyAgainButton from "../../../buy-again";
 import {
-  returnDeadline, returnReasonLabel, returnReasons, returnRefusalMessage, returnStatusLabel, type ReturnRequest,
+  returnDeadline, returnReasonLabel, returnReasons, returnRefusalMessage, returnStatusHint, returnStatusLabel, type ReturnRequest,
 } from "../../../return-requests";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
@@ -385,8 +385,10 @@ function ReturnRequestPanel({
   return (
     <section className="return-panel" aria-labelledby="return-heading">
       <div>
-        <h2 id="return-heading">Kërko kthim</h2>
-        <p>Porosia e dorëzuar mund të shqyrtohet për kthim. Ky hap nuk nis automatikisht rimbursimin.</p>
+        <h2 id="return-heading">{request ? "Kthimi i porosisë" : "Kërko kthim"}</h2>
+        <p>{request
+          ? returnStatusHint(request.status)
+          : "Porosia e dorëzuar mund të shqyrtohet për kthim. Ky hap nuk nis automatikisht rimbursimin."}</p>
         {deadline && !request && <p>{deadline.text}</p>}
       </div>
       {request ? (
@@ -394,7 +396,7 @@ function ReturnRequestPanel({
           <strong>
             {returnStatusLabel(request.status)}
           </strong>
-          <span>{returnReasonLabel(request.reason)}</span>
+          <span>{returnReasonLabel(request.reason)}{request.details ? ` · ${request.details}` : ""}</span>
           {request.decisionNote && <p>{request.decisionNote}</p>}
         </div>
       ) : deadline && !deadline.open ? null : (

@@ -1,0 +1,151 @@
+.photos {
+  display: grid;
+  gap: 0.625rem;
+}
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink-soft);
+}
+.count {
+  font-size: 12.5px;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.help {
+  font-size: 12.5px;
+  color: var(--color-muted);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: 0.75rem;
+}
+.item {
+  display: grid;
+  gap: 0.375rem;
+}
+.thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line);
+  background-color: var(--color-white);
+}
+.image {
+  object-fit: contain;
+  padding: 0.375rem;
+}
+.brokenIcon {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--color-muted);
+}
+.main {
+  position: absolute;
+  left: 0.375rem;
+  top: 0.375rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-brand-700);
+  padding: 0.125rem 0.375rem;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-white);
+}
+.itemError {
+  font-size: 12px;
+  color: var(--color-danger-600);
+}
+.alt {
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 12px;
+}
+.actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.25rem;
+}
+.iconButton {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line);
+  background-color: var(--color-surface);
+  color: var(--color-ink-soft);
+}
+.iconButton svg {
+  width: 1rem;
+  height: 1rem;
+}
+.iconButton:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+@media (hover: hover) {
+  .iconButton:not(:disabled):hover {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+  }
+}
+.uploads {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 13px;
+}
+.uploading {
+  color: var(--color-ink-soft);
+}
+.uploadError {
+  font-size: 13px;
+  color: var(--color-danger-600);
+}
+.controls {
+  display: grid;
+  gap: 0.5rem;
+}
+.uploadButton {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--color-brand-600);
+  background-color: var(--color-brand-50);
+  padding: 0.625rem 1rem;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-brand-700);
+  cursor: pointer;
+}
+.uploadButton:focus-within {
+  outline: 2px solid var(--color-brand-600);
+  outline-offset: 2px;
+}
+.uploadButton[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.uploadIcon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.addressRow {
+  display: flex;
+  gap: 0.5rem;
+}
+.addressRow input {
+  flex: 1;
+  margin-top: 0;
+}

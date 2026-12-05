@@ -1,0 +1,56 @@
+@layer base, components, ui, utilities;
+
+.bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 45;
+  border-top: 1px solid var(--color-line);
+  background-color: var(--color-surface);
+  box-shadow: 0 -4px 16px rgb(15 23 42 / 0.08);
+  padding: 0.625rem 1rem calc(0.625rem + env(safe-area-inset-bottom));
+  transform: translateY(100%);
+  visibility: hidden;
+  transition: transform 200ms ease, visibility 200ms;
+}
+.bar[data-shown="true"] {
+  transform: none;
+  visibility: visible;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    transition: none;
+  }
+}
+.inner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.price {
+  display: grid;
+  min-width: 0;
+}
+.vat {
+  font-size: 11.5px;
+  color: var(--color-muted);
+}
+.button {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The page's last lines stay reachable above the bar. */
+:global(body):has(.bar) {
+  padding-bottom: 4.75rem;
+}
+
+/* From 64rem the buy box sits beside the gallery and stays in view. */
+@media (width >= 64rem) {
+  .bar {
+    display: none;
+  }
+  :global(body):has(.bar) {
+    padding-bottom: 0;
+  }
+}

@@ -9,13 +9,14 @@ import { Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/cn";
 import { isSearchPageResponse, isSearchResponse, type SearchResponse } from "./search-types";
 import ProductCard from "./product-card";
+import { formatPrice } from "./format-price";
 import { categoryHref, categoryOptionsFromFacets, categorySegments } from "./category-tree";
 import MerchantAvatar from "./merchant-avatar";
 import type { MerchantProfile } from "./merchant-directory";
 import styles from "./search-results.module.css";
 
 const pageSize = 24;
-const allowedSorts = ["relevance", "newest", "price-asc", "price-desc", "name-asc"] as const;
+const allowedSorts = ["relevance", "newest", "price-asc", "price-desc", "name-asc", "discount"] as const;
 type SortOrder = (typeof allowedSorts)[number];
 type MerchantType = "" | "OWN" | "PARTNER";
 
@@ -27,6 +28,7 @@ type SearchFilters = {
   currency: string;
   minPrice: string;
   maxPrice: string;
+  onSale: boolean;
   sort: SortOrder;
   offset: number;
 };
@@ -62,6 +64,7 @@ function buildParameters(query: string, filters: SearchFilters, cursor = "") {
   if (filters.currency) parameters.set("currency", filters.currency);
   if (filters.minPrice) parameters.set("minPrice", filters.minPrice);
   if (filters.maxPrice) parameters.set("maxPrice", filters.maxPrice);
+  if (filters.onSale) parameters.set("onSale", "1");
   return parameters;
 }
 
@@ -97,10 +100,15 @@ export default function SearchResults({
   // (query, brand, seller, price, sort, page) is a /search URL.
   function browserUrl(next: SearchFilters, cursor = "") {
     const plainCategory = !storefront && !initialQuery && next.category && !next.brandName && !next.merchantId &&
-      !next.merchantType && !next.currency && !next.minPrice && !next.maxPrice &&
+      !next.merchantType && !next.currency && !next.minPrice && !next.maxPrice && !next.onSale &&
       next.sort === "relevance" && next.offset === 0;
     const categoryUrl = plainCategory ? categoryHref(next.category) : "";
     if (categoryUrl.startsWith("/c/")) return categoryUrl;
+    // All offers, biggest discount first, has its own page.
+    const plainOffers = !storefront && !initialQuery && next.onSale && !next.category && !next.brandName &&
+      !next.merchantId && !next.merchantType && !next.currency && !next.minPrice && !next.maxPrice &&
+      next.sort === "discount" && next.offset === 0;
+    if (plainOffers) return "/oferta";
     const search = buildParameters(initialQuery, next, cursor).toString();
     return search ? `${pagePath}?${search}` : pagePath;
   }
@@ -199,12 +207,17 @@ export default function SearchResults({
       currency: "",
       minPrice: "",
       maxPrice: "",
+      onSale: false,
       sort: "relevance",
       offset: 0,
     });
   }
 
   const facets = result?.facets;
+  const offerCount = facets?.onSale ?? 0;
+  // The range only means something within one currency (in practice, EUR).
+  const priceCurrency = filters.currency || soleCurrency();
+  const priceHint = priceCurrency && facets?.priceRange && facets.priceRange.maxMinor > 0 ? facets.priceRange : null;
   const categoryOptions = categoryOptionsFromFacets([
     ...(facets?.categories ?? []),
     ...(filters.category ? [{ value: filters.category, count: 0 }] : []),
@@ -228,6 +241,7 @@ export default function SearchResults({
     filters.currency ||
     filters.minPrice ||
     filters.maxPrice ||
+    filters.onSale ||
     filters.sort !== "relevance",
   );
 
@@ -241,10 +255,10 @@ export default function SearchResults({
     ? storefront.storeName
     : initialQuery
       ? <>Rezultatet për “{initialQuery}”</>
-      : categoryTrail.at(-1) ?? "Të gjitha produktet";
+      : categoryTrail.at(-1) ?? (filters.onSale ? "Oferta" : "Të gjitha produktet");
   const activeFilterCount = [
     filters.category, filters.brandName, !storefront && filters.merchantId, filters.merchantType,
-    filters.currency, filters.minPrice || filters.maxPrice,
+    filters.currency, filters.minPrice || filters.maxPrice, filters.onSale,
   ].filter(Boolean).length;
 
   function goToPage(page: number) {
@@ -272,9 +286,14 @@ export default function SearchResults({
               </button>
             </li>
             {categoryOptions.filter((option) =>
-              option.depth === 0 ||
-              filters.category === option.parentPath ||
-              filters.category.startsWith(`${option.parentPath} > `)).map((option) => (
+              // Categories with no results are dead ends; the selected one stays
+              // (with its parents) so it can still be seen and cleared.
+              (option.count > 0 ||
+                filters.category === option.path ||
+                filters.category.startsWith(`${option.path} > `)) &&
+              (option.depth === 0 ||
+                filters.category === option.parentPath ||
+                filters.category.startsWith(`${option.parentPath} > `))).map((option) => (
               <li key={option.path} style={{ paddingLeft: `${option.depth * 12}px` }}>
                 <button
                   type="button"
@@ -289,6 +308,84 @@ export default function SearchResults({
             ))}
           </ul>
         </fieldset>
+
+        {(facets?.currencies.length ?? 0) > 1 || filters.currency ? (
+          <div className={styles.filterGroup}>
+            <label className={cn(legendClass, styles.block)} htmlFor={`${idPrefix}-currency`}>Monedha</label>
+            <NativeSelect
+              id={`${idPrefix}-currency`}
+              className={styles.compactSelect}
+              value={filters.currency}
+              onChange={(event) => updateFilters({ currency: event.target.value })}
+            >
+              <option value="">Të gjitha monedhat</option>
+              {facets?.currencies.map((facet) => (
+                <option value={facet.value} key={facet.value}>{facet.value} ({facet.count})</option>
+              ))}
+            </NativeSelect>
+          </div>
+        ) : null}
+
+        <form className={styles.filterGroup} onSubmit={applyPriceRange} noValidate>
+          <fieldset>
+            <legend className={cn(legendClass, styles.legendRow)}>
+              Çmimi {filters.currency || soleCurrency() ? `(${filters.currency || soleCurrency()})` : ""}
+            </legend>
+            <div className={styles.priceRange}>
+              <label className={styles.priceInput}>
+                <span className="sr-only">Çmimi minimal</span>
+                <Input
+                  id={`${idPrefix}-min-price`}
+                  className={styles.compactSelect}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder="Nga"
+                  value={minPriceDraft}
+                  onChange={(event) => setMinPriceDraft(event.target.value)}
+                />
+              </label>
+              <span className={styles.dash} aria-hidden="true">–</span>
+              <label className={styles.priceInput}>
+                <span className="sr-only">Çmimi maksimal</span>
+                <Input
+                  id={`${idPrefix}-max-price`}
+                  className={styles.compactSelect}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder="Deri"
+                  value={maxPriceDraft}
+                  onChange={(event) => setMaxPriceDraft(event.target.value)}
+                />
+              </label>
+            </div>
+            {priceHint && (
+              <p className={styles.priceHint}>
+                Çmimet këtu: {formatPrice(priceHint.minMinor, priceCurrency)} – {formatPrice(priceHint.maxMinor, priceCurrency)}
+              </p>
+            )}
+            <Button type="submit" variant="secondary" size="sm" block className={styles.applyPrice}>Apliko çmimin</Button>
+          </fieldset>
+          {filterError && <p className={styles.filterError} role="alert">{filterError}</p>}
+        </form>
+
+        {(offerCount > 0 || filters.onSale) && (
+          <fieldset className={styles.filterGroup}>
+            <legend className={legendClass}>Oferta</legend>
+            <button
+              type="button"
+              className={optionClass(filters.onSale)}
+              aria-pressed={filters.onSale}
+              onClick={() => updateFilters({ onSale: !filters.onSale })}
+            >
+              <span className={styles.optionLabel}>Vetëm produktet në ofertë</span>
+              <span className={styles.optionCount}>{offerCount}</span>
+            </button>
+          </fieldset>
+        )}
 
         {brandOptions.length > 0 && (
           <fieldset className={styles.filterGroup}>
@@ -344,7 +441,7 @@ export default function SearchResults({
             <div className={styles.segmented}>
               {[
                 { value: "", label: "Të gjithë" },
-                { value: "OWN", label: "ShopClass" },
+                { value: "OWN", label: "Pantreg" },
                 { value: "PARTNER", label: "Partnerët" },
               ].map((option) => (
                 <button
@@ -360,64 +457,6 @@ export default function SearchResults({
             </div>
           </fieldset>
         )}
-
-        {(facets?.currencies.length ?? 0) > 1 || filters.currency ? (
-          <div className={styles.filterGroup}>
-            <label className={cn(legendClass, styles.block)} htmlFor={`${idPrefix}-currency`}>Monedha</label>
-            <NativeSelect
-              id={`${idPrefix}-currency`}
-              className={styles.compactSelect}
-              value={filters.currency}
-              onChange={(event) => updateFilters({ currency: event.target.value })}
-            >
-              <option value="">Të gjitha monedhat</option>
-              {facets?.currencies.map((facet) => (
-                <option value={facet.value} key={facet.value}>{facet.value} ({facet.count})</option>
-              ))}
-            </NativeSelect>
-          </div>
-        ) : null}
-
-        <form className={styles.filterGroup} onSubmit={applyPriceRange} noValidate>
-          <fieldset>
-            <legend className={cn(legendClass, styles.legendRow)}>
-              Çmimi {filters.currency || soleCurrency() ? `(${filters.currency || soleCurrency()})` : ""}
-            </legend>
-            <div className={styles.priceRange}>
-              <label className={styles.priceInput}>
-                <span className="sr-only">Çmimi minimal</span>
-                <Input
-                  id={`${idPrefix}-min-price`}
-                  className={styles.compactSelect}
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  inputMode="decimal"
-                  placeholder="Nga"
-                  value={minPriceDraft}
-                  onChange={(event) => setMinPriceDraft(event.target.value)}
-                />
-              </label>
-              <span className={styles.dash} aria-hidden="true">–</span>
-              <label className={styles.priceInput}>
-                <span className="sr-only">Çmimi maksimal</span>
-                <Input
-                  id={`${idPrefix}-max-price`}
-                  className={styles.compactSelect}
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  inputMode="decimal"
-                  placeholder="Deri"
-                  value={maxPriceDraft}
-                  onChange={(event) => setMaxPriceDraft(event.target.value)}
-                />
-              </label>
-            </div>
-            <Button type="submit" variant="secondary" size="sm" block className={styles.applyPrice}>Apliko çmimin</Button>
-          </fieldset>
-          {filterError && <p className={styles.filterError} role="alert">{filterError}</p>}
-        </form>
 
         {hasActiveFilterState && (
           <div className={styles.filterFooter}>
@@ -462,6 +501,13 @@ export default function SearchResults({
             {storefront ? "Dyqan partner i verifikuar · " : ""}
             {loading ? "Po përditësohen rezultatet…" : `${total.toLocaleString("sq")} ${total === 1 ? "produkt" : "produkte"}`}
           </p>
+          {!loading && total > 0 && (result?.correctedQuery || result?.relaxed) && (
+            <p className={styles.queryNotice} role="status">
+              {result.correctedQuery
+                ? <>Shfaqen rezultatet për <strong>„{result.correctedQuery}“</strong>, sepse për „{result.query}“ nuk kishte përputhje.</>
+                : <>Asnjë produkt nuk përputhet saktësisht me „{result.query}“. Këto janë më të afërtat.</>}
+            </p>
+          )}
         </div>
       </header>
 
@@ -522,6 +568,7 @@ export default function SearchResults({
                 <option value="price-asc" disabled={!filters.currency && !soleCurrency()}>Çmimi: më i ulëti</option>
                 <option value="price-desc" disabled={!filters.currency && !soleCurrency()}>Çmimi: më i larti</option>
                 <option value="name-asc">Emri: A–Z</option>
+                {(offerCount > 0 || filters.sort === "discount") && <option value="discount">Zbritja më e madhe</option>}
               </NativeSelect>
             </label>
           </div>
@@ -531,14 +578,15 @@ export default function SearchResults({
               {filters.category && <FilterChip key="category" label={categorySegments(filters.category).at(-1) ?? filters.category} onRemove={() => updateFilters({ category: "" })} />}
               {filters.brandName && <FilterChip key="brand" label={filters.brandName} onRemove={() => updateFilters({ brandName: "" })} />}
               {!storefront && filters.merchantId && <FilterChip key="merchant" label={facets?.merchants.find((merchant) => merchant.id === filters.merchantId)?.name ?? "Dyqani i zgjedhur"} onRemove={() => updateFilters({ merchantId: "" })} />}
-              {filters.merchantType && <FilterChip key="merchantType" label={filters.merchantType === "OWN" ? "ShopClass" : "Partnerët"} onRemove={() => updateFilters({ merchantType: "" })} />}
+              {filters.merchantType && <FilterChip key="merchantType" label={filters.merchantType === "OWN" ? "Pantreg" : "Partnerët"} onRemove={() => updateFilters({ merchantType: "" })} />}
+              {filters.onSale && <FilterChip key="onSale" label="Në ofertë" onRemove={() => updateFilters({ onSale: false })} />}
               {filters.currency && <FilterChip key="currency" label={filters.currency} onRemove={() => updateFilters({ currency: "" })} />}
               {(filters.minPrice || filters.maxPrice) && <FilterChip key="price" label={["Çmimi", filters.minPrice && `nga ${minorToMajor(filters.minPrice)}`, filters.maxPrice && `deri ${minorToMajor(filters.maxPrice)}`].filter(Boolean).join(" ")} onRemove={() => {
                   setMinPriceDraft("");
                   setMaxPriceDraft("");
                   updateFilters({ minPrice: "", maxPrice: "" });
                 }} />}
-              {filters.sort !== "relevance" && <FilterChip key="sort" label={filters.sort === "newest" ? "Më të rejat" : filters.sort === "name-asc" ? "Emri: A–Z" : filters.sort === "price-asc" ? "Çmimi në rritje" : "Çmimi në zbritje"} onRemove={() => updateFilters({ sort: "relevance" })} />}
+              {filters.sort !== "relevance" && <FilterChip key="sort" label={filters.sort === "newest" ? "Më të rejat" : filters.sort === "name-asc" ? "Emri: A–Z" : filters.sort === "discount" ? "Zbritja më e madhe" : filters.sort === "price-asc" ? "Çmimi në rritje" : "Çmimi në zbritje"} onRemove={() => updateFilters({ sort: "relevance" })} />}
               <button type="button" className={styles.clearAll} onClick={clearFilters}>Pastro të gjitha</button>
             </div>
           )}
@@ -550,8 +598,8 @@ export default function SearchResults({
             </Alert>
           ) : result?.items.length ? (
             <div className={cn(styles.results, loading && styles.resultsLoading)}>
-              {result.items.map((product) => (
-                <ProductCard key={product.id} product={product} />
+              {result.items.map((product, index) => (
+                <ProductCard key={product.id} product={product} eager={index < 4} />
               ))}
             </div>
           ) : loading ? (

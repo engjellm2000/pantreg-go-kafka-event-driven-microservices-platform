@@ -37,7 +37,7 @@ export async function generateMetadata({
   const { id } = await params;
   const merchant = await findMerchant(id);
   const storeName = merchant?.storeName ?? "Dyqani";
-  const description = `Shfleto produktet dhe ofertat nga ${storeName} në ShopClass.`;
+  const description = `Shfleto produktet dhe ofertat nga ${storeName} në Pantreg.`;
   const canonical = `/merchants/${encodeURIComponent(id)}`;
 
   return {
@@ -119,6 +119,7 @@ export default async function MerchantStorefrontPage({
           currency,
           minPrice,
           maxPrice,
+          onSale: false,
           sort,
           offset,
         }}

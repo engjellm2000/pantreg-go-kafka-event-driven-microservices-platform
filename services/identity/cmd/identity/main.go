@@ -50,6 +50,8 @@ type registerRequest struct {
 	DisplayName string `json:"displayName"`
 	FirstName   string `json:"firstName"`
 	LastName    string `json:"lastName"`
+	// OffersOptIn: the sign-up form's "email me offers" box (unticked by default).
+	OffersOptIn bool `json:"offersOptIn"`
 }
 type loginRequest struct {
 	Email    string `json:"email"`
@@ -146,6 +148,7 @@ func main() {
 	m.HandleFunc("POST /v1/auth/register", a.register)
 	m.HandleFunc("POST /v1/auth/verify-email", a.verify)
 	m.HandleFunc("POST /v1/auth/login", a.login)
+	m.HandleFunc("POST /v1/auth/lookup", a.lookup)
 	m.HandleFunc("GET /v1/auth/oauth/providers", a.oauthProvidersList)
 	m.HandleFunc("GET /v1/auth/oauth/{provider}/start", a.oauthStart)
 	m.HandleFunc("GET /v1/auth/oauth/{provider}/callback", a.oauthCallback)
@@ -154,6 +157,8 @@ func main() {
 	m.HandleFunc("GET /v1/auth/me", a.me)
 	m.HandleFunc("GET /v1/auth/profile", a.getProfile)
 	m.HandleFunc("PUT /v1/auth/profile", a.updateProfile)
+	m.HandleFunc("GET /v1/auth/preferences", a.getPreferences)
+	m.HandleFunc("PUT /v1/auth/preferences", a.updatePreferences)
 	m.HandleFunc("GET /v1/auth/addresses", a.listAddresses)
 	m.HandleFunc("POST /v1/auth/addresses", a.createAddress)
 	m.HandleFunc("PUT /v1/auth/addresses/{id}", a.updateAddress)
@@ -257,7 +262,8 @@ func (a *app) register(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	id := ids.New()
-	tag, err := tx.Exec(r.Context(), "INSERT INTO users(id,email,display_name,password_hash) VALUES($1,$2,$3,$4) ON CONFLICT(email) DO NOTHING", id, email, displayName, hash)
+	tag, err := tx.Exec(r.Context(), `INSERT INTO users(id,email,display_name,password_hash,offers_opt_in,offers_updated_at)
+		VALUES($1,$2,$3,$4,$5,CASE WHEN $5 THEN now() END) ON CONFLICT(email) DO NOTHING`, id, email, displayName, hash, q.OffersOptIn)
 	if err != nil {
 		httpx.Error(w, 500, "could not create account")
 		return
@@ -285,7 +291,7 @@ func (a *app) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	publicURL := strings.TrimRight(required("APP_PUBLIC_URL"), "/")
-	emailEvent := contracts.Event[contracts.EmailRequestedData]{ID: ids.New(), Type: contracts.EmailRequested, Version: 1, OccurredAt: time.Now().UTC(), CorrelationID: r.Header.Get("X-Correlation-ID"), Traceparent: contracts.Traceparent(r.Context()), Key: id, Data: contracts.EmailRequestedData{Recipient: email, Subject: "Verifiko emailin tënd në ShopClass", Body: "Mirë se erdhe në ShopClass. Verifiko emailin: " + publicURL + "/verify?token=" + token}}
+	emailEvent := contracts.Event[contracts.EmailRequestedData]{ID: ids.New(), Type: contracts.EmailRequested, Version: 1, OccurredAt: time.Now().UTC(), CorrelationID: r.Header.Get("X-Correlation-ID"), Traceparent: contracts.Traceparent(r.Context()), Key: id, Data: contracts.EmailRequestedData{Recipient: email, Subject: "Verifiko emailin tënd në Pantreg", Body: "Mirë se erdhe në Pantreg. Verifiko emailin: " + publicURL + "/verify?token=" + token}}
 	payload, _ := json.Marshal(emailEvent)
 	if _, err = tx.Exec(r.Context(), "INSERT INTO outbox(id,topic,event_key,payload,occurred_at) VALUES($1,$2,$3,$4,$5)", emailEvent.ID, "commerce.notifications.v1", id, payload, emailEvent.OccurredAt); err != nil {
 		httpx.Error(w, 500, "could not queue verification email")
@@ -320,7 +326,15 @@ func (a *app) verify(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "verification link is invalid or expired")
 		return
 	}
-	_, err = tx.Exec(r.Context(), "UPDATE users SET verified_at=now() WHERE id=$1", userID)
+	// Only the first verification counts: it is what earns the first-order coupon.
+	var email string
+	var offersOptIn bool
+	err = tx.QueryRow(r.Context(), "UPDATE users SET verified_at=now() WHERE id=$1 AND verified_at IS NULL RETURNING email,offers_opt_in", userID).Scan(&email, &offersOptIn)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = nil
+	} else if err == nil {
+		err = queueCustomerVerified(r.Context(), tx, userID, email, offersOptIn)
+	}
 	if err != nil {
 		httpx.Error(w, 500, "could not verify account")
 		return

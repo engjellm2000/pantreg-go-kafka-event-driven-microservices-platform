@@ -1,36 +1,53 @@
 import Link from "next/link";
 import { cn } from "@/lib/cn";
-import { Banknote, Heart, RotateCcw, ShieldCheck, Store, Truck, UserRound } from "@/components/icons";
+import { Banknote, Heart, RotateCcw, ShieldCheck, Store, TicketPercent, Truck } from "@/components/icons";
+import AccountMenu from "./account-menu";
 import CartButton from "./cart-button";
 import CategoryNavigation from "./category-navigation";
 import MobileMenu from "./mobile-menu";
 import SearchBox from "./search-box";
-import { categoryHref, categoryTree } from "./category-tree";
+import { categoryHref } from "./category-tree";
+import { loadCategoryTree, loadOfferCount } from "./stocked-categories";
+import { loadCardPayments } from "./card-payments";
 import { STANDARD_DELIVERY_FEE_MINOR } from "./delivery";
 import { formatPrice } from "./format-price";
 import styles from "./site-header.module.css";
 
-export function BrandLogo({ className = "" }: { className?: string }) {
+/**
+ * The Pantreg logo, linking home. The header uses the wordmark; the footer
+ * the full logo with the cart and the "Rrembe ofertën" slogan. Both files
+ * are already sized for 2x screens, so they skip the image optimizer.
+ */
+export function BrandLogo({ className = "", full = false }: { className?: string; full?: boolean }) {
   return (
-    <Link
-      href="/"
-      className={cn(styles.logo, className)}
-      aria-label="ShopClass, faqja kryesore"
-    >
-      <span className={styles.logoMark} aria-hidden="true">S</span>
-      <span aria-hidden="true">Shop<span className={styles.logoAccent}>Class</span></span>
+    <Link href="/" className={cn(styles.logo, full && styles.logoFull, className)} aria-label="Pantreg, faqja kryesore">
+      {/* eslint-disable-next-line @next/next/no-img-element -- a fixed-size brand image, already optimized */}
+      <img
+        src={full ? "/brand/pantreg-logo.webp" : "/brand/pantreg-wordmark.webp"}
+        width={full ? 768 : 294}
+        height={full ? 471 : 96}
+        alt=""
+        className={styles.logoImage}
+        fetchPriority={full ? undefined : "high"}
+        loading={full ? "lazy" : "eager"}
+        decoding="async"
+      />
     </Link>
   );
 }
 
-const trustItems = [
+// Card payment is mentioned only while it is live (see card-payments.ts).
+const trustItems = (cardPayments: boolean) => [
   { icon: Truck, label: `Dërgesë ${formatPrice(STANDARD_DELIVERY_FEE_MINOR, "EUR")} për çdo dyqan` },
-  { icon: Banknote, label: "Paguaj në dorëzim ose me kartë" },
+  { icon: Banknote, label: cardPayments ? "Paguaj në dorëzim ose me kartë" : "Paguaj në dorëzim" },
   { icon: RotateCcw, label: "Kthime direkt nga llogaria" },
-  { icon: ShieldCheck, label: "Pagesë e sigurt me Raiffeisen" },
+  cardPayments
+    ? { icon: ShieldCheck, label: "Pagesë e sigurt me Raiffeisen" }
+    : { icon: ShieldCheck, label: "Dyqane të verifikuara" },
 ];
 
-export default function SiteHeader() {
+export default async function SiteHeader() {
+  const [tree, offerCount, cardPayments] = await Promise.all([loadCategoryTree(), loadOfferCount(), loadCardPayments()]);
   return (
     <>
       <a
@@ -41,7 +58,7 @@ export default function SiteHeader() {
       </a>
       <div className={styles.trustBar}>
         <ul className={`${styles.trustList} container-page`}>
-          {trustItems.map(({ icon: Icon, label }) => (
+          {trustItems(cardPayments).map(({ icon: Icon, label }) => (
             <li key={label} className={styles.trustItem}>
               <Icon className={styles.trustIcon} aria-hidden="true" />
               {label}
@@ -51,23 +68,13 @@ export default function SiteHeader() {
       </div>
       <header className={styles.header}>
         <div className={`${styles.headerRow} container-page`}>
-          <MobileMenu />
+          <MobileMenu tree={tree} hasOffers={offerCount > 0} />
           <BrandLogo />
           <div className={styles.searchDesktop}>
             <SearchBox />
           </div>
           <nav className={styles.actions} aria-label="Llogaria dhe shporta">
-            <Link
-              href="/account"
-              className={styles.accountLink}
-            >
-              <UserRound className={styles.actionIcon} aria-hidden="true" />
-              <span className={styles.accountText}>
-                <span className={styles.accountGreeting}>Mirë se erdhe</span>
-                <span className={styles.accountLabel}>Llogaria</span>
-              </span>
-              <span className={`${styles.accountShortLabel} sr-only`}>Llogaria</span>
-            </Link>
+            <AccountMenu />
             <Link
               href="/account#te-ruajtura"
               className={styles.favouritesLink}
@@ -83,9 +90,17 @@ export default function SiteHeader() {
         </div>
         <div className={styles.categoryBar}>
           <div className={`${styles.categoryRow} container-page`}>
-            <CategoryNavigation />
+            <CategoryNavigation tree={tree} />
             <ul className={styles.departments}>
-              {categoryTree.slice(0, 6).map((department, index) => (
+              {offerCount > 0 && (
+                <li className={styles.department}>
+                  <Link href="/oferta" className={styles.offersLink}>
+                    <TicketPercent className={styles.offersIcon} aria-hidden="true" />
+                    Oferta
+                  </Link>
+                </li>
+              )}
+              {tree.slice(0, 6).map((department, index) => (
                 <li key={department.name} className={index >= 4 ? styles.departmentWide : styles.department}>
                   <Link
                     href={categoryHref(department.name)}
@@ -114,7 +129,7 @@ export default function SiteHeader() {
                 className={styles.sellLink}
               >
                 <Store className={styles.sellIcon} aria-hidden="true" />
-                Shit në ShopClass
+                Shit në Pantreg
               </Link>
             </div>
           </div>

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import styles from "./offline-status.module.css";
+import { whenIdle } from "./when-idle";
 
 export default function OfflineStatus() {
   const [offline, setOffline] = useState(false);
@@ -20,10 +21,14 @@ export default function OfflineStatus() {
         onlineTimer.current = window.setTimeout(() => setRecentlyOnline(false), 3_000);
       }
     };
-    updateStatus();
-    window.addEventListener("online", updateStatus);
-    window.addEventListener("offline", updateStatus);
+    // Nothing to show on a normal load: start listening once the page is idle.
+    const cancel = whenIdle(() => {
+      updateStatus();
+      window.addEventListener("online", updateStatus);
+      window.addEventListener("offline", updateStatus);
+    });
     return () => {
+      cancel();
       window.removeEventListener("online", updateStatus);
       window.removeEventListener("offline", updateStatus);
       if (onlineTimer.current !== null) window.clearTimeout(onlineTimer.current);

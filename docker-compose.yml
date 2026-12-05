@@ -87,10 +87,32 @@ services:
         create_topic commerce.settlements.v1 31536000000
         create_topic commerce.fraud.v1 7776000000
         create_topic marketplace.sellers.v1 7776000000
+        create_topic commerce.identity.v1 2592000000
     restart: "no"
   # Local trace viewer: http://127.0.0.1:16686 (in-memory, development only).
   # Every order's trace ID is its correlation ID, so searching that ID shows
   # the request that placed it and each Kafka saga step that followed.
+  # S3-compatible storage for uploaded product photos (SeaweedFS, Apache 2.0).
+  # Production uses Amazon S3 or Cloudflare R2 with the same S3_* settings;
+  # only the catalog service talks to it, inside the Compose network.
+  media-storage:
+    <<: *restart-policy
+    image: chrislusf/seaweedfs:4.56
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-development-only-media-access-key}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-development-only-media-storage-secret}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        mkdir -p /etc/seaweedfs
+        printf '{"identities":[{"name":"shopclass","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" > /etc/seaweedfs/s3.json
+        exec weed server -ip.bind=0.0.0.0 -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -master.volumeSizeLimitMB=1024 -volume.max=16
+    volumes: ["media-storage-data:/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:9333/cluster/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
   jaeger:
     <<: *restart-policy
     image: jaegertracing/jaeger:2.11.0
@@ -413,6 +435,7 @@ services:
       catalog-db: { condition: service_healthy }
       kafka-init: { condition: service_completed_successfully }
       sellers: { condition: service_healthy }
+      media-storage: { condition: service_healthy }
     environment:
       <<: *metrics-env
       DATABASE_URL: postgres://catalog:${CATALOG_DB_PASSWORD:-${POSTGRES_PASSWORD}}@catalog-db:5432/catalog?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
@@ -421,6 +444,12 @@ services:
       SELLERS_URL: http://sellers:8093
       AUTH_GATEWAY_SECRET: ${AUTH_GATEWAY_SECRET:?copy .env.example to .env}
       INVENTORY_URL: http://inventory:8082
+      # Uploaded product photos (see media-storage).
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://media-storage:8333}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-shopclass-media}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-development-only-media-access-key}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-development-only-media-storage-secret}
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/readyz"]
       interval: 10s
@@ -435,6 +464,7 @@ services:
     environment:
       <<: *metrics-env
       DATABASE_URL: postgres://inventory:${INVENTORY_DB_PASSWORD:-${POSTGRES_PASSWORD}}@inventory-db:5432/inventory?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      INVENTORY_SEED_DEMO_STOCK: ${INVENTORY_SEED_DEMO_STOCK:-true}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       AUTH_GATEWAY_SECRET: ${AUTH_GATEWAY_SECRET:?copy .env.example to .env}
     healthcheck:
@@ -530,6 +560,9 @@ services:
     environment:
       <<: *metrics-env
       DATABASE_URL: postgres://analytics:${ANALYTICS_DB_PASSWORD:-${POSTGRES_PASSWORD}}@analytics-db:5432/analytics?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
+      # Seller statistics resolve the signed-in user's shop (see sellers).
+      SELLERS_URL: http://sellers:8093
+      AUTH_GATEWAY_SECRET: ${AUTH_GATEWAY_SECRET:?copy .env.example to .env}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8087/readyz"]
@@ -565,7 +598,7 @@ services:
       # Per-seller delivery fee (VAT-inclusive, minor units) and the seller
       # merchandise total above which delivery is free (0 = never free).
       PRICING_SHIPPING_FEE_MINOR: ${PRICING_SHIPPING_FEE_MINOR:-300}
-      PRICING_FREE_SHIPPING_THRESHOLD_MINOR: ${PRICING_FREE_SHIPPING_THRESHOLD_MINOR:-500000}
+      PRICING_FREE_SHIPPING_THRESHOLD_MINOR: ${PRICING_FREE_SHIPPING_THRESHOLD_MINOR:-0}
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8089/readyz"]
       interval: 10s
@@ -708,8 +741,15 @@ services:
     depends_on:
       reviews-db: { condition: service_healthy }
       kafka-init: { condition: service_completed_successfully }
+      media-storage: { condition: service_healthy }
     environment:
       <<: *metrics-env
+      # Buyers' review photos, in the same storage as product photos.
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://media-storage:8333}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-shopclass-media}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-development-only-media-access-key}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-development-only-media-storage-secret}
       DATABASE_URL: postgres://reviews:${REVIEWS_DB_PASSWORD:-${POSTGRES_PASSWORD}}@reviews-db:5432/reviews?sslmode=disable&pool_max_conns=${DB_POOL_MAX_CONNS:-20}&pool_min_conns=${DB_POOL_MIN_CONNS:-0}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     healthcheck:
@@ -867,6 +907,7 @@ services:
 
 volumes:
   prometheus-data:
+  media-storage-data:
   kafka-data:
   catalog-db-data:
   inventory-db-data:

@@ -26,7 +26,11 @@ const totpScript = `window.__totp = async (secret) => {
   return String((((hash[offset] & 127) << 24) | (hash[offset + 1] << 16) | (hash[offset + 2] << 8) | hash[offset + 3]) % 1e6).padStart(6, "0");
 }`;
 
-/** Signs the browser in on base. mode: "1" (customer) or "admin". */
+/**
+ * Signs the browser in on base. mode: "1" (customer) or "admin". In admin
+ * mode it returns the approved seller's id: pass the result to cleanUp() when
+ * done, or a "Dyqani Demo" shop stays in the public directory.
+ */
 export async function signIn({ evaluate, go }, base, mode) {
   await go(`${base}/login`);
   const admin = mode === "admin";
@@ -52,8 +56,18 @@ export async function signIn({ evaluate, go }, base, mode) {
       const application = await (await fetch("/api/seller/applications", { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ legalName: "UI Shots Shop LLC", storeName: "Dyqani Demo", taxNumber: "81" + Date.now().toString().slice(-7), businessAddress: "Rruga Demo 1, Prishtinë", contactEmail: window.__shots.email }) })).json();
       const approved = await fetch("/api/admin/sellers/" + application.id + "/approve", { method: "POST" });
-      return [enabled.status, login.status, approved.status].join("/");
+      return { status: [enabled.status, login.status, approved.status].join("/"), sellerId: application.id };
     })()`);
-    console.log(`admin mfa/login/seller-approve: ${enrolled}`);
+    console.log(`admin mfa/login/seller-approve: ${enrolled.status}`);
+    return { sellerId: enrolled.sellerId };
   }
+  return {};
+}
+
+/** Suspends the seller signIn() approved, taking it out of the directory again. */
+export async function cleanUp({ evaluate, go }, base, signedIn) {
+  if (!signedIn?.sellerId) return;
+  await go(`${base}/login`);
+  const status = await evaluate(`fetch("/api/admin/sellers/${signedIn.sellerId}/suspend", { method: "POST" }).then((r) => r.status)`);
+  console.log(`seller cleanup: ${status}`);
 }

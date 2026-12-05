@@ -1,4 +1,6 @@
 "use client";
+import "../auth-styles.css";
+import AuthShell from "../auth-shell";
 
 import Link from "next/link";
 import { FormEvent, useState } from "react";
@@ -37,7 +39,7 @@ export default function ResetPasswordPage() {
     }
   }
 
-  return <main className="auth-page"><section className="auth-card">
+  return <AuthShell><section className="auth-card">
     <h1>Fjalëkalim i ri</h1>
     {done ? <p className="auth-message" role="status">Fjalëkalimi u ndryshua dhe u dole nga të gjitha pajisjet. <Link href="/login">Kyçu tani</Link>.</p> :
       <form onSubmit={submit} aria-busy={busy}>
@@ -47,5 +49,5 @@ export default function ResetPasswordPage() {
         <button className="button auth-submit" type="submit" disabled={busy}>{busy ? "Po ruhet…" : "Ruaj fjalëkalimin"}</button>
       </form>}
     {!done && <p className="auth-switch"><Link href="/forgot-password">Kërko një lidhje të re</Link></p>}
-  </section></main>;
+  </section></AuthShell>;
 }

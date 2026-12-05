@@ -2,6 +2,9 @@ import { SearchX } from "@/components/icons";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/primitives";
 import styles from "./not-found.module.css";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Faqja nuk u gjet" };
 
 export default function NotFound() {
   return (

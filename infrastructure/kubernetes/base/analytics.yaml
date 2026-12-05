@@ -39,6 +39,11 @@ spec:
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef: { name: shopclass-databases, key: ANALYTICS_DATABASE_URL }
+            - name: AUTH_GATEWAY_SECRET
+              valueFrom:
+                secretKeyRef: { name: shopclass-app, key: AUTH_GATEWAY_SECRET }
+            - name: SELLERS_URL
+              value: "http://sellers:8093"
             - name: SHOPCLASS_SERVICE
               value: "analytics"
           readinessProbe:

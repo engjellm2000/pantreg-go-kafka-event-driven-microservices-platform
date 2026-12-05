@@ -9,6 +9,7 @@ const searchParameters = [
   "currency",
   "minPrice",
   "maxPrice",
+  "onSale",
   "sort",
   "limit",
   "offset",

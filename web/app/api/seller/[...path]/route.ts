@@ -33,6 +33,8 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
     upstreamPath = "/v1/seller/shipments";
   } else if (action === "earnings" && request.method === "GET") {
     upstreamPath = "/v1/seller/earnings";
+  } else if (action === "analytics" && request.method === "GET") {
+    upstreamPath = "/v1/seller/analytics";
   } else if (path[0] === "shipments" && path.length === 3 && path[2] === "status" && request.method === "PATCH" &&
       isListingId(path[1] ?? "")) {
     upstreamPath = `/v1/seller/shipments/${encodeURIComponent(path[1])}/status`;
@@ -55,6 +57,10 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
       requestText = limited.text;
     }
     const target = new URL(upstreamPath, gateway);
+    if (action === "analytics") {
+      const days = new URL(request.url).searchParams.get("days");
+      if (days === "7" || days === "30") target.searchParams.set("days", days);
+    }
     if (path.length === 1 && path[0] === "products" && request.method === "GET") {
       const incoming = new URL(request.url).searchParams;
       for (const key of ["limit", "cursor"]) {

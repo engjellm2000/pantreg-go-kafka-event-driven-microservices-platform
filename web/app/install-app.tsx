@@ -1,51 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
-import styles from "./install-app.module.css";
+import { Download } from "@/components/icons";
+import { useInstallPrompt } from "./install-prompt";
 
-type InstallPromptEvent = Event & {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
-};
-
-export default function InstallApp() {
-  const pathname = usePathname();
-  const [promptEvent, setPromptEvent] = useState<InstallPromptEvent | null>(null);
-
-  useEffect(() => {
-    const capturePrompt = (event: Event) => {
-      event.preventDefault();
-      setPromptEvent(event as InstallPromptEvent);
-    };
-    const handleInstalled = () => setPromptEvent(null);
-    window.addEventListener("beforeinstallprompt", capturePrompt);
-    window.addEventListener("appinstalled", handleInstalled);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", capturePrompt);
-      window.removeEventListener("appinstalled", handleInstalled);
-    };
-  }, []);
-
-  const shoppingRoute = pathname === "/" ||
-    pathname === "/cart" ||
-    pathname === "/checkout" ||
-    pathname === "/search" ||
-    pathname.startsWith("/products/");
-
-  if (!promptEvent || shoppingRoute) return null;
-
-  async function installApp() {
-    const currentPrompt = promptEvent;
-    if (!currentPrompt) return;
-    await currentPrompt.prompt();
-    await currentPrompt.userChoice;
-    setPromptEvent(null);
-  }
-
-  return (
-    <button className={styles.button} type="button" onClick={() => void installApp()}>
+/**
+ * "Instalo aplikacionin" as an ordinary link-style button in the footer and the
+ * mobile menu, shown only while the browser offers installation. It used to
+ * float over the page and cover product buttons.
+ */
+export default function InstallAppButton({ className, iconClassName, listItem = false }: {
+  className?: string;
+  iconClassName?: string;
+  /** Wrap it in an <li>, so a list gets no empty item when there is no offer. */
+  listItem?: boolean;
+}) {
+  const { canInstall, install } = useInstallPrompt();
+  if (!canInstall) return null;
+  const button = (
+    <button type="button" className={className} onClick={() => void install()}>
+      {iconClassName && <Download className={iconClassName} aria-hidden="true" />}
       Instalo aplikacionin
     </button>
   );
+  return listItem ? <li>{button}</li> : button;
 }

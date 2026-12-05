@@ -33,6 +33,7 @@
 }
 .quickLink {
   display: flex;
+  text-align: start; /* the install entry is a button, which centres text */
   align-items: center;
   gap: 0.5rem;
   border-radius: var(--radius-md);

@@ -29,6 +29,96 @@ func (a *app) queueEmail(ctx context.Context, tx pgx.Tx, key, recipient, subject
 	return err
 }
 
+// queueCustomerVerified announces a newly verified account (pricing answers
+// it with the first-order coupon), in the verification transaction.
+func queueCustomerVerified(ctx context.Context, tx pgx.Tx, customerID, email string, offersOptIn bool) error {
+	now := time.Now().UTC()
+	if err := queueIdentityEvent(ctx, tx, contracts.NewEvent(ctx, contracts.CustomerVerified, "identity", "user", customerID, ids.New(), "",
+		contracts.CustomerVerifiedData{CustomerID: customerID, Email: email, OffersOptIn: offersOptIn}, now)); err != nil {
+		return err
+	}
+	return queuePreferencesChanged(ctx, tx, customerID, offersOptIn, now)
+}
+
+// queuePreferencesChanged tells the services that send offer emails (cart,
+// pricing) about the account's consent; the latest ChangedAt wins.
+func queuePreferencesChanged(ctx context.Context, tx pgx.Tx, customerID string, offersOptIn bool, at time.Time) error {
+	return queueIdentityEvent(ctx, tx, contracts.NewEvent(ctx, contracts.CustomerPreferencesChanged, "identity", "user", customerID, ids.New(), "",
+		contracts.CustomerPreferencesChangedData{CustomerID: customerID, OffersOptIn: offersOptIn, ChangedAt: at}, at))
+}
+
+func queueIdentityEvent[T any](ctx context.Context, tx pgx.Tx, event contracts.Event[T]) error {
+	payload, err := json.Marshal(event)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, "INSERT INTO outbox(id,topic,event_key,payload,occurred_at) VALUES($1,$2,$3,$4,$5)",
+		event.ID, "commerce.identity.v1", event.Key, payload, event.OccurredAt)
+	return err
+}
+
+type preferences struct {
+	OffersOptIn bool `json:"offersOptIn"`
+}
+
+// getPreferences returns the signed-in account's email preferences.
+func (a *app) getPreferences(w http.ResponseWriter, r *http.Request) {
+	u, _, err := a.current(r)
+	if err != nil {
+		status, message := sessionLookupError(err)
+		httpx.Error(w, status, message)
+		return
+	}
+	var p preferences
+	if err := a.db.QueryRow(r.Context(), "SELECT offers_opt_in FROM users WHERE id=$1", u.ID).Scan(&p.OffersOptIn); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "could not load preferences")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, p)
+}
+
+// updatePreferences changes the "email me offers" consent and announces it.
+func (a *app) updatePreferences(w http.ResponseWriter, r *http.Request) {
+	u, _, err := a.current(r)
+	if err != nil {
+		status, message := sessionLookupError(err)
+		httpx.Error(w, status, message)
+		return
+	}
+	var q struct {
+		OffersOptIn *bool `json:"offersOptIn"`
+	}
+	if decodeJSON(w, r, &q) != nil || q.OffersOptIn == nil {
+		httpx.Error(w, http.StatusBadRequest, "offersOptIn is required")
+		return
+	}
+	tx, err := a.db.Begin(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "identity service unavailable")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var changedAt time.Time
+	var verified bool
+	if err := tx.QueryRow(r.Context(), `UPDATE users SET offers_opt_in=$2,offers_updated_at=clock_timestamp()
+		WHERE id=$1 RETURNING offers_updated_at,verified_at IS NOT NULL`, u.ID, *q.OffersOptIn).Scan(&changedAt, &verified); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "could not save preferences")
+		return
+	}
+	// Unverified accounts announce their choice when they verify.
+	if verified {
+		if err := queuePreferencesChanged(r.Context(), tx, u.ID, *q.OffersOptIn, changedAt.UTC()); err != nil {
+			httpx.Error(w, http.StatusServiceUnavailable, "could not save preferences")
+			return
+		}
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "could not save preferences")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, preferences{OffersOptIn: *q.OffersOptIn})
+}
+
 func (a *app) acceptedResponse(w http.ResponseWriter, extra map[string]any) {
 	response := map[string]any{"status": "accepted"}
 	for key, value := range extra {
@@ -83,7 +173,7 @@ func (a *app) forgotPassword(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "identity service unavailable")
 		return
 	}
-	if err := a.queueEmail(r.Context(), tx, userID, email, "Rivendos fjalëkalimin | ShopClass",
+	if err := a.queueEmail(r.Context(), tx, userID, email, "Rivendos fjalëkalimin | Pantreg",
 		"Kërkove të rivendosësh fjalëkalimin. Lidhja vlen 1 orë dhe përdoret vetëm një herë:\n"+
 			a.publicURL+"/reset-password?token="+token+"\n\nNëse nuk e kërkove ti, injoroje këtë email."); err != nil {
 		httpx.Error(w, 503, "could not queue reset email")
@@ -187,7 +277,7 @@ func (a *app) resendVerification(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "identity service unavailable")
 		return
 	}
-	if err := a.queueEmail(r.Context(), tx, userID, email, "Verifiko emailin tënd në ShopClass",
+	if err := a.queueEmail(r.Context(), tx, userID, email, "Verifiko emailin tënd në Pantreg",
 		"Verifiko emailin: "+a.publicURL+"/verify?token="+token); err != nil {
 		httpx.Error(w, 503, "could not queue verification email")
 		return
@@ -320,7 +410,7 @@ func (a *app) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	statements := []string{
 		`UPDATE users SET email='deleted+'||id||'@deleted.invalid',display_name='Përdorues i fshirë',password_hash=$2,
-			password_set=FALSE,mfa_secret_sealed=NULL,mfa_pending_sealed=NULL,deleted_at=now() WHERE id=$1`,
+			password_set=FALSE,mfa_secret_sealed=NULL,mfa_pending_sealed=NULL,offers_opt_in=FALSE,offers_updated_at=now(),deleted_at=now() WHERE id=$1`,
 		`UPDATE user_profiles SET first_name='',last_name='',birth_date=NULL,gender='',phone='',updated_at=now() WHERE user_id=$1`,
 		`DELETE FROM customer_addresses WHERE user_id=$1`,
 		`DELETE FROM oauth_identities WHERE user_id=$1`,
@@ -337,6 +427,11 @@ func (a *app) deleteAccount(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, 503, "could not delete account")
 			return
 		}
+	}
+	// A deleted account receives no more offer emails from any service.
+	if err := queuePreferencesChanged(r.Context(), tx, u.ID, false, time.Now().UTC()); err != nil {
+		httpx.Error(w, 503, "could not delete account")
+		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, 503, "could not delete account")

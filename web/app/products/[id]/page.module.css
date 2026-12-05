@@ -126,6 +126,30 @@
   font-size: 13px;
   color: var(--color-muted);
 }
+.saving {
+  margin-top: 0.25rem;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-deal-ink);
+}
+.arrival {
+  margin-top: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 14px;
+  color: var(--color-ink);
+}
+.arrival strong {
+  font-weight: 600;
+  color: var(--color-success-700);
+}
+.arrivalIcon {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  color: var(--color-success-700);
+}
 .priceReference {
   margin-top: 0.5rem;
   border-radius: var(--radius-md);

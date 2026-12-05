@@ -21,7 +21,7 @@ func TestValidAddress(t *testing.T) {
 }
 
 func TestValidHeader(t *testing.T) {
-	if !validHeader("Verify your ShopClass email") {
+	if !validHeader("Verify your Pantreg email") {
 		t.Fatal("valid subject rejected")
 	}
 	for _, value := range []string{"", "Subject\r\nBcc: attacker@example.test"} {
@@ -32,7 +32,7 @@ func TestValidHeader(t *testing.T) {
 }
 
 func TestBuildMessageEncodesAlbanianText(t *testing.T) {
-	message := string(buildMessage("noreply@shop.example", "a@example.test", "Porosia u nis | ShopClass – çështje ë",
+	message := string(buildMessage("noreply@shop.example", "a@example.test", "Porosia u nis | Pantreg – çështje ë",
 		"Përshëndetje,\nPorosia u nis.", "order-placed:abc", time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)))
 	if !strings.Contains(message, "Subject: =?utf-8?q?") {
 		t.Fatalf("subject is not RFC 2047 encoded: %q", message)

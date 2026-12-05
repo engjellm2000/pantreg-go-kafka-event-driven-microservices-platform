@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { categoryHref, flattenCategoryTree } from "./category-tree";
 import { getMerchantDirectory } from "./merchant-directory";
+import { publicBaseUrl } from "./site-url";
 
 type CatalogEntry = {
   id?: unknown;
@@ -11,19 +12,6 @@ type CatalogEntry = {
 const catalogUrl = process.env.CATALOG_URL ?? "http://localhost:8080/v1/products";
 const pageSize = 24;
 const maxPages = 50;
-
-function publicBaseUrl() {
-  const configured = process.env.APP_PUBLIC_URL?.trim();
-  if (!configured) return "http://localhost:3000";
-
-  try {
-    const url = new URL(configured);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return "http://localhost:3000";
-    return url.toString().replace(/\/$/, "");
-  } catch {
-    return "http://localhost:3000";
-  }
-}
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = publicBaseUrl();

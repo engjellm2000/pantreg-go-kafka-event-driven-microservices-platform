@@ -205,3 +205,17 @@ export function leafCategoryOptions(): CategoryPathOption[] {
     .map((option) => option.parentPath));
   return flattenCategoryTree().filter((option) => !parentsWithChildren.has(option.path));
 }
+
+/**
+ * The tree cut down to categories that hold at least one product, so menus
+ * and tiles never lead to an empty page. facets are Search's category counts.
+ */
+export function stockedCategoryTree(facets: CategoryFacet[], tree: CategoryNode[] = categoryTree): CategoryNode[] {
+  const counts = new Map(categoryOptionsFromFacets(facets).map((option) => [option.path, option.count]));
+  const prune = (nodes: CategoryNode[], parent: string[]): CategoryNode[] => nodes.flatMap((node) => {
+    const segments = [...parent, node.name];
+    if (!counts.get(categoryPath(segments))) return [];
+    return [node.children ? { ...node, children: prune(node.children, segments) } : node];
+  });
+  return prune(tree, []);
+}

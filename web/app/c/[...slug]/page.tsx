@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
   const canonical = categoryHref(path);
   return {
     title: segments.at(-1),
-    description: `Bli ${segments.join(" · ")} nga ShopClass dhe dyqanet partnere të verifikuara. Çmimet përfshijnë TVSH-në.`,
+    description: `Bli ${segments.join(" · ")} nga Pantreg dhe dyqanet partnere të verifikuara. Çmimet përfshijnë TVSH-në.`,
     alternates: { canonical, languages: { sq: canonical } },
   };
 }
@@ -56,6 +56,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
         currency: "",
         minPrice: "",
         maxPrice: "",
+        onSale: false,
         sort: "relevance",
         offset: 0,
       }}

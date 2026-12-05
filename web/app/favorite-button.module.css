@@ -28,7 +28,7 @@
   }
   @media (hover: hover) {
     .round:hover {
-      color: var(--color-cta-600);
+      color: var(--color-deal-ink);
     }
   }
   .wide {
@@ -48,7 +48,7 @@
     }
   }
   .active {
-    color: var(--color-cta-600);
+    color: var(--color-deal-ink);
   }
   .iconSmall {
     width: 18px;

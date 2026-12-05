@@ -1,14 +1,17 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowRight, ArrowUpLeft, Search } from "@/components/icons";
-import { formatPrice } from "./format-price";
+import dynamic from "next/dynamic";
+import { Search } from "@/components/icons";
 import { startNavigationProgress } from "./navigation-progress";
-import ProductArtwork from "./product-artwork";
 import { isSearchSuggestionList, type SearchProduct } from "./search-types";
 import styles from "./search-box.module.css";
+
+// The suggestion list downloads when the field first gets focus, well before
+// the first suggestions arrive (they wait for two characters and a pause).
+const loadSuggestions = () => import("./search-suggestions");
+const SearchSuggestions = dynamic(loadSuggestions, { ssr: false });
 
 const laptopRelatedQueries = [
   "Laptop gaming",
@@ -183,6 +186,7 @@ export default function SearchBox({ idSuffix = "" }: { idSuffix?: string }) {
           value={query}
           onChange={(event) => updateQuery(event.target.value)}
           onFocus={() => {
+            void loadSuggestions();
             if (Array.from(query.trim()).length >= 2 && optionCount > 0) setIsOpen(true);
           }}
           onKeyDown={handleKeyDown}
@@ -201,78 +205,18 @@ export default function SearchBox({ idSuffix = "" }: { idSuffix?: string }) {
         </button>
       </div>
       {isOpen && (
-        <div className={styles.popup}>
-          <p className={styles.status} aria-live="polite">
-            {loading ? "Po kërkojmë…" : error ? "Produktet s’u ngarkuan." : optionCount ? "Sugjerime" : "Nuk gjetëm përputhje."}
-          </p>
-          <ul id={ids.list} role="listbox" aria-label="Sugjerime produktesh" className={styles.list}>
-            {relatedQueries.length > 0 && (
-              <>
-                <li className={styles.groupTitle} role="presentation">Kërkime të lidhura</li>
-                {relatedQueries.map((relatedQuery, index) => {
-                  const optionIndex = index;
-                  return (
-                    <li key={relatedQuery}>
-                      <Link
-                        id={ids.query(optionIndex)}
-                        className={styles.suggestion}
-                        href={`/search?q=${encodeURIComponent(relatedQuery)}`}
-                        role="option"
-                        aria-selected={activeIndex === optionIndex}
-                        onClick={() => setIsOpen(false)}
-                      >
-                        <Search className={styles.suggestionIcon} aria-hidden="true" />
-                        <span className={styles.suggestionText}>{relatedQuery}</span>
-                        <ArrowUpLeft className={styles.suggestionIcon} aria-hidden="true" />
-                      </Link>
-                    </li>
-                  );
-                })}
-              </>
-            )}
-            {suggestions.length > 0 && relatedQueries.length > 0 && (
-              <li className={styles.productsTitle} role="presentation">Produkte që përputhen</li>
-            )}
-            {suggestions.map((product, index) => {
-              const optionIndex = relatedQueries.length + index;
-              return (
-                <li key={product.id}>
-                  <Link
-                    id={ids.product(index)}
-                    className={styles.product}
-                    href={`/products/${encodeURIComponent(product.id)}`}
-                    role="option"
-                    aria-selected={activeIndex === optionIndex}
-                    onClick={() => setIsOpen(false)}
-                  >
-                    <span className={styles.productImage} aria-hidden="true">
-                      <ProductArtwork product={product} />
-                    </span>
-                    <span className={styles.productText}>
-                      <span className={styles.productName}>{product.name}</span>
-                      <span className={styles.productMeta}>{product.category} · {product.merchantName}</span>
-                    </span>
-                    <span className={styles.productPrice}>{formatPrice(product.priceMinor, product.currency)}</span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-          <div className={styles.footer}>
-            <button className={styles.showAll} type="button" onClick={showAllResults}>
-              Shfaq të gjitha rezultatet <ArrowRight className={styles.showAllIcon} aria-hidden="true" />
-            </button>
-            {error && (
-              <button
-                className={styles.retry}
-                type="button"
-                onClick={() => setRetry((current) => current + 1)}
-              >
-                Provo sugjerimet përsëri
-              </button>
-            )}
-          </div>
-        </div>
+        <SearchSuggestions
+          ids={ids}
+          loading={loading}
+          error={error}
+          optionCount={optionCount}
+          relatedQueries={relatedQueries}
+          suggestions={suggestions}
+          activeIndex={activeIndex}
+          onPick={() => setIsOpen(false)}
+          onShowAll={showAllResults}
+          onRetry={() => setRetry((current) => current + 1)}
+        />
       )}
     </form>
   );

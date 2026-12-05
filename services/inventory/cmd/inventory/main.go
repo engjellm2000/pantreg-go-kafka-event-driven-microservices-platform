@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/mail"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -78,6 +79,9 @@ func setOnHand(ctx context.Context, db *pgxpool.Pool, productID string, onHand i
 
 type stockAlertRequest struct {
 	ProductID string `json:"productId"`
+	// ProductName is the name the storefront shows, used only in the email to
+	// the shopper's own verified address.
+	ProductName string `json:"productName"`
 }
 type stockAlert struct {
 	ProductID  string     `json:"productId"`
@@ -105,6 +109,11 @@ func main() {
 		log.Fatal(err)
 	}
 	s := &service{db}
+	if os.Getenv("INVENTORY_SEED_DEMO_STOCK") == "true" {
+		if err := seedDemoStock(ctx, s); err != nil {
+			log.Fatalf("seed demo stock: %v", err)
+		}
+	}
 	brokers := strings.Split(requiredEnv("KAFKA_BOOTSTRAP_SERVERS"), ",")
 	go relay(ctx, db, brokers)
 	go consumeOrderPlaced(ctx, s, brokers)
@@ -301,6 +310,7 @@ func (s *service) createStockAlert(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.ProductID = strings.TrimSpace(req.ProductID)
+	req.ProductName = cleanProductName(req.ProductName)
 	tx, err := s.db.Begin(r.Context())
 	if err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "stock alert service is unavailable")
@@ -335,11 +345,12 @@ func (s *service) createStockAlert(w http.ResponseWriter, r *http.Request) {
 	}
 	var createdAt time.Time
 	err = tx.QueryRow(r.Context(), `
-		INSERT INTO stock_alerts(customer_id,product_id,recipient_email,status,created_at,notified_at)
-		VALUES($1,$2,$3,'ACTIVE',now(),NULL)
+		INSERT INTO stock_alerts(customer_id,product_id,recipient_email,product_name,status,created_at,notified_at)
+		VALUES($1,$2,$3,$4,'ACTIVE',now(),NULL)
 		ON CONFLICT(customer_id,product_id) DO UPDATE SET
-			recipient_email=EXCLUDED.recipient_email,status='ACTIVE',created_at=now(),notified_at=NULL
-		RETURNING created_at`, customerID, req.ProductID, recipient).Scan(&createdAt)
+			recipient_email=EXCLUDED.recipient_email,product_name=EXCLUDED.product_name,
+			status='ACTIVE',created_at=now(),notified_at=NULL
+		RETURNING created_at`, customerID, req.ProductID, recipient, req.ProductName).Scan(&createdAt)
 	if err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "could not save stock alert")
 		return
@@ -373,6 +384,28 @@ func validStockAlertRequest(req stockAlertRequest) bool {
 	return productID != "" && len(productID) <= 160
 }
 
+// cleanProductName keeps a product name to one line of at most 200 characters.
+func cleanProductName(name string) string {
+	name = strings.Join(strings.Fields(name), " ")
+	if runes := []rune(name); len(runes) > 200 {
+		name = string(runes[:200])
+	}
+	return name
+}
+
+// stockAlertEmail names the product and links to it, so the shopper can buy
+// it in one tap; without a name it falls back to a general message.
+func stockAlertEmail(productID, productName, publicURL string) (string, string) {
+	link := strings.TrimRight(publicURL, "/") + "/products/" + url.PathEscape(productID)
+	const footer = "\n\nSasia mund të jetë e kufizuar. Ky njoftim dërgohet vetëm një herë."
+	if productName == "" {
+		return "Produkti yt është kthyer në stok | Pantreg",
+			"Produkti për të cilin kërkove njoftim është sërish në stok:\n" + link + footer
+	}
+	return productName + " është sërish në stok | Pantreg",
+		productName + " është sërish në stok:\n" + link + footer
+}
+
 func validStockAlertRecipient(recipient string) bool {
 	address, err := mail.ParseAddress(recipient)
 	return err == nil && address.Address == recipient
@@ -404,7 +437,7 @@ func (s *service) queueAvailableStockAlerts(ctx context.Context) (int, error) {
 	}
 	defer tx.Rollback(ctx)
 	rows, err := tx.Query(ctx, `
-		SELECT a.customer_id,a.product_id,a.recipient_email
+		SELECT a.customer_id,a.product_id,a.recipient_email,a.product_name
 		FROM stock_alerts a JOIN stock s ON s.product_id=a.product_id
 		WHERE a.status='ACTIVE' AND s.available_quantity>0
 		ORDER BY a.created_at
@@ -414,12 +447,12 @@ func (s *service) queueAvailableStockAlerts(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	type recipient struct {
-		customerID, productID, email string
+		customerID, productID, email, productName string
 	}
 	recipients := make([]recipient, 0, stockAlertBatchSize)
 	for rows.Next() {
 		var item recipient
-		if err := rows.Scan(&item.customerID, &item.productID, &item.email); err != nil {
+		if err := rows.Scan(&item.customerID, &item.productID, &item.email, &item.productName); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -432,11 +465,12 @@ func (s *service) queueAvailableStockAlerts(ctx context.Context) (int, error) {
 	rows.Close()
 	for _, item := range recipients {
 		now := time.Now().UTC()
+		subject, body := stockAlertEmail(item.productID, item.productName, os.Getenv("APP_PUBLIC_URL"))
 		event := contracts.NewEvent(ctx, contracts.EmailRequested, "inventory", "stock-alert",
 			item.productID, ids.New(), "", contracts.EmailRequestedData{
 				Recipient: item.email,
-				Subject:   "Produkti yt është kthyer në stok | ShopClass",
-				Body:      "Produkti për të cilin kërkove njoftim është sërish në stok. Hyr në llogarinë tënde në ShopClass për ta parë.",
+				Subject:   subject,
+				Body:      body,
 			}, now)
 		payload, err := json.Marshal(event)
 		if err != nil {

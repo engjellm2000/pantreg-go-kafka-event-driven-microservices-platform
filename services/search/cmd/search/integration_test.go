@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"testing"
 	"time"
@@ -106,7 +107,7 @@ func TestIndexCarriesCardFields(t *testing.T) {
 				Category: "Teknologji > Audio & video > Televizorë", ImageURLs: []string{"https://cdn.example/tv.webp"},
 				PriceMinor: 99900, CompareAtPriceMinor: compare, Currency: "EUR",
 				EstimatedDeliveryMinBusinessDays: &minDays, EstimatedDeliveryMaxBusinessDays: &maxDays,
-				MerchantID: "shopclass", MerchantName: "ShopClass", MerchantType: "OWN",
+				MerchantID: "shopclass", MerchantName: "Pantreg", MerchantType: "OWN",
 			}, time.Now())
 		event.ID = eventID
 		if err := s.indexPublished(ctx, event); err != nil {
@@ -142,5 +143,73 @@ func TestIndexCarriesCardFields(t *testing.T) {
 	publish("evt-2", nil) // discount removed
 	if got := get(s.search, "/v1/search?q=televizor"); got.CompareAtPriceMinor != nil {
 		t.Fatalf("compare-at price kept after republish without it: %d", *got.CompareAtPriceMinor)
+	}
+}
+
+// The offers list holds only discounted listings, biggest discount first,
+// pages through the discount order with its cursor, and the on-offer count
+// ignores the on-offer filter itself.
+func TestOffersFilterSortAndCount(t *testing.T) {
+	s := &service{db: testdb.New(t, migrations, "migrations")}
+	seedSearchProducts(t, s)
+	ctx := context.Background()
+	// All seeded prices are 10,00 €: phone-a is 20% off, tv-b 50% off.
+	for id, compareAt := range map[string]int64{"phone-a": 1250, "tv-b": 2000} {
+		if _, err := s.db.Exec(ctx, `UPDATE search_products SET compare_at_price_minor=$2 WHERE product_id=$1`, id, compareAt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page := func(target string) ([]string, string, int64) {
+		t.Helper()
+		recorder := httptest.NewRecorder()
+		s.search(recorder, httptest.NewRequest(http.MethodGet, target, nil))
+		var body struct {
+			Items  []struct{ ID string }
+			Facets searchFacets
+		}
+		if recorder.Code != http.StatusOK || json.Unmarshal(recorder.Body.Bytes(), &body) != nil {
+			t.Fatalf("%s: status %d body %s", target, recorder.Code, recorder.Body.String())
+		}
+		ids := []string{}
+		for _, item := range body.Items {
+			ids = append(ids, item.ID)
+		}
+		return ids, recorder.Header().Get("X-Next-Cursor"), body.Facets.OnSale
+	}
+
+	first, cursor, onSale := page("/v1/search?onSale=1&sort=discount&limit=1")
+	if !slices.Equal(first, []string{"tv-b"}) || cursor == "" || onSale != 2 {
+		t.Fatalf("first page = %v cursor %q onSale %d, want [tv-b], a cursor and 2", first, cursor, onSale)
+	}
+	second, _, _ := page("/v1/search?onSale=1&sort=discount&limit=1&cursor=" + url.QueryEscape(cursor))
+	if !slices.Equal(second, []string{"phone-a"}) {
+		t.Fatalf("second page = %v, want [phone-a]", second)
+	}
+	all, _, onSaleInAll := page("/v1/search?limit=10")
+	if len(all) != 5 || onSaleInAll != 2 {
+		t.Fatalf("unfiltered search = %v with onSale %d, want 5 results and 2 on offer", all, onSaleInAll)
+	}
+}
+
+// The price range spans the results without the price filter, so narrowing
+// the price never hides the rest of the range from the shopper.
+func TestPriceRangeFacetIgnoresThePriceFilter(t *testing.T) {
+	s := &service{db: testdb.New(t, migrations, "migrations")}
+	seedSearchProducts(t, s)
+	ctx := context.Background()
+	if _, err := s.db.Exec(ctx, `UPDATE search_products SET price_minor=CASE product_id WHEN 'phone-a' THEN 50000 WHEN 'tv-b' THEN 99900 ELSE price_minor END`); err != nil {
+		t.Fatal(err)
+	}
+	minPrice := int64(60000)
+	facets, err := s.facets(ctx, searchOptions{category: "Teknologji", currency: "EUR", minPrice: &minPrice})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if facets.PriceRange == nil || facets.PriceRange.MinMinor != 1000 || facets.PriceRange.MaxMinor != 99900 {
+		t.Fatalf("price range in Teknologji = %+v, want 1000–99900", facets.PriceRange)
+	}
+	empty, err := s.facets(ctx, searchOptions{category: "Nothing here"})
+	if err != nil || empty.PriceRange != nil {
+		t.Fatalf("price range with no results = %+v, %v; want none", empty.PriceRange, err)
 	}
 }

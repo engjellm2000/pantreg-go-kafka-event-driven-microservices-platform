@@ -1,3 +1,5 @@
+import "../auth-styles.css";
+import AuthShell from "../auth-shell";
 import VerifyForm from "./verify-form";
 
 export const metadata = {
@@ -10,5 +12,5 @@ export default async function VerifyPage({ searchParams }: { searchParams: Promi
   const next = typeof params.next === "string" && params.next.startsWith("/") && !params.next.startsWith("//")
     ? params.next
     : undefined;
-  return <main className="auth-page"><VerifyForm next={next} /></main>;
+  return <AuthShell><VerifyForm next={next} /></AuthShell>;
 }

@@ -1001,7 +1001,7 @@ func splitBySeller(lines []contracts.OrderLineData) []sellerShipment {
 		if !ok {
 			name := line.MerchantName
 			if name == "" && sellerID == "shopclass" {
-				name = "ShopClass"
+				name = "Pantreg"
 			}
 			group = &sellerShipment{SellerID: sellerID, SellerName: name, Lines: []contracts.OrderLineData{}}
 			bySeller[sellerID] = group
@@ -1052,7 +1052,7 @@ func (s *service) create(ctx context.Context, event contracts.Event[contracts.Or
 		tag, err := tx.Exec(ctx,
 			`INSERT INTO shipments(id,order_id,customer_id,seller_id,seller_name,status,courier,tracking_number,lines,
 			  recipient_name,recipient_phone,address,city,postal_code,note)
-			 VALUES($1,$2,$3,$4,$5,'AWAITING_PAYMENT','ShopClass',$6,$7,$8,$9,$10,$11,$12,$13)
+			 VALUES($1,$2,$3,$4,$5,'AWAITING_PAYMENT','Pantreg',$6,$7,$8,$9,$10,$11,$12,$13)
 			 ON CONFLICT(order_id,seller_id) DO NOTHING`,
 			id, data.OrderID, data.CustomerID, group.SellerID, group.SellerName, tracking, rawLines,
 			data.Contact.Name, data.Contact.Phone, delivery.Address, delivery.City, delivery.PostalCode, delivery.Note)
@@ -1063,7 +1063,7 @@ func (s *service) create(ctx context.Context, event contracts.Event[contracts.Or
 			continue
 		}
 		row := shipmentRow{sellerShipment: sellerShipment{ID: id, OrderID: data.OrderID, SellerID: group.SellerID,
-			SellerName: group.SellerName, Status: "AWAITING_PAYMENT", Courier: "ShopClass", TrackingNumber: tracking,
+			SellerName: group.SellerName, Status: "AWAITING_PAYMENT", Courier: "Pantreg", TrackingNumber: tracking,
 			Lines: group.Lines}, customerID: data.CustomerID, city: delivery.City}
 		out := contracts.NewEvent(ctx, contracts.FulfilmentCreated, "fulfilment", "order", data.OrderID,
 			event.CorrelationID, event.ID, fulfilmentData(row), time.Now().UTC())

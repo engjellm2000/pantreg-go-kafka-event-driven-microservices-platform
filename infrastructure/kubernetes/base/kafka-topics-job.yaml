@@ -48,6 +48,7 @@ spec:
               create commerce.settlements.v1 31536000000
               create commerce.fraud.v1 7776000000
               create marketplace.sellers.v1 7776000000
+              create commerce.identity.v1 2592000000
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

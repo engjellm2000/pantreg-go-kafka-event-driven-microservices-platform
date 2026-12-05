@@ -42,10 +42,23 @@ spec:
             - name: AUTH_GATEWAY_SECRET
               valueFrom:
                 secretKeyRef: { name: shopclass-app, key: AUTH_GATEWAY_SECRET }
+            - name: S3_ENDPOINT
+              valueFrom:
+                secretKeyRef: { name: shopclass-app, key: S3_ENDPOINT, optional: true }
+            - name: S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: shopclass-app, key: S3_ACCESS_KEY, optional: true }
+            - name: S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef: { name: shopclass-app, key: S3_SECRET_KEY, optional: true }
             - name: SELLERS_URL
               value: "http://sellers:8093"
             - name: INVENTORY_URL
               value: "http://inventory:8082"
+            - name: S3_BUCKET
+              value: "shopclass-media"
+            - name: S3_REGION
+              value: "auto"
             - name: SHOPCLASS_SERVICE
               value: "catalog"
           readinessProbe:

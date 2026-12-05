@@ -38,21 +38,21 @@ func returnEmail(eventType string, data contracts.ReturnStatusData, contact orde
 		if reason == "" {
 			reason = data.Reason
 		}
-		return fmt.Sprintf("Kërkesa për kthim e porosisë %s u mor | ShopClass", order),
+		return fmt.Sprintf("Kërkesa për kthim e porosisë %s u mor | Pantreg", order),
 			fmt.Sprintf("Morëm kërkesën tënde për kthimin e porosisë %s. Arsyeja: %s.", order, reason) +
 				"\n\nEkipi ynë do ta shqyrtojë dhe do të të njoftojmë me email. Ky hap nuk nis automatikisht rimbursimin." +
 				"\n\nStatusi i kërkesës: " + link, true
 	case eventType == contracts.ReturnDecided && data.Status == "APPROVED":
-		return fmt.Sprintf("Kthimi i porosisë %s u miratua | ShopClass", order),
+		return fmt.Sprintf("Kthimi i porosisë %s u miratua | Pantreg", order),
 			fmt.Sprintf("Kërkesa jote për kthimin e porosisë %s u miratua.", order) + note +
 				"\n\nRimbursimi kryhet pasi produkti të mbërrijë te ne dhe të kontrollohet. " + returnSupport +
 				"\n\nStatusi i kërkesës: " + link, true
 	case eventType == contracts.ReturnDecided && data.Status == "REJECTED":
-		return fmt.Sprintf("Kërkesa për kthim e porosisë %s u refuzua | ShopClass", order),
+		return fmt.Sprintf("Kërkesa për kthim e porosisë %s u refuzua | Pantreg", order),
 			fmt.Sprintf("Kërkesa jote për kthimin e porosisë %s nuk u miratua.", order) + note +
 				"\n\n" + returnSupport + "\n\nDetajet: " + link, true
 	case eventType == contracts.ReturnReceived:
-		return fmt.Sprintf("Produkti i kthyer nga porosia %s u pranua | ShopClass", order),
+		return fmt.Sprintf("Produkti i kthyer nga porosia %s u pranua | Pantreg", order),
 			fmt.Sprintf("Produkti që ktheve nga porosia %s mbërriti te ne.", order) +
 				" Rimbursimi po përgatitet; do të të njoftojmë me email kur të kryhet." +
 				"\n\nDetajet: " + link, true

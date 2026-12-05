@@ -44,7 +44,7 @@
   }
   .cta {
     background-color: var(--color-cta-600);
-    color: var(--color-white);
+    color: var(--color-on-cta);
   }
   @media (hover: hover) {
     .cta:hover {

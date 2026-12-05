@@ -16,6 +16,8 @@ type Props = {
   popularProducts: StoreProduct[];
   merchants: MerchantProfile[];
   previewMode?: boolean;
+  /** Category paths that have products; tiles for the others are left out. */
+  stockedCategories?: Set<string>;
 };
 
 function sectionProducts(
@@ -52,6 +54,8 @@ function renderSection(
   merchants: MerchantProfile[],
   previewMode: boolean,
   alreadyShown: Set<string>,
+  stockedCategories?: Set<string>,
+  shelves: { count: number } = { count: 0 },
 ) {
   if (!section.enabled) return null;
 
@@ -90,19 +94,23 @@ function renderSection(
         products={selectedProducts}
         previewMode={previewMode}
         tone={section.type === "offers" ? "deal" : undefined}
+        deferred={shelves.count++ > 0}
       />
     );
   }
 
   if (section.type === "category_campaigns" || section.type === "category_links") {
-    if (section.categories.length === 0) return null;
+    const categories = stockedCategories
+      ? section.categories.filter((category) => stockedCategories.has(category))
+      : section.categories;
+    if (categories.length === 0) return null;
     return (
       <CategoryTiles
         key={section.id}
         id={`${section.id}-title`}
         title={section.title}
         description={section.description || undefined}
-        departments={section.categories}
+        departments={categories}
       />
     );
   }
@@ -198,8 +206,11 @@ export default function ManagedHomepage({
   popularProducts,
   merchants,
   previewMode = false,
+  stockedCategories,
 }: Props) {
   const alreadyShown = new Set<string>();
+  // Only the first product shelf is sent as finished cards; later ones are drawn on scroll.
+  const shelves = { count: 0 };
   return (
     <main className={`${styles.page} container-page`}>
       {previewMode && (
@@ -209,7 +220,7 @@ export default function ManagedHomepage({
         </div>
       )}
       {configuration.sections.map((section) =>
-        renderSection(section, products, popularProducts, merchants, previewMode, alreadyShown))}
+        renderSection(section, products, popularProducts, merchants, previewMode, alreadyShown, stockedCategories, shelves))}
     </main>
   );
 }

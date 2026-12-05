@@ -19,6 +19,10 @@ export type SearchFacets = {
   merchantTypes: SearchFacet[];
   merchants: SearchMerchantFacet[];
   currencies: SearchFacet[];
+  /** Results on offer, ignoring the on-offer filter itself. */
+  onSale?: number;
+  /** Cheapest and dearest result, ignoring the price filter itself. */
+  priceRange?: { minMinor: number; maxMinor: number };
 };
 
 export type SearchResponse = {
@@ -29,9 +33,13 @@ export type SearchResponse = {
   limit: number;
   offset: number;
   facets: SearchFacets;
+  /** The query as searched when a misspelt word was corrected ("iphnoe" -> "iphone"). */
+  correctedQuery?: string;
+  /** Nothing matched as typed; these are the closest matches. */
+  relaxed?: boolean;
 };
 
-export type SearchPageResponse = Pick<SearchResponse, "query" | "items" | "count" | "limit" | "offset"> &
+export type SearchPageResponse = Pick<SearchResponse, "query" | "items" | "count" | "limit" | "offset" | "correctedQuery" | "relaxed"> &
   Partial<Pick<SearchResponse, "total" | "facets">>;
 
 export function isSearchProduct(value: unknown): value is SearchProduct {

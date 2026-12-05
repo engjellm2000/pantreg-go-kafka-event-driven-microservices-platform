@@ -5,4 +5,8 @@
 }
 .main {
   flex: 1;
+  /* At least one screen tall, so the footer starts below the fold: when a
+     page's loading placeholder gives way to shorter content (an empty cart),
+     the footer does not jump into view (a layout shift). */
+  min-height: 100dvh;
 }

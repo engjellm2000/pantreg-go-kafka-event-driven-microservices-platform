@@ -53,11 +53,14 @@ export default function ProductCard({
   previewMode = false,
   className,
   showCart = true,
+  eager = false,
 }: {
   product: StoreProduct;
   previewMode?: boolean;
   className?: string;
   showCart?: boolean;
+  /** One of the first cards on screen: its image loads first (see ProductArtwork). */
+  eager?: boolean;
 }) {
   const href = `/products/${encodeURIComponent(product.id)}`;
   const lean = clientProduct(product);
@@ -68,7 +71,7 @@ export default function ProductCard({
     <article className={cn(`${styles.card} group`, className)}>
       <div className={styles.media}>
         <Link href={href} className={styles.mediaLink} tabIndex={-1} aria-hidden="true">
-          <ProductArtwork product={lean} />
+          <ProductArtwork product={lean} eager={eager} />
         </Link>
         <div className={styles.badges}>
           {discount > 0 && <Badge tone="deal">-{discount}%</Badge>}

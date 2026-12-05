@@ -23,7 +23,7 @@ import (
 )
 
 // Invoicing rules:
-//   - One invoice per order and seller of record ("issuer"). ShopClass issues
+//   - One invoice per order and seller of record ("issuer"). Pantreg issues
 //     for its own lines; each marketplace seller issues for theirs, including
 //     the delivery fee charged for that seller's shipment.
 //   - Prices are VAT-inclusive. Each line shows its VAT rate and amount; the
@@ -43,8 +43,8 @@ type issuer struct {
 func platformIssuerDetails() issuer {
 	return issuer{
 		ID:        platformIssuer,
-		Name:      "ShopClass",
-		LegalName: envOr("INVOICE_PLATFORM_LEGAL_NAME", "ShopClass"),
+		Name:      "Pantreg",
+		LegalName: envOr("INVOICE_PLATFORM_LEGAL_NAME", "Pantreg"),
 		TaxNumber: os.Getenv("INVOICE_PLATFORM_TAX_NUMBER"),
 		Address:   os.Getenv("INVOICE_PLATFORM_ADDRESS"),
 	}
@@ -318,7 +318,7 @@ func issueDraftsForOrder(ctx context.Context, tx pgx.Tx, orderID, correlationID 
 		return nil
 	}
 	list := strings.Join(numbers, ", ")
-	return queueEmail(ctx, tx, recipient, correlationID, orderID, "Fatura jote nga ShopClass "+list,
+	return queueEmail(ctx, tx, recipient, correlationID, orderID, "Fatura jote nga Pantreg "+list,
 		documentsURL(orderID, customerID, time.Now()),
 		"Faturat e porosise sate jane gati: "+list+". Hyr ne llogari per t'i shkarkuar: ",
 		"Faturat e porosisë sate janë gati: "+list+". Shkarkoji këtu: ")

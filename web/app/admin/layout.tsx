@@ -1,7 +1,9 @@
+import "../admin-styles.css";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 export const metadata: Metadata = {
+  title: "Paneli i administrimit",
   robots: { index: false, follow: false },
 };
 

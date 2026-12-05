@@ -51,6 +51,71 @@
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-brand-600) 15%, transparent);
   outline-style: none;
 }
+.photos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.photoList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.photoItem {
+  position: relative;
+  width: 4rem;
+  height: 4rem;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line);
+  background-color: var(--color-white);
+}
+.photoImage {
+  object-fit: cover;
+}
+.photoRemove {
+  position: absolute;
+  right: 0.125rem;
+  top: 0.125rem;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background-color: color-mix(in oklab, var(--color-ink) 75%, transparent);
+  color: var(--color-white);
+}
+.photoRemove svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.photoAdd {
+  display: inline-flex;
+  height: 2.25rem;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--color-line-strong);
+  padding-inline: 0.75rem;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-ink);
+  cursor: pointer;
+}
+.photoAdd:focus-within {
+  outline: 2px solid var(--color-brand-600);
+  outline-offset: 2px;
+}
+.photoAddIcon {
+  width: 1rem;
+  height: 1rem;
+}
+.photoHelp {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--color-muted);
+}
 .error {
   font-size: 12.5px;
   font-weight: 500;

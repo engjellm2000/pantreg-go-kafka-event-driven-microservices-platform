@@ -180,7 +180,7 @@ func TestOrderListAndDetailIncludeLines(t *testing.T) {
 	}
 	if _, err := a.db.Exec(context.Background(), `INSERT INTO order_lines
 		(order_id,product_id,quantity,unit_price_minor,merchant_name,product_name)
-		VALUES ('order-a','tv',1,32900,'ShopClass','Samsung TV'),('order-a','buds',2,19900,'ShopClass','Galaxy Buds')`); err != nil {
+		VALUES ('order-a','tv',1,32900,'Pantreg','Samsung TV'),('order-a','buds',2,19900,'Pantreg','Galaxy Buds')`); err != nil {
 		t.Fatal(err)
 	}
 

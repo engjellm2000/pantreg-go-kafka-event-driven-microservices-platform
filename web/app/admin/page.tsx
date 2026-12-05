@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { PageHeader, Skeleton, Stat } from "@/components/ui/primitives";
 import { Coupons, UserRoles } from "./admin-tools";
+import { ListingReview } from "./listing-review";
+import { ReviewModeration } from "./review-moderation";
 import styles from "./page.module.css";
 
 type Seller = { id: string; legalName: string; storeName: string; status: string };
@@ -165,7 +167,7 @@ export default function AdminPage() {
   return <main className="account-page">
     <section className={`${styles.shell} admin-shell`}>
       <PageHeader
-        eyebrow="ShopClass · Administrimi"
+        eyebrow="Pantreg · Administrimi"
         title="Paneli i administratorit"
         description="Rimbursimet, kthimet, shitësit, kuponët dhe rolet e stafit në një vend."
         actions={<Link className="outline-button" href="/admin/landing">Redakto faqen kryesore</Link>}
@@ -242,6 +244,8 @@ export default function AdminPage() {
         {!sellers.length && <p className="detail-empty">Nuk ka aplikime nga shitësit.</p>}
         </section>
 
+        <section className="admin-panel"><ListingReview /></section>
+        <section className="admin-panel"><ReviewModeration /></section>
         <section className="admin-panel"><Coupons /></section>
         <section className="admin-panel"><UserRoles /></section>
       </>}

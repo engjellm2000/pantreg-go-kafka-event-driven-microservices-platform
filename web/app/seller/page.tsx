@@ -2,6 +2,7 @@
 
 import { StockControl } from "./stock-control";
 import { SellerEarnings, SellerShipments } from "./seller-orders";
+import { SellerStatistics } from "./seller-statistics";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import type { StoreProduct } from "../cart-provider";
@@ -9,6 +10,7 @@ import { formatPrice } from "../format-price";
 import MerchantAvatar from "../merchant-avatar";
 import ProductArtwork from "../product-artwork";
 import { safeProductImageUrls } from "../product-images";
+import ListingPhotos from "./listing-photos";
 import { categorySegments, leafCategoryOptions } from "../category-tree";
 import styles from "./page.module.css";
 
@@ -53,6 +55,11 @@ function parseImageUrls(value: string) {
 
   const urls = new Set<string>();
   for (const entry of entries) {
+    // Photos uploaded here are served from our own /media address.
+    if (entry.startsWith("/media/") && safeProductImageUrls([entry]).length === 1) {
+      urls.add(entry);
+      continue;
+    }
     try {
       const url = new URL(entry);
       if (entry.length > 2048 || url.protocol !== "https:" || !url.hostname || url.username || url.password) {
@@ -93,29 +100,12 @@ export default function SellerPage() {
   const [submittingReviewId, setSubmittingReviewId] = useState("");
   const [editingListing, setEditingListing] = useState<SellerListing | null>(null);
   const [imageDraft, setImageDraft] = useState("");
-  const [imagePreviewStatus, setImagePreviewStatus] = useState<"checking" | "loaded" | "error">("checking");
+  // Photo descriptions (alt text) by photo address, so reordering and
+  // removing photos keeps each description with its photo.
+  const [altDraft, setAltDraft] = useState<Record<string, string>>({});
   const [listingNotice, setListingNotice] = useState("");
   const [error, setError] = useState("");
   const imageDraftEntries = imageDraft.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const previewImageUrls = safeProductImageUrls(imageDraftEntries);
-  const invalidImageCount = imageDraftEntries.filter((entry) => {
-    try {
-      const url = new URL(entry);
-      return entry.length > 2048 || url.protocol !== "https:" || !url.hostname || url.username || url.password;
-    } catch {
-      return true;
-    }
-  }).length;
-  const previewProduct: StoreProduct = {
-    id: "seller-listing-preview",
-    name: "Parapamje e produktit",
-    priceMinor: 0,
-    currency: "EUR",
-    merchantName: seller?.storeName ?? "",
-    merchantType: "PARTNER",
-    category: "Zgjedhje e veçantë",
-    imageUrls: previewImageUrls,
-  };
 
   const loadListings = useCallback(async (cursor = "", append = false) => {
     setListingsLoading(true);
@@ -285,6 +275,7 @@ export default function SellerPage() {
       currency: "EUR",
       category: String(form.get("category") ?? "").trim(),
       imageUrls,
+      imageAlts: imageUrls.map((url) => altDraft[url]?.trim() ?? ""),
     };
 
     try {
@@ -300,7 +291,7 @@ export default function SellerPage() {
       if (!response.ok) throw new Error(result.error ?? "Listimi nuk u ruajt.");
       setEditingListing(null);
       setImageDraft("");
-      setImagePreviewStatus("checking");
+      setAltDraft({});
       setListingNotice(editingListing
         ? "Ndryshimet u ruajtën dhe listimi u dërgua për shqyrtim."
         : "Listimi u ruajt si draft. Dërgoje për shqyrtim kur të jetë gati.");
@@ -330,7 +321,7 @@ export default function SellerPage() {
   }
 
   if (loading) return <main className="auth-page"><section className="account-loading">Po ngarkojmë…</section></main>;
-  if (!user) return <main className="auth-page"><section className="auth-card account-gate"><h1>Hyr për t’u bërë shitës</h1><p className="auth-lead">Procesi për bizneset nis me një llogari ShopClass, pastaj plotëson të dhënat e dyqanit dhe dërgon aplikimin për verifikim.</p><Link className="button auth-submit" href="/login?next=%2Fseller&amp;register=1">Krijo llogari për biznesin</Link><p className="auth-switch">Ke llogari? <Link href="/login?next=%2Fseller">Hyr dhe vazhdo aplikimin</Link></p></section></main>;
+  if (!user) return <main className="auth-page"><section className="auth-card account-gate"><h1>Hyr për t’u bërë shitës</h1><p className="auth-lead">Procesi për bizneset nis me një llogari Pantreg, pastaj plotëson të dhënat e dyqanit dhe dërgon aplikimin për verifikim.</p><Link className="button auth-submit" href="/login?next=%2Fseller&amp;register=1">Krijo llogari për biznesin</Link><p className="auth-switch">Ke llogari? <Link href="/login?next=%2Fseller">Hyr dhe vazhdo aplikimin</Link></p></section></main>;
 
   return <main className="seller-page">
     <section className="seller-shell">
@@ -345,7 +336,7 @@ export default function SellerPage() {
           <div><dt>Emri ligjor</dt><dd>{seller.legalName}</dd></div>
           <div><dt>ID e dyqanit</dt><dd>{seller.id}</dd></div>
         </dl>
-        {seller.status === "PENDING" && <p className="seller-note">Aplikimi është dërguar te ekipi i ShopClass. Do të njoftohesh pasi të përfundojë verifikimi.</p>}
+        {seller.status === "PENDING" && <p className="seller-note">Aplikimi është dërguar te ekipi i Pantreg. Do të njoftohesh pasi të përfundojë verifikimi.</p>}
         <form className="seller-profile-form" onSubmit={saveProfile} aria-busy={profileSubmitting}>
           <label htmlFor="seller-profile-image">Fotografia e profilit</label>
           <div className="seller-profile-image-edit">
@@ -377,7 +368,7 @@ export default function SellerPage() {
         <form onSubmit={apply} aria-busy={submitting}>
           <fieldset disabled={submitting}>
             <label>Emri ligjor i biznesit<input name="legalName" required maxLength={160} autoComplete="organization" /></label>
-            <label>Emri i dyqanit në ShopClass<input name="storeName" required maxLength={80} /></label>
+            <label>Emri i dyqanit në Pantreg<input name="storeName" required maxLength={80} /></label>
             <label>Numri fiskal / NUI<input name="taxNumber" required maxLength={40} /></label>
             <label>Adresa e biznesit<input name="businessAddress" required maxLength={300} autoComplete="street-address" /></label>
             <label>Emaili për porositë<input name="contactEmail" type="email" required maxLength={254} autoComplete="email" /></label>
@@ -391,6 +382,7 @@ export default function SellerPage() {
       </article>}
       {seller?.status === "APPROVED" && <SellerShipments />}
       {seller?.status === "APPROVED" && <SellerEarnings />}
+      {seller?.status === "APPROVED" && <SellerStatistics />}
       {seller?.status === "APPROVED" && <section className="seller-management" aria-labelledby="seller-listings-heading">
         <div className="seller-listings-heading">
           <div>
@@ -427,7 +419,7 @@ export default function SellerPage() {
                     <button className="button button-secondary" type="button" onClick={() => {
                       setEditingListing(listing);
                       setImageDraft(listing.imageUrls?.join("\n") ?? "");
-                      setImagePreviewStatus("checking");
+                      setAltDraft(Object.fromEntries((listing.imageUrls ?? []).map((url, index) => [url, listing.imageAlts?.[index] ?? ""])));
                     }}>Ndrysho</button>}
                   {(listing.listingStatus === "DRAFT" || listing.listingStatus === "REJECTED") &&
                     <button className="button" type="button" onClick={() => submitForReview(listing)} disabled={submittingReviewId === listing.id}>
@@ -444,7 +436,7 @@ export default function SellerPage() {
         </div>}
         {seller.status === "APPROVED" && <div className="seller-listing-form">
           <h3>{editingListing ? "Ndrysho listimin" : "Shto produkt"}</h3>
-          <p>Fotografitë shtohen me adresa publike HTTPS. Ngarkimi i skedarëve nuk ofrohet.</p>
+          <p>Ngarko fotografitë nga pajisja ose ngjit adresën HTTPS të një fotografie.</p>
           <form key={editingListing?.id ?? "new-listing"} onSubmit={saveListing} aria-busy={listingSubmitting}>
             <fieldset disabled={listingSubmitting}>
               <label>Emri i produktit<input name="name" required maxLength={160} defaultValue={editingListing?.name ?? ""} /></label>
@@ -478,36 +470,17 @@ export default function SellerPage() {
               </div>
               <span className="seller-field-help" id="seller-delivery-help">Opsionale; plotëso të dyja fushat. Afati shqyrtohet para publikimit dhe shfaqet si vlerësim, jo si garanci.</span>
               <label>Përshkrimi<textarea name="description" rows={3} maxLength={2000} defaultValue={editingListing?.description ?? ""} /></label>
-              <label>Adresa e fotografive<textarea name="imageUrls" rows={4} maxLength={24576} placeholder="https://example.com/foto-produkti.jpg" value={imageDraft} onChange={(event) => {
-                setImageDraft(event.currentTarget.value);
-                setImagePreviewStatus("checking");
-              }} aria-describedby="seller-image-help" /></label>
-              <span className="seller-field-help" id="seller-image-help">Një adresë HTTPS në çdo rresht, maksimumi 12. Lëri bosh për ilustrimin e kategorisë.</span>
-              {imageDraftEntries.length > 12 && <p className="seller-photo-error" role="alert">
-                Janë futur {imageDraftEntries.length} adresa. Mund të përdorësh maksimumi 12.
-              </p>}
-              {invalidImageCount > 0 && <p className="seller-photo-error" role="alert">
-                {invalidImageCount} {invalidImageCount === 1 ? "adresë nuk është" : "adresa nuk janë"} HTTPS të vlefshme.
-              </p>}
-              {previewImageUrls.length > 0 && <div className="seller-photo-preview">
-                <div className="seller-photo-preview-art">
-                  <ProductArtwork key={previewImageUrls[0]} product={previewProduct} onImageStatus={setImagePreviewStatus} />
-                </div>
-                <p>
-                  <strong>Parapamje e fotos kryesore</strong>
-                  <span>{previewImageUrls.length} {previewImageUrls.length === 1 ? "adresë" : "adresa"} HTTPS të vlefshme.</span>
-                  {imagePreviewStatus === "checking" && <span className="seller-photo-state checking" role="status">Po kontrollohet fotografia…</span>}
-                  {imagePreviewStatus === "loaded" && <span className="seller-photo-state loaded" role="status">Fotografia u ngarkua me sukses.</span>}
-                  {imagePreviewStatus === "error" && <span className="seller-photo-state error" role="alert">Fotografia nuk u hap. Kontrollo adresën HTTPS.</span>}
-                </p>
-              </div>}
+              <input type="hidden" name="imageUrls" value={imageDraft} />
+              <ListingPhotos photos={imageDraftEntries} disabled={listingSubmitting}
+                onChange={(photos) => setImageDraft(photos.join("\n"))}
+                alts={altDraft} onAltChange={(photo, alt) => setAltDraft((current) => ({ ...current, [photo]: alt }))} />
             </fieldset>
             <div className="seller-listing-form-actions">
               <button className="button" type="submit" disabled={listingSubmitting}>{listingSubmitting ? "Po ruhet…" : editingListing ? "Ruaj dhe dërgo për shqyrtim" : "Krijo draft"}</button>
               {editingListing && <button className="button button-secondary" type="button" onClick={() => {
                 setEditingListing(null);
                 setImageDraft("");
-                setImagePreviewStatus("checking");
+                setAltDraft({});
               }} disabled={listingSubmitting}>Anulo</button>}
             </div>
           </form>

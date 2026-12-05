@@ -31,6 +31,16 @@ export function returnStatusLabel(status: string) {
   } as Record<string, string>)[status] ?? status;
 }
 
+/** What happens next, for a request that already exists. */
+export function returnStatusHint(status: string) {
+  return ({
+    REQUESTED: "Ekipi ynë po e shqyrton kërkesën. Do të të njoftojmë me email kur të merret vendimi.",
+    APPROVED: "Kthimi u miratua. Ekipi ynë do të të kontaktojë për dërgimin e produktit.",
+    REJECTED: "Kërkesa nuk u miratua. Për pyetje, na shkruaj te support@shopclass.al.",
+    RECEIVED: "E morëm produktin e kthyer. Rimbursimi trajtohet veçmas nga ekipi ynë.",
+  } as Record<string, string>)[status] ?? "";
+}
+
 /** Fulfilment's error when the 14-day return window has passed. */
 export const returnWindowClosedError = "the return window has closed";
 

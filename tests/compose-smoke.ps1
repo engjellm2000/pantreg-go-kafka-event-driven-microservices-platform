@@ -242,6 +242,8 @@ $listing = InvokeJson -Method POST -Uri "$gateway/v1/products" -WebSession $sell
     sku = "e2e-$suffix"
     name = "E2E Product $suffix"
     priceMinor = 1200
+    imageUrls = @("https://cdn.example.com/front.jpg", "https://cdn.example.com/back.jpg")
+    imageAlts = @("  Front   view ", "")
     currency = "EUR"
     category = "Test"
     merchantId = "attacker-controlled"
@@ -270,6 +272,17 @@ $published = WaitFor -Failure "Approved listing did not appear in Catalog" -Acti
     $items | Where-Object { $_.id -eq $listing.id } | Select-Object -First 1
 }
 if ($published.listingStatus -ne "PUBLISHED") { throw "Listing did not enter PUBLISHED state" }
+# Photo descriptions (alt text) line up with the photos; blank ones stay "".
+$detail = InvokeJson -Method GET -Uri "$gateway/v1/products/$($listing.id)" -WebSession $anonymousSession
+if ($detail.imageAlts.Count -ne 2 -or $detail.imageAlts[0] -ne "Front view" -or $detail.imageAlts[1] -ne "") {
+    throw "Photo descriptions were not stored in photo order: $($detail.imageAlts -join '|')"
+}
+AssertHttpStatus -ExpectedStatus 400 -Failure "A photo description over 150 characters should be refused" -Action {
+    InvokeJson -Method POST -Uri "$gateway/v1/products" -WebSession $sellerSession -Body @{
+        sku = "alt-$suffix"; name = "Alt"; priceMinor = 900; currency = "EUR"; category = "Test"
+        imageUrls = @("https://cdn.example.com/a.jpg"); imageAlts = @("x" * 151)
+    }
+}
 $firstPage = @(InvokeJson -Method GET -Uri "$gateway/v1/products?limit=1&offset=0" -WebSession $anonymousSession)
 $secondPage = @(InvokeJson -Method GET -Uri "$gateway/v1/products?limit=1&offset=1" -WebSession $anonymousSession)
 if ($firstPage.Count -ne 1 -or $secondPage.Count -ne 1 -or $firstPage[0].id -eq $secondPage[0].id) {

@@ -1,0 +1,99 @@
+/* Seller portal (/seller). */
+@layer base, components, ui, utilities;
+
+@layer components {
+  .seller-shell {
+    margin-inline: auto;
+    max-width: 64rem;
+  }
+  :where(.seller-shell > :not(:last-child)) {
+    margin-block-start: 0;
+    margin-block-end: 1.5rem;
+  }
+  .seller-application {
+    margin-inline: auto;
+    max-width: 42rem;
+  }
+  @media (width >= 40rem) {
+    .seller-application {
+      padding: 2rem;
+    }
+  }
+  .seller-application > p,
+  .seller-listing-form > p {
+    margin-top: 0.25rem;
+    margin-bottom: 1.25rem;
+    font-size: 14px;
+    color: var(--color-muted);
+  }
+  .seller-profile-form {
+    margin-top: 1.25rem;
+    border-top-style: solid;
+    border-top-width: 1px;
+    border-color: var(--color-line);
+    padding-top: 1.25rem;
+  }
+  .seller-note {
+    font-size: 13.5px;
+    color: var(--color-muted);
+  }
+  .seller-listings {
+    display: grid;
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  .seller-listing {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+  .seller-listing-art,
+  .seller-photo-preview-art {
+    position: relative;
+    width: 5rem;
+    height: 5rem;
+    flex-shrink: 0;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    border-style: solid;
+    border-width: 1px;
+    border-color: var(--color-line);
+    background-color: var(--color-white);
+  }
+  .seller-listing-details {
+    min-width: 0px;
+    flex: 1;
+    font-size: 13.5px;
+    color: var(--color-ink-soft);
+  }
+  .seller-listing-details h3 {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+  .seller-photo-preview {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .seller-refresh,
+  .seller-more-listings {
+    margin-top: 0.75rem;
+  }
+  .seller-stock-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem;
+  }
+  .seller-stock-form input {
+    width: 7rem !important;
+  }
+  .seller-profile-image-edit {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+  }
+}

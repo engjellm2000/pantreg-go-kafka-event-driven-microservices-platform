@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BellRing, CheckCircle2, Info, XCircle } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/primitives";
 import CartButton from "./cart-button";
+import MobileBuyBar from "./mobile-buy-bar";
 import type { StoreProduct } from "./cart-provider";
 import styles from "./product-availability.module.css";
 
@@ -24,6 +25,7 @@ export default function ProductAvailability({
   const [loginRequired, setLoginRequired] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const buyButton = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (previewMode) return;
@@ -50,7 +52,7 @@ export default function ProductAvailability({
       const response = await fetch("/api/stock-alerts", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ productId: product.id }),
+        body: JSON.stringify({ productId: product.id, productName: product.name }),
       });
       const result = await response.json() as { error?: string; status?: string };
       if (response.status === 401) {
@@ -122,7 +124,10 @@ export default function ProductAvailability({
           </p>
         )}
         {message && <p className={styles.success} role="status">{message}</p>}
-        <CartButton product={product} compact disabled={previewMode} size="lg" />
+        <div ref={buyButton}>
+          <CartButton product={product} compact disabled={previewMode} size="lg" />
+        </div>
+        {!previewMode && <MobileBuyBar product={product} target={buyButton} />}
         {availability === "untracked" && (
           <section className={styles.alertBox} aria-label="Njoftim për disponueshmërinë">
             <p className={styles.alertText}>Njoftohu me emailin tënd të verifikuar kur produkti të jetë i disponueshëm.</p>

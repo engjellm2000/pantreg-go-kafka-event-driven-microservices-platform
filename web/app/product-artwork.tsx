@@ -1,7 +1,4 @@
-"use client";
-
-import Image from "next/image";
-import { memo, useState } from "react";
+import { getImageProps } from "next/image";
 import { ImageOff } from "@/components/icons";
 import type { StoreProduct } from "./cart-provider";
 import { safeProductImageUrls } from "./product-images";
@@ -9,48 +6,53 @@ import styles from "./product-artwork.module.css";
 
 /**
  * Product image on a white tile (object-contain, so packshots are never cropped).
- * Falls back to a neutral placeholder when the listing has no usable image.
  * Callers size the wrapper; this fills it.
+ *
+ * Plain HTML, not a client component: a page of product cards needs no React
+ * work to show its images. The placeholder sits underneath; when an image
+ * fails to load, the page-wide listener in imageFailureScript marks it and CSS
+ * hides it, uncovering the placeholder.
  */
-function ProductArtwork({
+export default function ProductArtwork({
   product,
   large = false,
   illustrativeOnly = false,
-  onImageStatus,
+  eager = false,
 }: {
   product: StoreProduct;
   large?: boolean;
   illustrativeOnly?: boolean;
-  onImageStatus?: (status: "loaded" | "error") => void;
+  /** First cards of a results grid: fetched right away, ahead of other images. */
+  eager?: boolean;
 }) {
   const imageUrl = illustrativeOnly ? undefined : safeProductImageUrls(product.imageUrls)[0];
-  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
+  const image = imageUrl ? getImageProps({
+    src: imageUrl,
+    alt: "",
+    fill: true,
+    sizes: large ? "(max-width: 640px) 100vw, 55vw" : "(max-width: 640px) 48vw, 280px",
+    loading: eager ? "eager" : "lazy",
+    fetchPriority: eager ? "high" : undefined,
+  }).props : null;
 
   return (
     <div className={styles.artwork} aria-hidden="true">
-      {imageUrl && failedImageUrl !== imageUrl ? (
-        <Image
-          className={large ? styles.imageLarge : styles.imageSmall}
-          src={imageUrl}
-          alt=""
-          fill
-          sizes={large ? "(max-width: 640px) 100vw, 55vw" : "(max-width: 640px) 48vw, 280px"}
-          unoptimized
-          loading="lazy"
-          onLoad={() => onImageStatus?.("loaded")}
-          onError={() => {
-            setFailedImageUrl(imageUrl);
-            onImageStatus?.("error");
-          }}
-        />
-      ) : (
-        <div className={styles.placeholder}>
-          <ImageOff className={large ? styles.placeholderIconLarge : styles.placeholderIconSmall} strokeWidth={1.5} />
-          {large && <span className={styles.placeholderText}>Pa fotografi</span>}
-        </div>
+      <div className={styles.placeholder}>
+        <ImageOff className={large ? styles.placeholderIconLarge : styles.placeholderIconSmall} strokeWidth={1.5} />
+        {large && <span className={styles.placeholderText}>Pa fotografi</span>}
+      </div>
+      {image && (
+        // eslint-disable-next-line @next/next/no-img-element -- getImageProps gives the optimized srcset
+        <img {...image} alt="" data-artwork="" className={large ? styles.imageLarge : styles.imageSmall} />
       )}
     </div>
   );
 }
 
-export default memo(ProductArtwork);
+/**
+ * Inline script for the root layout: one capture listener that marks failed
+ * product images (data-failed), so ProductArtwork needs no per-image handler.
+ * It runs before any image can fail; error events don't bubble, hence capture.
+ */
+export const imageFailureScript =
+  `document.addEventListener("error",function(e){var t=e.target;if(t&&t.tagName==="IMG"&&t.hasAttribute("data-artwork"))t.setAttribute("data-failed","")},true);`;

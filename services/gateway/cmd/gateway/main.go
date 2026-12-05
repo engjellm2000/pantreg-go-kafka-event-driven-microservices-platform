@@ -26,7 +26,22 @@ import (
 )
 
 const maxGatewayBodyBytes = 1 << 20
+
+// Photo uploads (already resized WebP) may be larger than other requests:
+// sellers' product photos and buyers' review photos.
+const maxPhotoUploadBytes = 4 << 20
+
+func gatewayBodyLimit(path string) int64 {
+	if path == "/v1/seller/media" || path == "/v1/reviews/media" {
+		return maxPhotoUploadBytes
+	}
+	return maxGatewayBodyBytes
+}
+
 const gatewayRateWindow = time.Minute
+
+// interactionRateLimit caps product view and add-to-cart signals per client a minute.
+const interactionRateLimit = 60
 
 var guestCheckoutKeyPattern = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
@@ -145,10 +160,14 @@ func main() {
 		{"/v1/quotes", "http://pricing:8089"},
 		{"/v1/auth", "http://identity:8090"},
 		{"/v1/seller/products", "http://catalog:8081"},
+		{"/v1/seller/media", "http://catalog:8081"},
+		{"/v1/media", "http://catalog:8081"},
 		{"/v1/seller/shipments", "http://fulfilment:8094"},
 		{"/v1/seller/earnings", "http://settlements:8098"},
+		{"/v1/seller/analytics", "http://analytics:8087"},
 		{"/v1/admin/shipments", "http://fulfilment:8094"},
 		{"/v1/admin/coupons", "http://pricing:8089"},
+		{"/v1/coupons", "http://pricing:8089"},
 		{"/v1/admin/users", "http://identity:8090"},
 		{"/v1/seller", "http://sellers:8093"},
 		{"/v1/admin/sellers", "http://sellers:8093"},
@@ -296,11 +315,11 @@ func main() {
 			}
 		}
 		if gatewayRequestMayHaveBody(r.Method) {
-			r.Body = http.MaxBytesReader(w, r.Body, maxGatewayBodyBytes)
+			r.Body = http.MaxBytesReader(w, r.Body, gatewayBodyLimit(r.URL.Path))
 			body, err := io.ReadAll(r.Body)
 			if err != nil {
 				if _, ok := err.(*http.MaxBytesError); ok {
-					httpx.Error(w, http.StatusRequestEntityTooLarge, "request body exceeds 1 MiB")
+					httpx.Error(w, http.StatusRequestEntityTooLarge, "request body is too large")
 					return
 				}
 				httpx.Error(w, 400, "could not read request body")
@@ -394,11 +413,15 @@ func gatewayRateLimitScope(r *http.Request) (scope string, limit int, limited bo
 		return "", 0, false
 	}
 	switch r.URL.Path {
-	case "/v1/auth/login", "/v1/auth/register", "/v1/auth/verify-email", "/v1/auth/verify-email/resend",
+	case "/v1/auth/login", "/v1/auth/lookup", "/v1/auth/register", "/v1/auth/verify-email", "/v1/auth/verify-email/resend",
 		"/v1/auth/password/forgot", "/v1/auth/password/reset", "/v1/auth/mfa/enable", "/v1/auth/mfa/disable":
 		return "auth", 0, true
 	case "/v1/quotes", "/v1/checkouts":
 		return "checkout", 0, true
+	case "/v1/analytics/interactions":
+		// Public view and add-to-cart counters for seller statistics; the
+		// storefront sends each at most once per session and product.
+		return "interactions", interactionRateLimit, true
 	default:
 		if strings.HasPrefix(r.URL.Path, "/v1/payments/") && strings.HasSuffix(r.URL.Path, "/raiffeisen-session") {
 			return "checkout", 0, true
@@ -607,10 +630,21 @@ type introspectedPrincipal struct {
 	Email         string `json:"email"`
 }
 
+// emailRoutes are the only routes that receive the customer's verified email:
+// each sends that customer emails they asked for (stock alerts, price drops on
+// saved products, the reminder for a saved cart).
+var emailRoutes = []string{"/v1/stock-alerts", "/v1/wishlists", "/v1/carts/saved"}
+
 func setVerifiedCustomerEmail(r *http.Request, email string) {
 	r.Header.Del("X-Customer-Email")
-	if (r.URL.Path == "/v1/stock-alerts" || strings.HasPrefix(r.URL.Path, "/v1/stock-alerts/")) && email != "" {
-		r.Header.Set("X-Customer-Email", email)
+	if email == "" {
+		return
+	}
+	for _, route := range emailRoutes {
+		if r.URL.Path == route || strings.HasPrefix(r.URL.Path, route+"/") {
+			r.Header.Set("X-Customer-Email", email)
+			return
+		}
 	}
 }
 

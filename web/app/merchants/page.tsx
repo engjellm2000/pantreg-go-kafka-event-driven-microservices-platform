@@ -10,7 +10,7 @@ import styles from "./page.module.css";
 
 export const metadata: Metadata = {
   title: "Dyqanet",
-  description: "Njihu me dyqanet e miratuara në ShopClass dhe shfleto produktet e secilit.",
+  description: "Njihu me dyqanet e miratuara në Pantreg dhe shfleto produktet e secilit.",
 };
 
 export default async function MerchantsPage() {
@@ -28,7 +28,7 @@ export default async function MerchantsPage() {
       </nav>
       <section className={styles.header} aria-labelledby="merchant-directory-title">
         <div>
-          <h1 id="merchant-directory-title" className={styles.title}>Dyqanet në ShopClass</h1>
+          <h1 id="merchant-directory-title" className={styles.title}>Dyqanet në Pantreg</h1>
           <p className={styles.intro}>
             Çdo dyqan partner shqyrtohet dhe miratohet nga ekipi ynë para se të shesë. Hap një dyqan për të parë listimet e tij.
           </p>

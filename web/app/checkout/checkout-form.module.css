@@ -76,15 +76,6 @@
     border-color: var(--color-line-strong);
   }
 }
-.optionDisabled {
-  cursor: not-allowed;
-  opacity: 60%;
-}
-@media (hover: hover) {
-  .optionDisabled:hover {
-    border-color: var(--color-line);
-  }
-}
 .radio {
   margin-top: 0.25rem;
   width: 1rem;
@@ -530,6 +521,21 @@
   font-family: var(--font-mono);
   font-size: 14px;
   text-transform: uppercase;
+}
+.couponSuggestion {
+  margin-top: 0.5rem;
+  border-radius: var(--radius-md);
+  background-color: var(--color-cta-50);
+  padding: 0.5rem 0.75rem;
+  font-size: 13px;
+  color: var(--color-deal-ink);
+}
+.couponSuggestionApply {
+  margin-top: 0.25rem;
+  display: block;
+  font-weight: 600;
+  text-decoration-line: underline;
+  text-underline-offset: 3px;
 }
 .couponApplied {
   margin-top: 0.5rem;

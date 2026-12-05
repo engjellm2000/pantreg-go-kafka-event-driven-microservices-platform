@@ -54,7 +54,11 @@ func main() {
 		log.Fatal(err)
 	}
 	app := &cartApp{db: db}
-	go relay(ctx, db, strings.Split(requiredEnv("KAFKA_BOOTSTRAP_SERVERS"), ","))
+	brokers := strings.Split(requiredEnv("KAFKA_BOOTSTRAP_SERVERS"), ",")
+	go relay(ctx, db, brokers)
+	go app.watchPrices(ctx, brokers)
+	go app.remindAbandonedCarts(ctx)
+	go app.watchPreferences(ctx, brokers)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", app.health)
 	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, r *http.Request) { httpx.JSON(w, 200, map[string]string{"status": "ok"}) })
@@ -62,6 +66,7 @@ func main() {
 	mux.HandleFunc("POST /v1/carts", app.create)
 	mux.HandleFunc("GET /v1/carts/{id}", app.get)
 	mux.HandleFunc("PUT /v1/carts/{id}/lines", app.upsertLine)
+	mux.HandleFunc("PUT /v1/carts/saved", app.saveCart)
 	mux.HandleFunc("GET /v1/wishlists", app.getWishlist)
 	mux.HandleFunc("POST /v1/wishlists", app.addWishlistItems)
 	mux.HandleFunc("PUT /v1/wishlists/{productId}", app.addWishlistItem)
@@ -291,7 +296,7 @@ func (a *cartApp) addWishlistItems(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "wishlist accepts up to 100 valid product IDs")
 		return
 	}
-	if err := a.insertWishlistItems(r.Context(), customerID, productIDs); err != nil {
+	if err := a.insertWishlistItems(r.Context(), customerID, verifiedEmail(r.Header.Get("X-Customer-Email")), productIDs); err != nil {
 		if err == errWishlistLimit {
 			httpx.Error(w, http.StatusConflict, "wishlist can contain at most 100 products")
 			return
@@ -313,7 +318,7 @@ func (a *cartApp) addWishlistItem(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "valid product ID is required")
 		return
 	}
-	if err := a.insertWishlistItems(r.Context(), customerID, productIDs); err != nil {
+	if err := a.insertWishlistItems(r.Context(), customerID, verifiedEmail(r.Header.Get("X-Customer-Email")), productIDs); err != nil {
 		if err == errWishlistLimit {
 			httpx.Error(w, http.StatusConflict, "wishlist can contain at most 100 products")
 			return
@@ -326,7 +331,10 @@ func (a *cartApp) addWishlistItem(w http.ResponseWriter, r *http.Request) {
 
 var errWishlistLimit = errors.New("wishlist item limit reached")
 
-func (a *cartApp) insertWishlistItems(ctx context.Context, customerID string, productIDs []string) error {
+// insertWishlistItems saves products for a customer. email (the verified
+// address, or "") and the product's current price are what price-drop
+// emails use; re-saving refreshes the email but keeps the reference price.
+func (a *cartApp) insertWishlistItems(ctx context.Context, customerID, email string, productIDs []string) error {
 	tx, err := a.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -353,7 +361,11 @@ func (a *cartApp) insertWishlistItems(ctx context.Context, customerID string, pr
 		return errWishlistLimit
 	}
 	for _, productID := range productIDs {
-		if _, err := tx.Exec(ctx, "INSERT INTO wishlist_items(customer_id,product_id) VALUES($1,$2) ON CONFLICT DO NOTHING", customerID, productID); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO wishlist_items(customer_id,product_id,recipient_email,reference_price_minor,reference_currency)
+			SELECT $1,$2,$3,p.price_minor,p.currency FROM (SELECT 1) AS one LEFT JOIN product_prices p ON p.product_id=$2
+			ON CONFLICT (customer_id,product_id) DO UPDATE SET recipient_email=CASE
+				WHEN EXCLUDED.recipient_email<>'' THEN EXCLUDED.recipient_email ELSE wishlist_items.recipient_email END`,
+			customerID, productID, email); err != nil {
 			return err
 		}
 	}

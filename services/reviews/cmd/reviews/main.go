@@ -23,6 +23,7 @@ import (
 	"github.com/shopclass/commerce/platform/ids"
 	"github.com/shopclass/commerce/platform/migrate"
 	"github.com/shopclass/commerce/platform/principal"
+	"github.com/shopclass/commerce/platform/s3"
 )
 
 //go:embed migrations/*.sql
@@ -32,6 +33,8 @@ type reviewRequest struct {
 	ProductID string `json:"productId"`
 	Rating    int    `json:"rating"`
 	Body      string `json:"body"`
+	// Photos are URLs returned by POST /v1/reviews/media, in display order.
+	Photos []string `json:"photos"`
 }
 
 type moderationRequest struct {
@@ -39,11 +42,13 @@ type moderationRequest struct {
 }
 
 type review struct {
-	ID        string `json:"id"`
-	ProductID string `json:"productId"`
-	Rating    int    `json:"rating"`
-	Body      string `json:"body"`
-	Status    string `json:"status"`
+	ID        string     `json:"id"`
+	ProductID string     `json:"productId"`
+	Rating    int        `json:"rating"`
+	Body      string     `json:"body"`
+	Status    string     `json:"status"`
+	Photos    []string   `json:"photos,omitempty"`
+	CreatedAt *time.Time `json:"createdAt,omitempty"`
 }
 
 type customerReview struct {
@@ -55,7 +60,10 @@ type customerReview struct {
 	Status    string `json:"status"`
 }
 
-type service struct{ db *pgxpool.Pool }
+type service struct {
+	db    *pgxpool.Pool
+	media mediaStore // nil when S3_ENDPOINT is not set: photo uploads are refused
+}
 
 func main() {
 	httpx.RefuseDevelopmentSecrets()
@@ -67,6 +75,15 @@ func main() {
 		log.Fatal(err)
 	}
 	s := &service{db: db}
+	if os.Getenv("S3_ENDPOINT") != "" {
+		store, err := s3.FromEnv()
+		if err != nil {
+			log.Fatal(err)
+		}
+		s.media = store
+		go ensurePhotoBucket(ctx, store)
+		go s.deleteUnattachedPhotosDaily(ctx)
+	}
 	brokers := strings.Split(required("KAFKA_BOOTSTRAP_SERVERS"), ",")
 	go relay(ctx, db, brokers)
 	go consumeOrders(ctx, s, brokers)
@@ -80,6 +97,9 @@ func main() {
 	mux.HandleFunc("GET /v1/reviews/summary", s.summary)
 	mux.HandleFunc("GET /v1/reviews/mine", s.listMine)
 	mux.HandleFunc("POST /v1/reviews", s.submit)
+	mux.HandleFunc("POST /v1/reviews/media", s.uploadPhoto)
+	mux.HandleFunc("GET /v1/reviews/media/{name}", s.servePhoto)
+	mux.HandleFunc("GET /v1/admin/reviews", s.pending)
 	mux.HandleFunc("PATCH /v1/admin/reviews/{id}", s.moderate)
 	if err := httpx.Serve(ctx, httpx.NewServer(":8096", httpx.Correlation(principal.Protect(httpx.WithPoolAndOutboxMetrics(mux, os.Getenv("METRICS_TOKEN"), db))))); err != nil {
 		log.Fatal(err)
@@ -135,6 +155,60 @@ func (s *service) list(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		results = append(results, result)
+	}
+	rows.Close()
+	if err := withPhotos(r.Context(), s, results); err != nil {
+		httpx.Error(w, 500, "could not read review photos")
+		return
+	}
+	httpx.JSON(w, 200, map[string]any{"items": results, "count": len(results)})
+}
+
+// withPhotos fills in each review's photos.
+func withPhotos(ctx context.Context, s *service, reviews []review) error {
+	reviewIDs := make([]string, len(reviews))
+	for i := range reviews {
+		reviewIDs[i] = reviews[i].ID
+	}
+	photos, err := photosOf(ctx, s.db, reviewIDs)
+	if err != nil {
+		return err
+	}
+	for i := range reviews {
+		reviews[i].Photos = photos[reviews[i].ID]
+	}
+	return nil
+}
+
+// pending lists reviews waiting for moderation, oldest first, with their
+// photos, so an administrator sees exactly what approving would publish.
+func (s *service) pending(w http.ResponseWriter, r *http.Request) {
+	if role := r.Header.Get("X-Principal-Role"); !httpx.IsPlatformAdmin(role) {
+		httpx.Error(w, 403, "administrator role is required")
+		return
+	}
+	rows, err := s.db.Query(r.Context(), `SELECT id,product_id,rating,body,status,created_at FROM reviews
+		WHERE status='PENDING' ORDER BY created_at, id LIMIT 100`)
+	if err != nil {
+		httpx.Error(w, 503, "could not read reviews")
+		return
+	}
+	defer rows.Close()
+	results := []review{}
+	for rows.Next() {
+		var result review
+		var created time.Time
+		if rows.Scan(&result.ID, &result.ProductID, &result.Rating, &result.Body, &result.Status, &created) != nil {
+			httpx.Error(w, 503, "could not decode review")
+			return
+		}
+		result.CreatedAt = &created
+		results = append(results, result)
+	}
+	rows.Close()
+	if err := withPhotos(r.Context(), s, results); err != nil {
+		httpx.Error(w, 503, "could not read review photos")
+		return
 	}
 	httpx.JSON(w, 200, map[string]any{"items": results, "count": len(results)})
 }
@@ -254,6 +328,10 @@ func (s *service) submit(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "valid product, rating and review body are required")
 		return
 	}
+	if !validPhotoList(req.Photos) {
+		httpx.Error(w, 400, "photos must be up to 4 different photos uploaded for this review")
+		return
+	}
 	req.ProductID = strings.TrimSpace(req.ProductID)
 	req.Body = strings.TrimSpace(req.Body)
 	var purchased bool
@@ -281,6 +359,14 @@ func (s *service) submit(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 409, "a review already exists for this product")
 		return
 	}
+	if err = attachPhotos(r.Context(), tx, id, customerID, req.ProductID, req.Photos); err != nil {
+		if errors.Is(err, errInvalidPhoto) {
+			httpx.Error(w, 400, "a photo was not uploaded by you for this product, or is already used")
+		} else {
+			httpx.Error(w, 500, "could not attach review photos")
+		}
+		return
+	}
 	event := contracts.NewEvent(r.Context(), contracts.ReviewSubmitted, "reviews", "review", id,
 		httpx.CorrelationID(r), "", contracts.ReviewData{
 			ReviewID: id, ProductID: req.ProductID, CustomerID: customerID,
@@ -297,7 +383,7 @@ func (s *service) submit(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 500, "could not commit review")
 		return
 	}
-	httpx.JSON(w, 201, review{ID: id, ProductID: req.ProductID, Rating: req.Rating, Body: req.Body, Status: "PENDING"})
+	httpx.JSON(w, 201, review{ID: id, ProductID: req.ProductID, Rating: req.Rating, Body: req.Body, Status: "PENDING", Photos: req.Photos})
 }
 
 func validReviewRequest(req reviewRequest) bool {

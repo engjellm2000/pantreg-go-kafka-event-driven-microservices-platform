@@ -1010,7 +1010,7 @@ func consumeCheckouts(ctx context.Context, a *app, brokers []string) {
 			}
 			if line.MerchantID == "" {
 				line.MerchantID = "shopclass"
-				line.MerchantName = "ShopClass"
+				line.MerchantName = "Pantreg"
 				line.MerchantType = "OWN"
 			}
 			if _, err = tx.Exec(ctx, "INSERT INTO order_lines(order_id,product_id,quantity,unit_price_minor,merchant_id,merchant_name,merchant_type,vat_rate_bps,vat_minor,discount_minor,product_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)", orderID, line.ProductID, line.Quantity, line.UnitPriceMinor, line.MerchantID, line.MerchantName, line.MerchantType, line.VATRateBps, line.VATMinor, line.DiscountMinor, line.Name); err != nil {

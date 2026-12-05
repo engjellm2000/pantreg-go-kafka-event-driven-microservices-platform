@@ -838,6 +838,8 @@ The storefront's styling is now plain CSS. The only runtime dependencies are `ne
 
 **CSS size (gzip, per page):** 22.6 KB, up from 14.9 KB. Plain CSS repeats declarations that utility classes shared. Every page still loads its CSS in one go, from 2 to 4 files.
 
+*Update, 4 December:* 16.3 KB on average (12.4 KB on sign-in, 20.2 KB on a product page). Turbopack's default chunking merged every route's CSS into what each page loaded; `experimental.cssChunking: "graph"` groups it per route instead (5 to 8 files per page). The account, seller, admin and sign-in classes moved out of the global `components.css` into stylesheets their routes import, and 20 rules no markup used were deleted. The graph build matched the previous build pixel for pixel on all 26 pages.
+
 **Tests:** typecheck, lint, 27 web unit tests, the production build and all 30 E2E steps pass.
 
 ## How to rerun
@@ -847,6 +849,7 @@ go test ./...
 cd web; npm test; npm run lint; npm run build; npm run test:e2e
 powershell -File tests\compose-smoke.ps1
 powershell -File tests\visual-diff.ps1            # after -SetBaseline on the build to compare against
+cd web; node scripts/perf.mjs                      # page speed on a throttled phone (slow 4G, CPU x4)
 go run ./tests/load -scenario all -duration 60s -concurrency 32 -customers 120
 python tests/load/stages.py 3
 go run ./tests/load -scenario checkout -duration 60s -customers 400

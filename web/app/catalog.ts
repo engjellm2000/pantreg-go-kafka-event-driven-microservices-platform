@@ -1,5 +1,5 @@
 import type { StoreProduct } from "./cart-provider";
-import { safeProductImageUrls } from "./product-images";
+import { safeProductPhotos } from "./product-images";
 
 export const featuredProducts: StoreProduct[] = [
   {
@@ -73,7 +73,7 @@ export const featuredProducts: StoreProduct[] = [
     sourceUrl: "https://www.apple.com/ie/macbook-neo/",
     priceMinor: 79900,
     currency: "EUR",
-    merchantName: "ShopClass",
+    merchantName: "Pantreg",
     merchantType: "OWN",
     category: "Teknologji > Kompjuterë > Laptopë",
     imageUrls: ["https://www.apple.com/v/macbook-neo/b/images/meta/macbook_neo__f2p1f7yafjyy_og.png?202608070402"],
@@ -124,12 +124,21 @@ function isStoreProduct(product: unknown): product is StoreProduct {
   );
 }
 
+/** Usable photos and, when the seller described any, their descriptions in the same order. */
+function photoFields(product: StoreProduct): Pick<StoreProduct, "imageUrls" | "imageAlts"> {
+  const photos = safeProductPhotos(product.imageUrls, product.imageAlts);
+  return {
+    imageUrls: photos.map((photo) => photo.url),
+    imageAlts: photos.some((photo) => photo.alt) ? photos.map((photo) => photo.alt) : undefined,
+  };
+}
+
 function normalizeProduct(product: StoreProduct): StoreProduct {
   return {
     ...product,
     merchantName: product.merchantName || "Partner",
     category: product.category || "Zgjedhje e veçantë",
-    imageUrls: safeProductImageUrls(product.imageUrls),
+    ...photoFields(product),
   };
 }
 

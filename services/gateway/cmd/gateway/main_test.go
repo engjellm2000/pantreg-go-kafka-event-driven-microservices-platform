@@ -255,6 +255,7 @@ func TestGatewayRateLimitScope(t *testing.T) {
 		want      bool
 	}{
 		{method: http.MethodPost, path: "/v1/auth/login", wantScope: "auth", want: true},
+		{method: http.MethodPost, path: "/v1/auth/lookup", wantScope: "auth", want: true},
 		{method: http.MethodPost, path: "/v1/auth/register", wantScope: "auth", want: true},
 		{method: http.MethodGet, path: "/v1/auth/oauth/google/start", wantScope: "auth", want: true},
 		{method: http.MethodGet, path: "/v1/auth/oauth/apple/callback", wantScope: "auth", want: true},
@@ -349,7 +350,7 @@ func TestGuestCheckoutCustomerIDRejectsInvalidOrUnrelatedRequests(t *testing.T) 
 	}
 }
 
-func TestVerifiedCustomerEmailIsScopedToStockAlerts(t *testing.T) {
+func TestVerifiedCustomerEmailIsScopedToEmailRoutes(t *testing.T) {
 	tests := []struct {
 		path string
 		want string
@@ -359,6 +360,11 @@ func TestVerifiedCustomerEmailIsScopedToStockAlerts(t *testing.T) {
 		{path: "/v1/stock/product-1"},
 		{path: "/v1/products/product-1"},
 		{path: "/v1/stock-alerts-extra"},
+		{path: "/v1/wishlists", want: "verified@example.com"},
+		{path: "/v1/wishlists/product-1", want: "verified@example.com"},
+		{path: "/v1/carts/saved", want: "verified@example.com"},
+		{path: "/v1/carts/cart-1"},
+		{path: "/v1/carts/savedx"},
 	}
 	for _, test := range tests {
 		t.Run(test.path, func(t *testing.T) {
@@ -507,5 +513,19 @@ func TestCheckoutUsesSlowUpstreamBudget(t *testing.T) {
 		if got := slowUpstreamRoute(prefix); got != want {
 			t.Errorf("slowUpstreamRoute(%q) = %v, want %v", prefix, got, want)
 		}
+	}
+}
+
+func TestPhotoUploadsGetALargerBodyLimit(t *testing.T) {
+	if gatewayBodyLimit("/v1/seller/media") != 4<<20 || gatewayBodyLimit("/v1/reviews/media") != 4<<20 ||
+		gatewayBodyLimit("/v1/products") != 1<<20 || gatewayBodyLimit("/v1/seller/media/x") != 1<<20 || gatewayBodyLimit("/v1/reviews") != 1<<20 {
+		t.Fatal("only photo uploads may send up to 4 MiB")
+	}
+}
+
+func TestProductInteractionsAreRateLimited(t *testing.T) {
+	request := httptest.NewRequest(http.MethodPost, "/v1/analytics/interactions", nil)
+	if scope, limit, limited := gatewayRateLimitScope(request); !limited || scope != "interactions" || limit != interactionRateLimit {
+		t.Fatalf("gatewayRateLimitScope = %q, %d, %v; want interactions limited to %d", scope, limit, limited, interactionRateLimit)
 	}
 }

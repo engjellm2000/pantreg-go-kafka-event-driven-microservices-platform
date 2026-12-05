@@ -46,6 +46,36 @@
   font-size: 13.5px;
   color: var(--color-muted);
 }
+.emptyCompact {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-line);
+  background-color: var(--color-surface);
+  padding: 0.875rem 1rem;
+}
+.emptyCompactIcon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  color: var(--color-muted);
+}
+.emptyCompactText {
+  flex: 1;
+  min-width: 14rem;
+  font-size: 14px;
+  color: var(--color-ink-soft);
+}
+.emptyCompactLink {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-brand-700);
+  text-decoration-line: underline;
+  text-underline-offset: 3px;
+}
 .layout {
   margin-top: 1.25rem;
   display: grid;

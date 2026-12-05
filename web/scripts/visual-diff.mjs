@@ -21,7 +21,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { launchChrome, sleep } from "./cdp.mjs";
-import { signIn } from "./shots-auth.mjs";
+import { cleanUp, signIn } from "./shots-auth.mjs";
 
 const outDir = resolve(process.argv[2] ?? "visual-diff");
 const baseline = (process.env.VISUAL_BASELINE ?? "http://127.0.0.1:3001").replace(/\/$/, "");
@@ -71,7 +71,7 @@ await send("Page.addScriptToEvaluateOnNewDocument", { source: freeze });
 
 // Session cookies ignore the port, so one sign-in covers both builds. The
 // cart lives in each origin's localStorage: put the same product in both.
-if (signInMode !== "0") await signIn({ evaluate, go }, candidate, signInMode);
+const signedIn = signInMode !== "0" ? await signIn({ evaluate, go }, candidate, signInMode) : {};
 for (const origin of [baseline, candidate]) {
   await go(`${origin}${product}`);
   await sleep(1500);
@@ -138,39 +138,45 @@ const withTimeout = (ms, work) => Promise.race([
 ]);
 
 const rows = [];
-for (const viewport of viewports) {
-  await send("Emulation.setDeviceMetricsOverride", {
-    width: viewport.width, height: viewport.height, deviceScaleFactor: viewport.scale, mobile: viewport.mobile,
-  });
-  await send("Emulation.setTouchEmulationEnabled", { enabled: viewport.mobile, maxTouchPoints: viewport.mobile ? 5 : 1 });
-  for (const [name, path] of pages) {
-    const key = `${name}-${viewport.name}`;
-    let before, after, result;
-    try {
-      [before, after, result] = await withTimeout(90_000, async () => {
-        const one = await capture(`${baseline}${path}`, viewport);
-        const two = await capture(`${candidate}${path}`, viewport);
-        await go("about:blank");
-        return [one, two, await compare(one.data, two.data)];
-      });
-    } catch (error) {
-      rows.push({ key, path, pass: false, sameSize: false, sizes: ["?", "?"], changed: 0, percent: 0, error: error.message });
-      console.log(`FAIL  ${key.padEnd(22)} ${error.message}`);
-      await go("about:blank").catch(() => {});
-      continue;
+// try/finally: a page that fails must not leave the signed-in test seller
+// approved in the shop directory.
+try {
+  for (const viewport of viewports) {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: viewport.width, height: viewport.height, deviceScaleFactor: viewport.scale, mobile: viewport.mobile,
+    });
+    await send("Emulation.setTouchEmulationEnabled", { enabled: viewport.mobile, maxTouchPoints: viewport.mobile ? 5 : 1 });
+    for (const [name, path] of pages) {
+      const key = `${name}-${viewport.name}`;
+      let before, after, result;
+      try {
+        [before, after, result] = await withTimeout(90_000, async () => {
+          const one = await capture(`${baseline}${path}`, viewport);
+          const two = await capture(`${candidate}${path}`, viewport);
+          await go("about:blank");
+          return [one, two, await compare(one.data, two.data)];
+        });
+      } catch (error) {
+        rows.push({ key, path, pass: false, sameSize: false, sizes: ["?", "?"], changed: 0, percent: 0, error: error.message });
+        console.log(`FAIL  ${key.padEnd(22)} ${error.message}`);
+        await go("about:blank").catch(() => {});
+        continue;
+      }
+      const sameSize = result.sizes[0] === result.sizes[1];
+      const pass = sameSize && result.percent <= maxChanged;
+      if (!pass || process.env.VISUAL_KEEP_ALL) {
+        writeFileSync(join(outDir, `${key}-baseline.png`), Buffer.from(before.data, "base64"));
+        writeFileSync(join(outDir, `${key}-candidate.png`), Buffer.from(after.data, "base64"));
+        writeFileSync(join(outDir, `${key}-diff.png`), Buffer.from(result.diff, "base64"));
+      }
+      rows.push({ key, path, pass, sameSize, sizes: result.sizes, changed: result.changed, percent: result.percent });
+      console.log(`${pass ? "same" : "DIFF"}  ${key.padEnd(22)} ${result.percent.toFixed(3).padStart(7)}% changed  ${sameSize ? result.sizes[0] : `size ${result.sizes.join(" -> ")}`}`);
     }
-    const sameSize = result.sizes[0] === result.sizes[1];
-    const pass = sameSize && result.percent <= maxChanged;
-    if (!pass || process.env.VISUAL_KEEP_ALL) {
-      writeFileSync(join(outDir, `${key}-baseline.png`), Buffer.from(before.data, "base64"));
-      writeFileSync(join(outDir, `${key}-candidate.png`), Buffer.from(after.data, "base64"));
-      writeFileSync(join(outDir, `${key}-diff.png`), Buffer.from(result.diff, "base64"));
-    }
-    rows.push({ key, path, pass, sameSize, sizes: result.sizes, changed: result.changed, percent: result.percent });
-    console.log(`${pass ? "same" : "DIFF"}  ${key.padEnd(22)} ${result.percent.toFixed(3).padStart(7)}% changed  ${sameSize ? result.sizes[0] : `size ${result.sizes.join(" -> ")}`}`);
   }
+} finally {
+  await cleanUp({ evaluate, go }, candidate, signedIn).catch((error) => console.log(`seller cleanup failed: ${error.message}`));
+  await close();
 }
-await close();
 
 const failed = rows.filter((row) => !row.pass);
 const report = [

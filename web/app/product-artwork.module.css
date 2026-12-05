@@ -3,6 +3,16 @@
   inset: 0px;
   background-color: var(--color-white);
 }
+/* White, so the placeholder underneath never shows through a packshot's
+   transparent areas; a failed image is hidden, uncovering the placeholder. */
+.imageLarge,
+.imageSmall {
+  background-color: var(--color-white);
+}
+.imageLarge[data-failed],
+.imageSmall[data-failed] {
+  display: none;
+}
 .imageLarge {
   object-fit: contain;
   padding: 1rem;
@@ -17,6 +27,8 @@
   padding: 0.75rem;
 }
 .placeholder {
+  position: absolute;
+  inset: 0;
   display: flex;
   height: 100%;
   flex-direction: column;

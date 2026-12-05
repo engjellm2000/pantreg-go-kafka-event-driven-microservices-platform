@@ -46,7 +46,10 @@ type popularProduct struct {
 type purchaseLine struct {
 	ProductID  string
 	MerchantID string
+	Name       string
 	Quantity   int
+	// RevenueMinor is the line's gross sales: VAT included, after discounts.
+	RevenueMinor int64
 }
 
 func main() {
@@ -64,12 +67,16 @@ func main() {
 	for _, topic := range topics {
 		go consumeTopic(ctx, a, brokers, topic)
 	}
+	go consumeProductOwners(ctx, a, brokers)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", a.health)
 	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, r *http.Request) { httpx.JSON(w, 200, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("GET /readyz", a.health)
 	mux.HandleFunc("GET /v1/analytics/events", a.list)
 	mux.HandleFunc("GET /v1/analytics/popular-products", a.popularProducts)
+	mux.HandleFunc("POST /v1/analytics/interactions", a.recordInteraction)
+	mux.HandleFunc("GET /v1/analytics/bought-together", a.boughtTogether)
+	mux.HandleFunc("GET /v1/seller/analytics", a.sellerInsights)
 	go a.prunePurchaseData(ctx)
 	slog.Info("analytics listening", "address", ":8087")
 	if err := httpx.Serve(ctx, httpx.NewServer(":8087", httpx.Correlation(principal.Protect(httpx.WithPoolMetrics(mux, os.Getenv("METRICS_TOKEN"), db))))); err != nil {
@@ -152,11 +159,16 @@ func (a *app) recordEvent(ctx context.Context, topic string, raw []byte, event e
 			}
 			for _, line := range purchaseLines(placed.Data.Lines) {
 				if _, err := tx.Exec(ctx, `INSERT INTO analytics_purchase_lines
-					(order_id,product_id,merchant_id,quantity,recorded_at)
-					VALUES($1,$2,$3,$4,$5)
+					(order_id,product_id,merchant_id,quantity,recorded_at,revenue_minor)
+					VALUES($1,$2,$3,$4,$5,$6)
 					ON CONFLICT(order_id,product_id) DO UPDATE SET
-						merchant_id=EXCLUDED.merchant_id,quantity=EXCLUDED.quantity`,
-					orderID, line.ProductID, line.MerchantID, line.Quantity, event.OccurredAt); err != nil {
+						merchant_id=EXCLUDED.merchant_id,quantity=EXCLUDED.quantity,revenue_minor=EXCLUDED.revenue_minor`,
+					orderID, line.ProductID, line.MerchantID, line.Quantity, event.OccurredAt, line.RevenueMinor); err != nil {
+					return err
+				}
+				// A sold product's shop, also for listings published before
+				// seller statistics existed.
+				if err := upsertProduct(ctx, tx, line.ProductID, line.MerchantID, line.Name); err != nil {
 					return err
 				}
 			}
@@ -176,13 +188,17 @@ func (a *app) recordEvent(ctx context.Context, topic string, raw []byte, event e
 			}
 			if tag.RowsAffected() > 0 {
 				if _, err := tx.Exec(ctx, `INSERT INTO analytics_product_interest_daily
-					(day,product_id,merchant_id,paid_orders,units)
-					SELECT ($2::timestamptz AT TIME ZONE 'UTC')::date,product_id,merchant_id,1,quantity
+					(day,product_id,merchant_id,paid_orders,units,revenue_minor)
+					SELECT ($2::timestamptz AT TIME ZONE 'UTC')::date,product_id,merchant_id,1,quantity,revenue_minor
 					FROM analytics_purchase_lines WHERE order_id=$1
 					ON CONFLICT(day,product_id,merchant_id) DO UPDATE SET
 						paid_orders=analytics_product_interest_daily.paid_orders+EXCLUDED.paid_orders,
-						units=analytics_product_interest_daily.units+EXCLUDED.units`,
+						units=analytics_product_interest_daily.units+EXCLUDED.units,
+						revenue_minor=analytics_product_interest_daily.revenue_minor+EXCLUDED.revenue_minor`,
 					orderID, event.OccurredAt); err != nil {
+					return err
+				}
+				if err := recordCoPurchases(ctx, tx, orderID, event.OccurredAt); err != nil {
 					return err
 				}
 			}
@@ -210,7 +226,11 @@ func purchaseLines(lines []contracts.OrderLineData) []purchaseLine {
 		entry := aggregated[key]
 		entry.ProductID = productID
 		entry.MerchantID = merchantID
+		if entry.Name == "" {
+			entry.Name = strings.TrimSpace(line.Name)
+		}
 		entry.Quantity += line.Quantity
+		entry.RevenueMinor += int64(line.Quantity)*line.UnitPriceMinor - line.DiscountMinor
 		aggregated[key] = entry
 	}
 	out := make([]purchaseLine, 0, len(aggregated))
@@ -316,6 +336,15 @@ func (a *app) prunePurchaseData(ctx context.Context) {
 			WHERE day < CURRENT_DATE - INTERVAL '29 days'`)
 		if err != nil && ctx.Err() == nil {
 			slog.Error("could not prune product interest aggregates", "error", err)
+		}
+		_, err = a.db.Exec(ctx, `DELETE FROM analytics_product_activity_daily
+			WHERE day < CURRENT_DATE - INTERVAL '29 days'`)
+		if err != nil && ctx.Err() == nil {
+			slog.Error("could not prune product activity", "error", err)
+		}
+		_, err = a.db.Exec(ctx, "DELETE FROM analytics_co_purchases WHERE last_at < $1", time.Now().Add(-coPurchaseRetention))
+		if err != nil && ctx.Err() == nil {
+			slog.Error("could not prune co-purchases", "error", err)
 		}
 		_, err = a.db.Exec(ctx, "DELETE FROM analytics_paid_orders WHERE paid_at < now()-INTERVAL '30 days'")
 		if err != nil && ctx.Err() == nil {

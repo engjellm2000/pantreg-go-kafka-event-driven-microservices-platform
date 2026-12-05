@@ -149,9 +149,9 @@ func (p *raiAcceptProvider) accessToken(ctx context.Context) (string, error) {
 	integrationContext := map[string]any{
 		"type": "CODE",
 		"data": map[string]string{
-			"name":    "ShopClass",
+			"name":    "Pantreg",
 			"version": "1.0.0",
-			"vendor":  "ShopClass",
+			"vendor":  "Pantreg",
 		},
 	}
 	if p.refreshToken != "" && now.Before(p.refreshTokenExpiry) {
@@ -239,8 +239,8 @@ func (p *raiAcceptProvider) createOrderPayload(data contracts.PaymentRequestedDa
 			"city": strings.TrimSpace(data.Delivery.City), "postalCode": strings.TrimSpace(data.Delivery.PostalCode), "country": "XKX",
 		},
 		Invoice: raiAcceptInvoice{
-			Amount: amount, Currency: strings.ToUpper(data.Currency), Description: "ShopClass order " + data.OrderID,
-			Items:                  []raiAcceptInvoiceItem{{Description: "ShopClass order", NumberOfItems: 1, Price: amount}},
+			Amount: amount, Currency: strings.ToUpper(data.Currency), Description: "Pantreg order " + data.OrderID,
+			Items:                  []raiAcceptInvoiceItem{{Description: "Pantreg order", NumberOfItems: 1, Price: amount}},
 			MerchantOrderReference: data.OrderID,
 		},
 		URLs: map[string]string{

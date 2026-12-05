@@ -64,6 +64,10 @@ const (
 	CommissionReversed       = "commerce.commissions.v1.CommissionReversed"
 	SettlementCreated        = "commerce.settlements.v1.SettlementCreated"
 	FraudAssessmentCompleted = "commerce.fraud.v1.AssessmentCompleted"
+	// CustomerVerified: a new account confirmed its email address.
+	CustomerVerified = "commerce.identity.v1.CustomerVerified"
+	// CustomerPreferencesChanged: the account's "email me offers" consent.
+	CustomerPreferencesChanged = "commerce.identity.v1.CustomerPreferencesChanged"
 )
 
 // Event is the envelope used on every Kafka topic. ID supports deduplication,
@@ -370,6 +374,24 @@ type FraudAssessmentData struct {
 
 // EmailRequestedData contains rendered, non-sensitive delivery metadata.
 // Providers receive this through the notification service, never from clients.
+// CustomerVerifiedData is published once per account, when its email is
+// verified; pricing answers it with the first-order coupon.
+type CustomerVerifiedData struct {
+	CustomerID string `json:"customerId"`
+	Email      string `json:"email"`
+	// OffersOptIn: the account agreed at sign-up to receive offers by email.
+	OffersOptIn bool `json:"offersOptIn"`
+}
+
+// CustomerPreferencesChanged is published whenever a verified account's
+// consent to offer emails changes (and once at verification). Services that
+// send offer emails keep the latest value by ChangedAt.
+type CustomerPreferencesChangedData struct {
+	CustomerID  string    `json:"customerId"`
+	OffersOptIn bool      `json:"offersOptIn"`
+	ChangedAt   time.Time `json:"changedAt"`
+}
+
 type EmailRequestedData struct {
 	Recipient string `json:"recipient"`
 	Subject   string `json:"subject"`

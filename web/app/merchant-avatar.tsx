@@ -27,7 +27,6 @@ export default function MerchantAvatar({
           fill
           className={styles.image}
           sizes="(max-width: 640px) 112px, 144px"
-          unoptimized
           onError={() => setFailedImageUrl(safeImageUrl)}
         />
       ) : (

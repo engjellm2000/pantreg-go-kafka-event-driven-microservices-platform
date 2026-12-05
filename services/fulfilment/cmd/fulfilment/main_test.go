@@ -134,7 +134,7 @@ func TestSplitBySellerGroupsLinesPerSeller(t *testing.T) {
 		{ProductID: "c", Quantity: 1, MerchantID: "seller-2", MerchantName: "Two"},
 	})
 	if len(groups) != 2 || groups[0].SellerID != "seller-2" || len(groups[0].Lines) != 2 ||
-		groups[1].SellerID != "shopclass" || groups[1].SellerName != "ShopClass" {
+		groups[1].SellerID != "shopclass" || groups[1].SellerName != "Pantreg" {
 		t.Fatalf("unexpected shipments %+v", groups)
 	}
 }

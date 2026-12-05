@@ -240,6 +240,29 @@
     color: var(--color-danger-600);
   }
 }
+.lineTotals {
+  display: grid;
+  justify-items: start;
+}
+@media (width >= 40rem) {
+  .lineTotals {
+    justify-items: end;
+  }
+}
+.lineCompareAt {
+  font-size: 13px;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.saving {
+  margin-top: 0.75rem;
+  border-radius: var(--radius-md);
+  background-color: var(--color-cta-50);
+  padding: 0.5rem 0.75rem;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-deal-ink);
+}
 .lineTotal {
   font-size: 16px;
   font-weight: 700;
@@ -250,6 +273,26 @@
   .lineTotal {
     text-align: right;
   }
+}
+.arrival {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-top: 1px solid var(--color-line);
+  padding-inline: 1rem;
+  padding-block: 0.625rem;
+  font-size: 13px;
+  color: var(--color-ink);
+}
+.arrival strong {
+  font-weight: 600;
+  color: var(--color-success-700);
+}
+.arrivalIcon {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  color: var(--color-success-700);
 }
 .deliveryHint {
   border-top-style: solid;

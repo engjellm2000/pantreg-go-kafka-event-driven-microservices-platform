@@ -2,20 +2,25 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Banknote, BadgeCheck, ChevronLeft, Heart, Info, Lock, Minus, Plus, RotateCcw, ShieldCheck, ShoppingCart, Store, Trash2 } from "@/components/icons";
+import { AlertCircle, Banknote, BadgeCheck, ChevronLeft, Heart, Info, Lock, Minus, Plus, RotateCcw, ShieldCheck, ShoppingCart, Store, Trash2, Truck } from "@/components/icons";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Alert, EmptyState, Skeleton } from "@/components/ui/primitives";
 import { useCart, type StoreProduct } from "../cart-provider";
+import BoughtTogether from "../bought-together";
 import CheckoutSteps from "../checkout-steps";
 import { formatPrice } from "../format-price";
 import ProductArtwork from "../product-artwork";
 import { getDeliveryAmounts } from "../delivery";
+import ArrivalDate from "../arrival-date";
+import { useCardPayments } from "../use-card-payments";
+import { slowestDeliveryDays } from "../delivery-estimate";
 import { useFavorites } from "../favorites-provider";
 import { PriceReferenceNote } from "../product-price";
 import styles from "./page.module.css";
 
 export default function CartPage() {
   const { items, subtotal, hasMixedCurrencies, ready, storageAvailable, adjustQuantity, removeItem, restoreItem } = useCart();
+  const cardPayments = useCardPayments();
   const { authStatus } = useFavorites();
   const [mutationError, setMutationError] = useState("");
   const [removedItem, setRemovedItem] = useState<{ product: StoreProduct; quantity: number } | null>(null);
@@ -74,6 +79,9 @@ export default function CartPage() {
   });
   const deliveryTotal = sellerGroups.reduce((sum, group) => sum + group.delivery.feeMinor, 0);
   const itemCount = items.reduce((sum, line) => sum + line.quantity, 0);
+  // What the offers take off the prices before them, for the summary.
+  const offerSavings = items.reduce((sum, { product, quantity }) =>
+    sum + Math.max(0, (product.compareAtPriceMinor ?? 0) - product.priceMinor) * quantity, 0);
 
   return (
     <main className={`${styles.page} container-page`}>
@@ -108,7 +116,7 @@ export default function CartPage() {
           <EmptyState
             icon={<ShoppingCart aria-hidden="true" />}
             title="Shporta jote është bosh"
-            description="Zbulo produktet e ShopClass dhe të dyqaneve partnere, pastaj kthehu këtu për të porositur."
+            description="Zbulo produktet e Pantreg dhe të dyqaneve partnere, pastaj kthehu këtu për të porositur."
             action={<ButtonLink href="/search" variant="primary" size="lg">Shiko produktet</ButtonLink>}
           />
         </div>
@@ -176,12 +184,24 @@ export default function CartPage() {
                             </button>
                           </div>
                         </div>
-                        <strong className={styles.lineTotal}>{formatPrice(product.priceMinor * quantity, product.currency)}</strong>
+                        <span className={styles.lineTotals}>
+                          <strong className={styles.lineTotal}>{formatPrice(product.priceMinor * quantity, product.currency)}</strong>
+                          {(product.compareAtPriceMinor ?? 0) > product.priceMinor && (
+                            <del className={styles.lineCompareAt}>
+                              <span className="sr-only">Para ofertës </span>
+                              {formatPrice((product.compareAtPriceMinor ?? 0) * quantity, product.currency)}
+                            </del>
+                          )}
+                        </span>
                       </div>
                     </li>
                   ))}
                 </ul>
-                {group.delivery.feeMinor > 0 && (
+                <p className={styles.arrival}>
+                  <Truck className={styles.arrivalIcon} aria-hidden="true" />
+                  <span>Arrin <strong><ArrivalDate days={slowestDeliveryDays(group.lines.map(({ product }) => product))} /></strong></span>
+                </p>
+                {group.delivery.remainingForFreeDeliveryMinor > 0 && (
                   <p className={styles.deliveryHint}>
                     Shto edhe {formatPrice(group.delivery.remainingForFreeDeliveryMinor, currency)} nga {group.name} për dërgesë falas nga ky dyqan.
                   </p>
@@ -219,6 +239,9 @@ export default function CartPage() {
                       <dd className={styles.grandValue}>{formatPrice((subtotal ?? 0) + deliveryTotal, currency)}</dd>
                     </div>
                   </dl>
+                  {offerSavings > 0 && (
+                    <p className={styles.saving}>Me ofertat kursen {formatPrice(offerSavings, currency)} nga çmimet para ofertës.</p>
+                  )}
                   <p className={styles.vatNote}>TVSH e përfshirë. Kuponi dhe totali përfundimtar konfirmohen në hapin e pagesës.</p>
                   <ButtonLink href="/checkout" variant="cta" size="lg" block className={styles.checkoutButton}>
                     <Lock aria-hidden="true" /> Vazhdo te pagesa
@@ -238,12 +261,20 @@ export default function CartPage() {
               )}
             </div>
             <ul className={styles.assurances}>
-              <li className={styles.assurance}><ShieldCheck className={styles.assuranceIcon} aria-hidden="true" /> Pagesë me kartë në faqen e sigurt të Raiffeisen Bank</li>
-              <li className={styles.assurance}><Banknote className={styles.assuranceIcon} aria-hidden="true" /> Ose paguaj me para në dorë gjatë dorëzimit</li>
+              {cardPayments ? <>
+                <li className={styles.assurance}><ShieldCheck className={styles.assuranceIcon} aria-hidden="true" /> Pagesë me kartë në faqen e sigurt të Raiffeisen Bank</li>
+                <li className={styles.assurance}><Banknote className={styles.assuranceIcon} aria-hidden="true" /> Ose paguaj me para në dorë gjatë dorëzimit</li>
+              </> : (
+                <li className={styles.assurance}><Banknote className={styles.assuranceIcon} aria-hidden="true" /> Paguaj me para në dorë gjatë dorëzimit</li>
+              )}
               <li className={styles.assurance}><RotateCcw className={styles.assuranceIcon} aria-hidden="true" /> Kthimet kërkohen direkt nga porosia</li>
             </ul>
           </aside>
         </div>
+      )}
+      {ready && items.length > 0 && (
+        <BoughtTogether idPrefix="cart-bought-together" productIds={items.map((line) => line.product.id)}
+          title="Blerësit shtuan edhe këto" description="Produkte që porositen shpesh bashkë me ato në shportën tënde." />
       )}
     </main>
   );

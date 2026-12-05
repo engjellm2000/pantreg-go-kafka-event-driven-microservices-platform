@@ -1,17 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { whenIdle } from "./when-idle";
 
 export type RatingSummaryValue = { average: number; count: number };
 
-// Cards on a page each ask for their product's rating; requests made within
-// the same tick are combined into one /api/reviews/summary call (chunks of 60).
+// Cards on a page each ask for their product's rating; the requests are
+// combined into one /api/reviews/summary call (chunks of 60), sent once the
+// browser is idle: stars can wait until the page has loaded.
 const cache = new Map<string, Promise<RatingSummaryValue | null>>();
 let pending = new Map<string, (value: RatingSummaryValue | null) => void>();
-let timer: ReturnType<typeof setTimeout> | null = null;
+let scheduled = false;
 
 function flush() {
-  timer = null;
+  scheduled = false;
   const batch = pending;
   pending = new Map();
   const ids = [...batch.keys()];
@@ -32,7 +34,10 @@ export function ratingSummary(productId: string): Promise<RatingSummaryValue | n
   if (!request) {
     request = new Promise((resolve) => {
       pending.set(productId, resolve);
-      if (!timer) timer = setTimeout(flush, 30);
+      if (!scheduled) {
+        scheduled = true;
+        whenIdle(flush);
+      }
     });
     cache.set(productId, request);
   }

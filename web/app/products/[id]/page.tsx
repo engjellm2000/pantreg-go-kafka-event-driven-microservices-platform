@@ -4,6 +4,9 @@ import { notFound } from "next/navigation";
 import { getProduct, getRelatedProducts } from "../../catalog";
 import { formatPrice } from "../../format-price";
 import ProductGallery from "../../product-gallery";
+import BuyerPhotos from "../../buyer-photos";
+import ProductViewTracker from "../../product-view-tracker";
+import BoughtTogether from "../../bought-together";
 import ProductDiscovery from "../../product-discovery";
 import ShareProduct from "../../share-product";
 import { Banknote, BadgeCheck, ChevronRight, ExternalLink, Info, RotateCcw, Store, Truck } from "@/components/icons";
@@ -14,6 +17,11 @@ import { discountPercent, ProductPriceLine } from "../../product-card";
 import { clientProduct } from "../../client-product";
 import { FREE_DELIVERY_THRESHOLD_MINOR, STANDARD_DELIVERY_FEE_MINOR } from "../../delivery";
 import ProductAvailability from "../../product-availability";
+import ArrivalDate from "../../arrival-date";
+import { deliveryDays } from "../../delivery-estimate";
+import { loadCardPayments } from "../../card-payments";
+import { jsonLd, loadAvailability, loadRating, productStructuredData, type Availability } from "../../product-structured-data";
+import { publicBaseUrl } from "../../site-url";
 import { categoryHref, categoryPath, categorySegments } from "../../category-tree";
 import styles from "./page.module.css";
 
@@ -64,24 +72,32 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     // than caching a sample product in its place.
     throw new Error("Catalog unavailable; keeping the cached product page.");
   }
-  const relatedProducts = previewMode ? [] : await getRelatedProducts(product);
+  const [relatedProducts, cardPayments, availability, rating] = await Promise.all([
+    previewMode ? Promise.resolve([]) : getRelatedProducts(product),
+    loadCardPayments(),
+    previewMode ? Promise.resolve<Availability>("unknown") : loadAvailability(product.id),
+    previewMode ? Promise.resolve(null) : loadRating(product.id),
+  ]);
+  // Sample products shown while the catalogue is down are never described to search engines.
+  const structuredData = previewMode ? null : productStructuredData(
+    { ...product, sku: (product as { sku?: string }).sku },
+    { baseUrl: publicBaseUrl(), availability, rating },
+  );
   const productDetails = Object.entries(product.details ?? {});
   const sourceURL = product.sourceUrl?.startsWith("https://") ? product.sourceUrl : "";
   const categoryTrail = categorySegments(product.category);
-  const minDeliveryDays = product.estimatedDeliveryMinBusinessDays;
-  const maxDeliveryDays = product.estimatedDeliveryMaxBusinessDays;
-  const deliveryEstimate = !previewMode &&
-    typeof minDeliveryDays === "number" && Number.isInteger(minDeliveryDays) &&
-    typeof maxDeliveryDays === "number" && Number.isInteger(maxDeliveryDays) &&
-    minDeliveryDays >= 1 && maxDeliveryDays <= 60 && minDeliveryDays <= maxDeliveryDays
-    ? { min: minDeliveryDays, max: maxDeliveryDays }
-    : null;
+  const delivery = deliveryDays(product);
+  const sellerEstimate = product.estimatedDeliveryMaxBusinessDays != null &&
+    delivery.max === product.estimatedDeliveryMaxBusinessDays;
 
   const discount = discountPercent(product);
   const priceReference = product.details?.["Çmimi referencë"];
 
   return (
     <main className={`${styles.page} container-page`}>
+      {structuredData && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(structuredData) }} />
+      )}
       <div>
         <nav aria-label="Vendndodhja" className={styles.breadcrumbs}>
           <ol className={styles.crumbs}>
@@ -107,6 +123,8 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
         <section className={styles.overview} aria-labelledby="product-title">
           <div className={styles.galleryColumn}>
             <ProductGallery product={product} />
+            {!previewMode && <BuyerPhotos productId={product.id} />}
+            {!previewMode && <ProductViewTracker productId={product.id} />}
             {discount > 0 && (
               <Badge tone="deal" className={styles.discountBadge}>-{discount}%</Badge>
             )}
@@ -124,7 +142,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
                   </Link>
                 )}
                 <Badge tone={product.merchantType === "OWN" ? "brand" : "neutral"}>
-                  {product.merchantType === "OWN" ? "Nga ShopClass" : "Dyqan partner"}
+                  {product.merchantType === "OWN" ? "Nga Pantreg" : "Dyqan partner"}
                 </Badge>
               </div>
               <h1 id="product-title" className={styles.title}>{product.name}</h1>
@@ -133,9 +151,20 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
 
             <div className={styles.priceCard}>
               <ProductPriceLine product={product} size="lg" />
+              {discount > 0 && product.compareAtPriceMinor && (
+                <p className={styles.saving}>
+                  Kursen {formatPrice(product.compareAtPriceMinor - product.priceMinor, product.currency)} (−{discount}%) nga çmimi para ofertës
+                </p>
+              )}
               <p className={styles.vatNote}>
                 Çmimi përfshin TVSH-në · Dërgesa llogaritet në shportë për çdo dyqan
               </p>
+              {!previewMode && (
+                <p className={styles.arrival}>
+                  <Truck className={styles.arrivalIcon} aria-hidden="true" />
+                  <span>Arrin <strong><ArrivalDate days={delivery} /></strong></span>
+                </p>
+              )}
               {priceReference && (
                 <p className={styles.priceReference}>{priceReference}</p>
               )}
@@ -151,22 +180,20 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
                 <li className={styles.perk}>
                   <Truck className={styles.perkIcon} aria-hidden="true" />
                   <span>
-                    <span className={styles.perkTitle}>
-                      {deliveryEstimate
-                        ? `Dorëzimi për ${deliveryEstimate.min === deliveryEstimate.max ? deliveryEstimate.min : `${deliveryEstimate.min}–${deliveryEstimate.max}`} ditë pune`
-                        : "Dërgesë me gjurmim"}
-                    </span>
+                    <span className={styles.perkTitle}>Dërgesë me gjurmim</span>
                     <span className={styles.muted}>
-                      {deliveryEstimate ? "Vlerësim orientues i shitësit. " : ""}
-                      {formatPrice(STANDARD_DELIVERY_FEE_MINOR, "EUR")} për dyqan, falas mbi {formatPrice(FREE_DELIVERY_THRESHOLD_MINOR, "EUR")} nga i njëjti dyqan.
+                      {sellerEstimate ? "Data vjen nga vlerësimi i shitësit për porosi të bëra sot. " : "Data është orientuese, për porosi të bëra sot. "}
+                      {formatPrice(STANDARD_DELIVERY_FEE_MINOR, "EUR")} për dyqan{FREE_DELIVERY_THRESHOLD_MINOR > 0 ? `, falas mbi ${formatPrice(FREE_DELIVERY_THRESHOLD_MINOR, "EUR")} nga i njëjti dyqan` : ""}.
                     </span>
                   </span>
                 </li>
                 <li className={styles.perk}>
                   <Banknote className={styles.perkIcon} aria-hidden="true" />
                   <span>
-                    <span className={styles.perkTitle}>Paguaj në dorëzim ose me kartë</span>
-                    <span className={styles.muted}>Pagesa me kartë kryhet në faqen e sigurt të Raiffeisen Bank.</span>
+                    <span className={styles.perkTitle}>{cardPayments ? "Paguaj në dorëzim ose me kartë" : "Paguaj në dorëzim"}</span>
+                    <span className={styles.muted}>{cardPayments
+                      ? "Pagesa me kartë kryhet në faqen e sigurt të Raiffeisen Bank."
+                      : "Paguan me para në dorë korrierit kur merr paketën."}</span>
                   </span>
                 </li>
                 <li className={styles.perk}>
@@ -230,6 +257,10 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
         </div>
       </section>
 
+      {!previewMode && (
+        <BoughtTogether idPrefix="product-bought-together" productIds={[product.id]}
+          title="Blihen shpesh bashkë" description="Produkte që blerësit e këtij produkti porositën në të njëjtën porosi." />
+      )}
       <ProductReviews productId={product.id} />
       <ProductDiscovery currentProduct={clientProduct(product)} relatedProducts={relatedProducts.map(clientProduct)} />
     </main>

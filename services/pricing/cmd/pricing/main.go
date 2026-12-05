@@ -144,6 +144,7 @@ func main() {
 	go relay(ctx, db, strings.Split(requiredEnv("KAFKA_BOOTSTRAP_SERVERS"), ","))
 	go consumeCatalog(ctx, app, strings.Split(requiredEnv("KAFKA_BOOTSTRAP_SERVERS"), ","))
 	go consumeOrders(ctx, app, strings.Split(requiredEnv("KAFKA_BOOTSTRAP_SERVERS"), ","))
+	go consumeIdentity(ctx, app, strings.Split(requiredEnv("KAFKA_BOOTSTRAP_SERVERS"), ","))
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", app.health)
 	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, r *http.Request) { httpx.JSON(w, 200, map[string]string{"status": "ok"}) })
@@ -152,6 +153,7 @@ func main() {
 	mux.HandleFunc("POST /v1/quotes", app.createQuote)
 	mux.HandleFunc("GET /v1/quotes/{id}", app.getQuote)
 	mux.HandleFunc("POST /v1/quotes/{id}/use", app.useQuote)
+	mux.HandleFunc("GET /v1/coupons/mine", app.myCoupons)
 	mux.HandleFunc("POST /v1/admin/coupons", app.createCoupon)
 	mux.HandleFunc("GET /v1/admin/coupons", app.listCoupons)
 	mux.HandleFunc("POST /v1/admin/coupons/{code}/deactivate", app.deactivateCoupon)
@@ -393,7 +395,7 @@ func consumeCatalog(ctx context.Context, a *pricingApp, brokers []string) {
 		}
 		if event.Data.MerchantID == "" {
 			event.Data.MerchantID = "shopclass"
-			event.Data.MerchantName = "ShopClass"
+			event.Data.MerchantName = "Pantreg"
 			event.Data.MerchantType = "OWN"
 		}
 		tx, err := a.db.Begin(ctx)
@@ -534,6 +536,10 @@ func (a *pricingApp) createQuote(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, 500, "could not read coupon")
 			return
 		}
+		if found.OwnerCustomerID != "" && found.OwnerCustomerID != req.CustomerID {
+			httpx.Error(w, 422, errCouponOtherAccount.Error())
+			return
+		}
 		discount, err = found.discountFor(subtotal, req.Currency, time.Now().UTC())
 		if err != nil {
 			httpx.Error(w, 422, err.Error())
@@ -656,8 +662,8 @@ func getQuoteTx(ctx context.Context, tx pgx.Tx, id string) (quote, error) {
 func loadCoupon(ctx context.Context, tx pgx.Tx, code string) (coupon, error) {
 	var c coupon
 	err := tx.QueryRow(ctx, `SELECT code,percent_bps,amount_minor,COALESCE(currency,''),min_subtotal_minor,starts_at,ends_at,
-		max_redemptions,max_per_customer,redemptions,active FROM coupons WHERE code=$1`, code).Scan(&c.Code, &c.PercentBps, &c.AmountMinor,
-		&c.Currency, &c.MinSubtotalMinor, &c.StartsAt, &c.EndsAt, &c.MaxRedemptions, &c.MaxPerCustomer, &c.Redemptions, &c.Active)
+		max_redemptions,max_per_customer,redemptions,active,COALESCE(owner_customer_id,'') FROM coupons WHERE code=$1`, code).Scan(&c.Code, &c.PercentBps, &c.AmountMinor,
+		&c.Currency, &c.MinSubtotalMinor, &c.StartsAt, &c.EndsAt, &c.MaxRedemptions, &c.MaxPerCustomer, &c.Redemptions, &c.Active, &c.OwnerCustomerID)
 	return c, err
 }
 

@@ -1,3 +1,4 @@
+import "../../admin-styles.css";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import HomePage from "../../home-page";

@@ -71,8 +71,8 @@ func verifyTOTP(secret, code string, now time.Time, lastUsedStep int64) int64 {
 }
 
 func otpauthURL(secret, email string) string {
-	label := url.PathEscape("ShopClass:" + email)
-	return "otpauth://totp/" + label + "?secret=" + secret + "&issuer=ShopClass&algorithm=SHA1&digits=6&period=30"
+	label := url.PathEscape("Pantreg:" + email)
+	return "otpauth://totp/" + label + "?secret=" + secret + "&issuer=Pantreg&algorithm=SHA1&digits=6&period=30"
 }
 
 // TOTP secrets are encrypted at rest with AES-256-GCM under a key derived from

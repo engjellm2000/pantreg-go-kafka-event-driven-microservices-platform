@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { trackProductInteraction } from "./product-interactions";
 
 export type StoreProduct = {
   id: string;
@@ -26,6 +27,8 @@ export type StoreProduct = {
   merchantType: "OWN" | "PARTNER";
   category: string;
   imageUrls?: string[];
+  /** The seller's description of each photo (alt text), in imageUrls order; "" when not described. */
+  imageAlts?: string[];
 };
 
 type CartLine = { product: StoreProduct; quantity: number };
@@ -327,6 +330,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
           )
         : [...current, { product, quantity: 1 }];
       return { items, result: { added: true } };
+    }).then((result) => {
+      // Counted for the seller's statistics (once per session and product).
+      if (result.added) trackProductInteraction(product.id, "cart");
+      return result;
     });
   }, []);
 

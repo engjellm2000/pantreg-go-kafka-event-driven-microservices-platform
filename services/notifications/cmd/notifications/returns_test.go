@@ -20,7 +20,7 @@ func TestReturnEmails(t *testing.T) {
 	data := contracts.ReturnStatusData{ReturnID: "r1", OrderID: "abcdef123456", Reason: "DAMAGED"}
 
 	subject, text, ok := returnEmail(contracts.ReturnRequested, data, guest, now)
-	if !ok || subject != "Kërkesa për kthim e porosisë #ABCDEF12 u mor | ShopClass" ||
+	if !ok || subject != "Kërkesa për kthim e porosisë #ABCDEF12 u mor | Pantreg" ||
 		!strings.Contains(text, "Arsyeja: Artikulli është dëmtuar.") {
 		t.Fatalf("requested: %q %q", subject, text)
 	}
@@ -44,7 +44,7 @@ func TestReturnEmails(t *testing.T) {
 	approved := data
 	approved.Status, approved.DecisionNote = "APPROVED", " Dërgoje me Postex. "
 	subject, text, ok = returnEmail(contracts.ReturnDecided, approved, account, now)
-	if !ok || subject != "Kthimi i porosisë #ABCDEF12 u miratua | ShopClass" ||
+	if !ok || subject != "Kthimi i porosisë #ABCDEF12 u miratua | Pantreg" ||
 		!strings.Contains(text, "Shënim nga ekipi: Dërgoje me Postex.\n") || !strings.Contains(text, "Rimbursimi kryhet pasi") {
 		t.Fatalf("approved: %q %q", subject, text)
 	}
@@ -56,13 +56,13 @@ func TestReturnEmails(t *testing.T) {
 	rejected := data
 	rejected.Status, rejected.DecisionNote = "REJECTED", "Produkti është përdorur."
 	subject, text, ok = returnEmail(contracts.ReturnDecided, rejected, account, now)
-	if !ok || subject != "Kërkesa për kthim e porosisë #ABCDEF12 u refuzua | ShopClass" ||
+	if !ok || subject != "Kërkesa për kthim e porosisë #ABCDEF12 u refuzua | Pantreg" ||
 		!strings.Contains(text, "nuk u miratua") || !strings.Contains(text, "Shënim nga ekipi: Produkti është përdorur.") {
 		t.Fatalf("rejected: %q %q", subject, text)
 	}
 
 	subject, text, ok = returnEmail(contracts.ReturnReceived, contracts.ReturnStatusData{OrderID: "abcdef123456"}, account, now)
-	if !ok || subject != "Produkti i kthyer nga porosia #ABCDEF12 u pranua | ShopClass" || !strings.Contains(text, "Rimbursimi po përgatitet") {
+	if !ok || subject != "Produkti i kthyer nga porosia #ABCDEF12 u pranua | Pantreg" || !strings.Contains(text, "Rimbursimi po përgatitet") {
 		t.Fatalf("received: %q %q", subject, text)
 	}
 

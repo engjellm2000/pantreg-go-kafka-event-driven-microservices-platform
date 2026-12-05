@@ -17,18 +17,20 @@ import { OrderLineThumbnail, orderDate, type AccountOrder } from "../order-lines
 import BuyAgainButton from "../buy-again";
 import { returnReasonLabel, returnStatusLabel, type ReturnRequest } from "../return-requests";
 import {
-  BellRing, ChevronRight, FileText, Heart, KeyRound, LifeBuoy, MapPin, Package, RotateCcw, ShieldCheck, Star, Store, UserRound,
+  BellRing, ChevronRight, FileText, Heart, KeyRound, LifeBuoy, Mail, MapPin, Package, RotateCcw, ShieldCheck, Star, Store, UserRound,
   type IconComponent,
 } from "@/components/icons";
+import MyCouponsBanner from "../my-coupons";
 import styles from "./page.module.css";
 
-type Tab = "profile" | "orders" | "saved" | "reviews" | "stock-alerts" | "invoices" | "returns" | "addresses" | "password" | "security" | "support";
+type Tab = "profile" | "orders" | "saved" | "reviews" | "stock-alerts" | "emails" | "invoices" | "returns" | "addresses" | "password" | "security" | "support";
 const tabs: { id: Tab; label: string; icon: IconComponent }[] = [
   { id: "profile", label: "Të dhënat personale", icon: UserRound },
   { id: "orders", label: "Porositë", icon: Package },
   { id: "saved", label: "Lista e dëshirave", icon: Heart },
   { id: "reviews", label: "Vlerësimet", icon: Star },
   { id: "stock-alerts", label: "Njoftimet e stokut", icon: BellRing },
+  { id: "emails", label: "Emailat me oferta", icon: Mail },
   { id: "invoices", label: "Faturat", icon: FileText },
   { id: "returns", label: "Kthime & rimbursime", icon: RotateCcw },
   { id: "addresses", label: "Adresat", icon: MapPin },
@@ -43,6 +45,7 @@ const tabHashes: Record<Tab, string> = {
   saved: "te-ruajtura",
   reviews: "vleresimet",
   "stock-alerts": "njoftimet-e-stokut",
+  emails: "emailat",
   invoices: "faturat",
   returns: "kthime",
   addresses: "adresat",
@@ -199,7 +202,7 @@ export default function AccountPage() {
   return <main className="account-page">
     <section className="account-shell">
       <aside className="account-sidebar">
-        <div className="account-avatar">{initials}</div><h1>Mirë se erdhe, {user.displayName.split(" ")[0]}</h1><p className="account-welcome">Faleminderit që je pjesë e ShopClass.</p><p className="account-email">{user.email}</p>
+        <div className="account-avatar">{initials}</div><h1>Mirë se erdhe, {user.displayName.split(" ")[0]}</h1><p className="account-welcome">Faleminderit që je pjesë e Pantreg.</p><p className="account-email">{user.email}</p>
         <nav aria-label="Menyja e llogarisë">{tabs.map((item) => <button key={item.id} type="button" className={tab === item.id ? "active" : ""} aria-current={tab === item.id ? "page" : undefined} onClick={() => selectTab(item.id)}><item.icon className={styles.iconMedium} aria-hidden="true" /><span className="account-tab-label">{item.label}</span>{item.id === "saved" && favorites.productIds.length > 0 && <b className="account-tab-count" aria-label={`${favorites.productIds.length} produkte të ruajtura`}>{favorites.productIds.length}</b>}</button>)}</nav>
         <Link className="seller-link" href="/seller"><span className={styles.sellerPortal}><Store className={styles.iconSmall} aria-hidden="true" />Portali i shitësit</span><ChevronRight className={styles.iconSmall} aria-hidden="true" /></Link>
         <button className="signout" onClick={signOut} disabled={signingOut}>
@@ -208,11 +211,13 @@ export default function AccountPage() {
       </aside>
       <div className="account-panel">
         {dataError && <p className="form-error" role="alert">{dataError} <button className="text-button" type="button" onClick={retryAccountLoad}>Provo përsëri</button></p>}
+        <MyCouponsBanner />
         {tab === "profile" && <PersonalDetails onSaved={(displayName) => setUser((current) => current ? { ...current, displayName } : current)} />}
         {tab === "orders" && <Orders orders={orders} fulfilments={fulfilments} cancelingId={cancelingId} onCancel={cancelOrder} onSupport={() => selectTab("support")} />}
         {tab === "saved" && <SavedProducts products={favorites.items} productIds={favorites.productIds} pendingIds={favorites.pendingIds} error={favorites.error} ready={favorites.ready} onRemove={favorites.removeFavorite} onRetry={favorites.refresh} />}
         {tab === "reviews" && <CustomerReviews />}
         {tab === "stock-alerts" && <CustomerStockAlerts />}
+        {tab === "emails" && <OfferEmails />}
         {tab === "invoices" && <Invoices invoices={invoices} />}
         {tab === "returns" && <Returns requests={returnRequests} />}
         {tab === "addresses" && <Addresses />}
@@ -797,6 +802,58 @@ function AddressEditor({ address, onSaved, onCancel }: { address?: CustomerAddre
   </form>;
 }
 
+/**
+ * "Email me offers": price drops on saved products, the cart reminder and the
+ * first-order coupon email. Off unless the customer turns it on; order and
+ * account emails, and stock alerts they asked for, are not affected.
+ */
+function OfferEmails() {
+  const [optIn, setOptIn] = useState<boolean | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/preferences", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const body = await response.json() as { offersOptIn?: boolean };
+        if (active) setOptIn(body.offersOptIn === true);
+      })
+      .catch(() => { if (active) setError("Cilësimi nuk u ngarkua. Rifresko faqen."); });
+    return () => { active = false; };
+  }, []);
+
+  async function change(next: boolean) {
+    setSaving(true); setError(""); setStatus("");
+    try {
+      const response = await fetch("/api/auth/preferences", {
+        method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ offersOptIn: next }),
+      });
+      if (!response.ok) throw new Error();
+      setOptIn(next);
+      setStatus(next ? "Do të marrësh emaila me oferta." : "Nuk do të marrësh më emaila me oferta.");
+    } catch {
+      setError("Cilësimi nuk u ruajt. Provo përsëri.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <section>
+    <div className="panel-title"><div><h2>Emailat me oferta</h2><p className="account-panel-lead">Zgjidh nëse do të të shkruajmë për oferta. Emailat për porositë, llogarinë dhe njoftimet e stokut që kërkon vetë vijnë gjithmonë.</p></div></div>
+    {optIn === null && !error ? <p className="detail-empty">Po ngarkohet…</p> : (
+      <label className="checkbox-row">
+        <input type="checkbox" checked={optIn === true} disabled={saving || optIn === null} onChange={(event) => void change(event.currentTarget.checked)} />
+        <span><strong>Më dërgo oferta me email</strong><br />Kur një produkt që ke ruajtur lirohet 10% ose më shumë, kur lë produkte në shportë për disa orë, dhe kuponi i porosisë së parë.</span>
+      </label>
+    )}
+    {status && <p className="auth-message" role="status">{status}</p>}
+    {error && <p className="form-error" role="alert">{error}</p>}
+  </section>;
+}
+
 function PasswordChange() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -857,7 +914,7 @@ function Support() {
       <article><span>✉</span><h3>Email</h3><p>Na shkruaj për ndihmë me porosinë, pagesën ose kthimin.</p></article>
     </div>
     <div className="chat-box">
-      <div><span className="online-dot" /> Kontakto ShopClass</div>
+      <div><span className="online-dot" /> Kontakto Pantreg</div>
       <a className="button" href="mailto:support@shopclass.al">Shkruaj me email <span aria-hidden="true">→</span></a>
     </div>
   </>;

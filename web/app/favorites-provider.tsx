@@ -70,6 +70,8 @@ type FavoritesContextValue = {
   ready: boolean;
   storageAvailable: boolean;
   authStatus: FavoritesAuthStatus;
+  /** The signed-in shopper's name, for the header's account menu. */
+  displayName: string;
   error: string;
   toggleFavorite: (product: StoreProduct) => Promise<boolean>;
   removeFavorite: (productId: string) => Promise<boolean>;
@@ -173,6 +175,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     pathname: string;
     status: Exclude<FavoritesAuthStatus, "loading">;
     userId?: string;
+    displayName?: string;
   } | null>(null);
   const [stored, setStored] = useState<StoredFavorites | null>(null);
   const [wishlist, setWishlist] = useState<Wishlist | null>(null);
@@ -204,6 +207,9 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
             pathname,
             status: "authenticated",
             userId: (account as { id: string }).id,
+            displayName: typeof (account as { displayName?: unknown }).displayName === "string"
+              ? (account as { displayName: string }).displayName
+              : "",
           });
         }
       } catch {
@@ -418,12 +424,13 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     ready,
     storageAvailable,
     authStatus,
+    displayName: identity?.pathname === pathname ? identity.displayName ?? "" : "",
     error: wishlist?.scope === storageScope ? wishlist.error : "",
     toggleFavorite,
     removeFavorite,
     refresh,
     isFavorite: (productId) => productIds.includes(productId),
-  }), [items, productIds, wishlist, storageScope, ready, storageAvailable, authStatus, toggleFavorite, removeFavorite, refresh]);
+  }), [items, productIds, wishlist, storageScope, ready, storageAvailable, authStatus, identity, pathname, toggleFavorite, removeFavorite, refresh]);
 
   return <FavoritesContext.Provider value={value}>{children}</FavoritesContext.Provider>;
 }

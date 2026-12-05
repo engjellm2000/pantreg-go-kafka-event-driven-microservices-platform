@@ -60,7 +60,7 @@ func TestBuildQuoteLinesUsesBatchedPricesAndPreservesRequestedLines(t *testing.T
 	}
 	prices := map[string]priceRecord{
 		"product-1": {UnitMinor: 125, MerchantID: "seller-1", MerchantName: "Seller", MerchantType: "PARTNER"},
-		"product-2": {UnitMinor: 300, MerchantID: "shopclass", MerchantName: "ShopClass", MerchantType: "OWN"},
+		"product-2": {UnitMinor: 300, MerchantID: "shopclass", MerchantName: "Pantreg", MerchantType: "OWN"},
 	}
 	lines, total, err := buildQuoteLines(requested, prices)
 	if err != nil {

@@ -199,7 +199,7 @@ async function journey(viewport) {
       await checkPage("category");
       // A refinement leaves the cached path for /search; a direct load of the
       // subcategory path renders it on its own.
-      await click(`[...document.querySelectorAll("aside button[aria-pressed]")].find((b) => b.textContent.trim() === "ShopClass")`, "ShopClass seller filter");
+      await click(`[...document.querySelectorAll("aside button[aria-pressed]")].find((b) => b.textContent.trim() === "Pantreg")`, "Pantreg seller filter");
       await until(`location.pathname === "/search" && location.search.includes("merchantType=OWN")`, "refined /search URL");
 
       // Brand facet: scoped to the category, and filtering returns only that brand.
@@ -377,6 +377,8 @@ async function wishlistJourney() {
     const { email, password } = await createCustomer();
     await until(`document.querySelector('input[name="email"]')`, "login form");
     await type('input[name="email"]', email);
+    await click(`document.querySelector("button.auth-submit")`, "continue with email");
+    await until(`document.querySelector('input[name="password"]')`, "password step");
     await type('input[name="password"]', password);
     await click(`document.querySelector("button.auth-submit")`, "sign-in button");
     await until(`location.pathname === ${JSON.stringify(productPath)}`, "return to the product", 20_000);

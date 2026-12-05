@@ -58,7 +58,7 @@ func orderDocumentsURL(orderID, customerID string, now time.Time) string {
 // deliveredText is the delivered email's message. A guest's link is a
 // documents link: the return request is made from it, as there is no account.
 func deliveredText(orderID string, contact orderContact, now time.Time) string {
-	text := fmt.Sprintf("Porosia %s (%s) u dorëzua. Faleminderit që bleve në ShopClass! ",
+	text := fmt.Sprintf("Porosia %s (%s) u dorëzua. Faleminderit që bleve në Pantreg! ",
 		shortOrder(orderID), money(contact.TotalMinor, contact.Currency))
 	link := orderDocumentsURL(orderID, contact.CustomerID, now)
 	if link == accountURL() {
@@ -154,22 +154,22 @@ func consumeOrderLifecycle(ctx context.Context, a *app, brokers []string) {
 					lines = append(lines, fmt.Sprintf("  %d × %s", line.Quantity, name))
 				}
 				return enqueue(ctx, tx, "order-placed:"+envelope.ID, placed.Contact.Email,
-					"Porosia "+shortOrder(placed.OrderID)+" u pranua | ShopClass",
+					"Porosia "+shortOrder(placed.OrderID)+" u pranua | Pantreg",
 					greeting(placed.Contact.Name)+"\n\nE pranuam porosinë "+shortOrder(placed.OrderID)+":\n"+strings.Join(lines, "\n")+
 						"\n\nGjithsej: "+money(placed.TotalMinor, strings.ToUpper(placed.Currency))+
 						"\nDo të të njoftojmë kur të konfirmohet dhe të niset.\n\nNdiq porosinë: "+orderURL(placed.OrderID, placed.CustomerID, time.Now()))
 			})
 		case contracts.OrderConfirmed:
-			return a.orderEmail(ctx, envelope.ID, order.OrderID, "order-confirmed", "Porosia %s u konfirmua | ShopClass",
+			return a.orderEmail(ctx, envelope.ID, order.OrderID, "order-confirmed", "Porosia %s u konfirmua | Pantreg",
 				"Porosia %s u konfirmua dhe po përgatitet për dërgim. Pagesa bëhet në dorëzim: %s.")
 		case contracts.OrderPaid:
-			return a.orderEmail(ctx, envelope.ID, order.OrderID, "order-paid", "Pagesa për porosinë %s u konfirmua | ShopClass",
+			return a.orderEmail(ctx, envelope.ID, order.OrderID, "order-paid", "Pagesa për porosinë %s u konfirmua | Pantreg",
 				"Pagesa për porosinë %s (%s) u konfirmua. Fatura do të jetë në llogarinë tënde.")
 		case contracts.OrderCancelled:
-			return a.orderEmail(ctx, envelope.ID, order.OrderID, "order-cancelled", "Porosia %s u anulua | ShopClass",
+			return a.orderEmail(ctx, envelope.ID, order.OrderID, "order-cancelled", "Porosia %s u anulua | Pantreg",
 				"Porosia %s (%s) u anulua. Nëse ke paguar me kartë, rimbursimi bëhet në të njëjtën kartë.")
 		case contracts.OrderFailed:
-			return a.orderEmail(ctx, envelope.ID, order.OrderID, "order-failed", "Porosia %s nuk u përfundua | ShopClass",
+			return a.orderEmail(ctx, envelope.ID, order.OrderID, "order-failed", "Porosia %s nuk u përfundua | Pantreg",
 				"Fatkeqësisht porosia %s (%s) nuk u përfundua (p.sh. artikulli nuk është më në stok). Nuk të është tarifuar asgjë.")
 		default:
 			return nil
@@ -218,7 +218,7 @@ func consumeFulfilmentLifecycle(ctx context.Context, a *app, brokers []string) {
 						tracking = "\nKorrieri: " + data.Courier + "\nNumri i gjurmimit: " + data.TrackingNumber
 					}
 					return enqueue(ctx, tx, "shipment-dispatched:"+envelope.ID, contact.Email,
-						"Porosia "+shortOrder(data.OrderID)+" u nis | ShopClass",
+						"Porosia "+shortOrder(data.OrderID)+" u nis | Pantreg",
 						greeting(contact.Name)+"\n\nNjë pako nga porosia "+shortOrder(data.OrderID)+" u nis drejt teje."+tracking+
 							"\n\nNdiq dërgesën: "+orderURL(data.OrderID, contact.CustomerID, time.Now()))
 				})
@@ -241,7 +241,7 @@ func consumeFulfilmentLifecycle(ctx context.Context, a *app, brokers []string) {
 						items = append(items, fmt.Sprintf("  %d × %s", line.Quantity, name))
 					}
 					return enqueue(ctx, tx, "seller-shipment-ready:"+envelope.ID, email,
-						"Porosi e re për dërgim "+shortOrder(data.OrderID)+" | ShopClass",
+						"Porosi e re për dërgim "+shortOrder(data.OrderID)+" | Pantreg",
 						"Përshëndetje "+store+",\n\nKe një porosi të re gati për dërgim:\n"+strings.Join(items, "\n")+
 							"\n\nShëno korrierin dhe numrin e gjurmimit te paneli i shitësit: "+
 							strings.TrimRight(os.Getenv("APP_PUBLIC_URL"), "/")+"/seller")
@@ -259,7 +259,7 @@ func consumeFulfilmentLifecycle(ctx context.Context, a *app, brokers []string) {
 					return err
 				}
 				return enqueue(ctx, tx, "order-delivered:"+envelope.ID, contact.Email,
-					fmt.Sprintf("Porosia %s u dorëzua | ShopClass", shortOrder(data.OrderID)),
+					fmt.Sprintf("Porosia %s u dorëzua | Pantreg", shortOrder(data.OrderID)),
 					greeting(contact.Name)+"\n\n"+deliveredText(data.OrderID, contact, time.Now()))
 			})
 		case contracts.ReturnRequested, contracts.ReturnDecided, contracts.ReturnReceived:
@@ -303,7 +303,7 @@ func consumePaymentLifecycle(ctx context.Context, a *app, brokers []string) {
 				return err
 			}
 			return enqueue(ctx, tx, "payment-refunded:"+event.ID, contact.Email,
-				"Rimbursimi për porosinë "+shortOrder(event.Data.OrderID)+" | ShopClass",
+				"Rimbursimi për porosinë "+shortOrder(event.Data.OrderID)+" | Pantreg",
 				greeting(contact.Name)+"\n\nU rimbursuan "+money(event.Data.AmountMinor, event.Data.Currency)+
 					" për porosinë "+shortOrder(event.Data.OrderID)+". Detajet dhe nota e kreditit: "+orderDocumentsURL(event.Data.OrderID, contact.CustomerID, time.Now()))
 		})

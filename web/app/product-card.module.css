@@ -15,7 +15,7 @@
     font-variant-numeric: tabular-nums;
   }
   .priceDeal {
-    color: var(--color-cta-700);
+    color: var(--color-deal-ink);
   }
   .priceRegular {
     color: var(--color-ink);

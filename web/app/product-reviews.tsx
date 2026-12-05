@@ -1,52 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import { MessageSquareText } from "@/components/icons";
 import { Alert, Skeleton } from "@/components/ui/primitives";
 import { RatingStars } from "@/components/ui/rating";
+import { PhotoStrip } from "./buyer-photos";
+import { useProductReviews, type Review } from "./product-reviews-data";
 import { useRatingSummary } from "./rating-summaries";
 import styles from "./product-reviews.module.css";
-
-type Review = {
-  id: string;
-  productId: string;
-  rating: number;
-  body: string;
-  status: string;
-};
-
-type ReviewState = { reviews: Review[]; loading: boolean; error: string };
-
-// One request per product per page view, shared by the rating summary and the review list.
-const reviewRequests = new Map<string, Promise<Review[]>>();
-
-function loadReviews(productId: string) {
-  let request = reviewRequests.get(productId);
-  if (!request) {
-    request = fetch(`/api/reviews?productId=${encodeURIComponent(productId)}`, { cache: "no-store" })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Vlerësimet nuk u ngarkuan.");
-        const result = await response.json() as { items?: Review[] };
-        return Array.isArray(result.items) ? result.items : [];
-      });
-    request.catch(() => reviewRequests.delete(productId));
-    reviewRequests.set(productId, request);
-  }
-  return request;
-}
-
-function useProductReviews(productId: string): ReviewState {
-  const [state, setState] = useState<ReviewState>({ reviews: [], loading: true, error: "" });
-  useEffect(() => {
-    let active = true;
-    loadReviews(productId)
-      .then((reviews) => { if (active) setState({ reviews, loading: false, error: "" }); })
-      .catch(() => { if (active) setState({ reviews: [], loading: false, error: "Vlerësimet nuk u ngarkuan. Provo ta rifreskosh faqen." }); });
-    return () => { active = false; };
-  }, [productId]);
-  return state;
-}
 
 function averageOf(reviews: Review[]) {
   return reviews.length ? reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length : 0;
@@ -85,6 +46,24 @@ export default function ProductReviews({ productId }: { productId: string }) {
     stars,
     count: reviews.filter((review) => Math.round(review.rating) === stars).length,
   }));
+
+  // Until the first review is published, one line replaces the score, the
+  // empty bars and the empty list: a large block of zeros reads as "nobody
+  // buys this".
+  if (!loading && !error && reviews.length === 0 && !totalCount) {
+    return (
+      <section aria-labelledby="product-reviews-title" className={styles.section}>
+        <h2 id="product-reviews-title" className={styles.title}>Vlerësimet e klientëve</h2>
+        <div className={styles.emptyCompact}>
+          <MessageSquareText className={styles.emptyCompactIcon} aria-hidden="true" />
+          <p className={styles.emptyCompactText}>
+            Ende pa vlerësime. Ke blerë këtë produkt? Bëhu i pari që e vlerëson.
+          </p>
+          <Link href="/account#vleresimet" className={styles.emptyCompactLink}>Shkruaj një vlerësim</Link>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section aria-labelledby="product-reviews-title" className={styles.section}>
@@ -145,6 +124,10 @@ export default function ProductReviews({ productId }: { productId: string }) {
                     <span className={styles.verified}>Blerje e verifikuar</span>
                   </div>
                   <p className={styles.reviewBody}>{review.body}</p>
+                  {review.photos && review.photos.length > 0 && (
+                    <PhotoStrip size={64} label="Fotografitë e këtij vlerësimi"
+                      photos={review.photos.map((url) => ({ url, rating: review.rating, body: review.body }))} />
+                  )}
                 </li>
               ))}
             </ul>

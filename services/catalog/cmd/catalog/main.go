@@ -27,6 +27,7 @@ import (
 	"github.com/shopclass/commerce/platform/ids"
 	"github.com/shopclass/commerce/platform/migrate"
 	"github.com/shopclass/commerce/platform/principal"
+	"github.com/shopclass/commerce/platform/s3"
 )
 
 //go:embed migrations/*.sql
@@ -50,6 +51,7 @@ const (
 	maxListingCategoryChars = 80
 	maxProductImages        = 12
 	maxProductImageURL      = 2048
+	maxImageAltRunes        = 150
 	maxHomepageRequestBytes = 128 * 1024
 	maxHomepageSections     = 20
 	maxHomepageProducts     = 8
@@ -102,6 +104,7 @@ type product struct {
 	MerchantType                     string            `json:"merchantType"`
 	Category                         string            `json:"category"`
 	ImageURLs                        []string          `json:"imageUrls,omitempty"`
+	ImageAlts                        []string          `json:"imageAlts,omitempty"`
 	EstimatedDeliveryMinBusinessDays *int              `json:"estimatedDeliveryMinBusinessDays,omitempty"`
 	EstimatedDeliveryMaxBusinessDays *int              `json:"estimatedDeliveryMaxBusinessDays,omitempty"`
 	Published                        bool              `json:"published"`
@@ -118,6 +121,7 @@ type listingRequest struct {
 	Currency                         string   `json:"currency"`
 	Category                         string   `json:"category"`
 	ImageURLs                        []string `json:"imageUrls"`
+	ImageAlts                        []string `json:"imageAlts"`
 	EstimatedDeliveryMinBusinessDays *int     `json:"estimatedDeliveryMinBusinessDays"`
 	EstimatedDeliveryMaxBusinessDays *int     `json:"estimatedDeliveryMaxBusinessDays"`
 	// TaxCategory: STANDARD (default), REDUCED or EXEMPT. Empty keeps the
@@ -136,7 +140,10 @@ func normalizedTaxCategory(value string) (string, bool) {
 	}
 }
 
-type catalog struct{ db *pgxpool.Pool }
+type catalog struct {
+	db    *pgxpool.Pool
+	media mediaStore // nil when S3_ENDPOINT is not set: uploads are refused
+}
 
 const maxEstimatedDeliveryBusinessDays = 60
 
@@ -156,6 +163,15 @@ func main() {
 		slog.Warn("demo catalogue seeded (CATALOG_SEED_DEMO_DATA=true); never enable in production")
 	}
 	c := &catalog{db: db}
+	if os.Getenv("S3_ENDPOINT") != "" {
+		store, err := s3.FromEnv()
+		if err != nil {
+			log.Fatal(err)
+		}
+		c.media = store
+		go ensureMediaBucket(ctx, store)
+		go c.cleanUpUnusedMediaDaily(ctx)
+	}
 	go relay(ctx, db, requiredEnv("KAFKA_BOOTSTRAP_SERVERS"))
 	go consumeSellerEvents(ctx, c, requiredEnv("KAFKA_BOOTSTRAP_SERVERS"))
 	mux := http.NewServeMux()
@@ -169,6 +185,8 @@ func main() {
 	mux.HandleFunc("PUT /v1/admin/homepage/draft", c.saveHomepageDraft)
 	mux.HandleFunc("POST /v1/admin/homepage/publish", c.publishHomepageDraft)
 	mux.HandleFunc("POST /v1/products", c.create)
+	mux.HandleFunc("POST /v1/seller/media", c.uploadMedia)
+	mux.HandleFunc("GET /v1/media/{key...}", c.serveMedia)
 	mux.HandleFunc("PUT /v1/products/{id}", c.edit)
 	mux.HandleFunc("GET /v1/seller/products", c.sellerListings)
 	mux.HandleFunc("POST /v1/seller/products/{id}/submit", c.submitListing)
@@ -485,11 +503,11 @@ func (c *catalog) list(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, 400, "offset must be a non-negative integer")
 			return
 		}
-		rows, err = c.db.Query(r.Context(), `SELECT id,sku,name,brand_name,description,details,source_url,price_minor,compare_at_price_minor,currency,merchant_id,merchant_name,merchant_type,category,image_urls,estimated_delivery_min_business_days,estimated_delivery_max_business_days,published,listing_status,created_at
+		rows, err = c.db.Query(r.Context(), `SELECT id,sku,name,brand_name,description,details,source_url,price_minor,compare_at_price_minor,currency,merchant_id,merchant_name,merchant_type,category,image_urls,image_alts,estimated_delivery_min_business_days,estimated_delivery_max_business_days,published,listing_status,created_at
 			FROM products WHERE published AND listing_status='PUBLISHED'
 			ORDER BY created_at DESC,id DESC LIMIT $1 OFFSET $2`, limit+1, offset)
 	} else {
-		rows, err = c.db.Query(r.Context(), `SELECT id,sku,name,brand_name,description,details,source_url,price_minor,compare_at_price_minor,currency,merchant_id,merchant_name,merchant_type,category,image_urls,estimated_delivery_min_business_days,estimated_delivery_max_business_days,published,listing_status,created_at
+		rows, err = c.db.Query(r.Context(), `SELECT id,sku,name,brand_name,description,details,source_url,price_minor,compare_at_price_minor,currency,merchant_id,merchant_name,merchant_type,category,image_urls,image_alts,estimated_delivery_min_business_days,estimated_delivery_max_business_days,published,listing_status,created_at
 			FROM products WHERE published AND listing_status='PUBLISHED'
 			  AND (created_at,id) < ($2,$3)
 			ORDER BY created_at DESC,id DESC LIMIT $1`, limit+1, cursor.CreatedAt, cursor.ID)
@@ -502,7 +520,7 @@ func (c *catalog) list(w http.ResponseWriter, r *http.Request) {
 	out := make([]product, 0, limit)
 	for rows.Next() {
 		var p product
-		if err := rows.Scan(&p.ID, &p.SKU, &p.Name, &p.BrandName, &p.Description, &p.Details, &p.SourceURL, &p.PriceMinor, &p.CompareAtPriceMinor, &p.Currency, &p.MerchantID, &p.MerchantName, &p.MerchantType, &p.Category, &p.ImageURLs, &p.EstimatedDeliveryMinBusinessDays, &p.EstimatedDeliveryMaxBusinessDays, &p.Published, &p.ListingStatus, &p.CreatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.SKU, &p.Name, &p.BrandName, &p.Description, &p.Details, &p.SourceURL, &p.PriceMinor, &p.CompareAtPriceMinor, &p.Currency, &p.MerchantID, &p.MerchantName, &p.MerchantType, &p.Category, &p.ImageURLs, &p.ImageAlts, &p.EstimatedDeliveryMinBusinessDays, &p.EstimatedDeliveryMaxBusinessDays, &p.Published, &p.ListingStatus, &p.CreatedAt); err != nil {
 			httpx.Error(w, 503, "database unavailable")
 			return
 		}
@@ -529,7 +547,7 @@ func (c *catalog) listRelated(w http.ResponseWriter, r *http.Request, productID 
 			WHERE id=$1 AND published AND listing_status='PUBLISHED'
 		)
 		SELECT p.id,p.sku,p.name,p.brand_name,p.description,p.details,p.source_url,p.price_minor,p.compare_at_price_minor,p.currency,p.merchant_id,p.merchant_name,
-		       p.merchant_type,p.category,p.image_urls,p.estimated_delivery_min_business_days,p.estimated_delivery_max_business_days,p.published,p.listing_status,p.created_at
+		       p.merchant_type,p.category,p.image_urls,p.image_alts,p.estimated_delivery_min_business_days,p.estimated_delivery_max_business_days,p.published,p.listing_status,p.created_at
 		FROM products p CROSS JOIN source s
 		WHERE p.id<>$1 AND p.published AND p.listing_status='PUBLISHED'
 		  AND p.currency=s.currency
@@ -553,7 +571,7 @@ func (c *catalog) listRelated(w http.ResponseWriter, r *http.Request, productID 
 	out := make([]product, 0, limit+1)
 	for rows.Next() {
 		var p product
-		if err := rows.Scan(&p.ID, &p.SKU, &p.Name, &p.BrandName, &p.Description, &p.Details, &p.SourceURL, &p.PriceMinor, &p.CompareAtPriceMinor, &p.Currency, &p.MerchantID, &p.MerchantName, &p.MerchantType, &p.Category, &p.ImageURLs, &p.EstimatedDeliveryMinBusinessDays, &p.EstimatedDeliveryMaxBusinessDays, &p.Published, &p.ListingStatus, &p.CreatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.SKU, &p.Name, &p.BrandName, &p.Description, &p.Details, &p.SourceURL, &p.PriceMinor, &p.CompareAtPriceMinor, &p.Currency, &p.MerchantID, &p.MerchantName, &p.MerchantType, &p.Category, &p.ImageURLs, &p.ImageAlts, &p.EstimatedDeliveryMinBusinessDays, &p.EstimatedDeliveryMaxBusinessDays, &p.Published, &p.ListingStatus, &p.CreatedAt); err != nil {
 			httpx.Error(w, 503, "database unavailable")
 			return
 		}
@@ -615,10 +633,10 @@ func queryInt(r *http.Request, name string, fallback int) (int, error) {
 
 func (c *catalog) getProduct(w http.ResponseWriter, r *http.Request) {
 	var p product
-	err := c.db.QueryRow(r.Context(), `SELECT id,sku,name,brand_name,description,details,source_url,price_minor,compare_at_price_minor,currency,merchant_id,merchant_name,merchant_type,category,image_urls,estimated_delivery_min_business_days,estimated_delivery_max_business_days,published,listing_status
+	err := c.db.QueryRow(r.Context(), `SELECT id,sku,name,brand_name,description,details,source_url,price_minor,compare_at_price_minor,currency,merchant_id,merchant_name,merchant_type,category,image_urls,image_alts,estimated_delivery_min_business_days,estimated_delivery_max_business_days,published,listing_status
 		FROM products WHERE id=$1 AND published AND listing_status='PUBLISHED'`, r.PathValue("id")).Scan(
 		&p.ID, &p.SKU, &p.Name, &p.BrandName, &p.Description, &p.Details, &p.SourceURL, &p.PriceMinor, &p.CompareAtPriceMinor, &p.Currency,
-		&p.MerchantID, &p.MerchantName, &p.MerchantType, &p.Category, &p.ImageURLs, &p.EstimatedDeliveryMinBusinessDays, &p.EstimatedDeliveryMaxBusinessDays, &p.Published, &p.ListingStatus)
+		&p.MerchantID, &p.MerchantName, &p.MerchantType, &p.Category, &p.ImageURLs, &p.ImageAlts, &p.EstimatedDeliveryMinBusinessDays, &p.EstimatedDeliveryMaxBusinessDays, &p.Published, &p.ListingStatus)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "product not found")
 		return
@@ -634,14 +652,19 @@ func (c *catalog) create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	imageURLs, ok := normalizeProductImageURLs(q.ImageURLs)
-	if !ok {
-		httpx.Error(w, 400, "imageUrls must contain up to 12 HTTPS image URLs")
-		return
-	}
 	seller, err := c.resolveSeller(r)
 	if err != nil {
 		httpx.Error(w, 403, err.Error())
+		return
+	}
+	imageURLs, ok := normalizeProductImageURLs(q.ImageURLs, seller.ID)
+	if !ok {
+		httpx.Error(w, 400, "imageUrls must contain up to 12 HTTPS image URLs or photos uploaded by this shop")
+		return
+	}
+	imageAlts, ok := normalizeImageAlts(q.ImageAlts, len(imageURLs))
+	if !ok {
+		httpx.Error(w, 400, "imageAlts must have at most one description of up to 150 characters per photo")
 		return
 	}
 	p := product{
@@ -651,7 +674,7 @@ func (c *catalog) create(w http.ResponseWriter, r *http.Request) {
 		EstimatedDeliveryMinBusinessDays: q.EstimatedDeliveryMinBusinessDays,
 		EstimatedDeliveryMaxBusinessDays: q.EstimatedDeliveryMaxBusinessDays,
 		MerchantID:                       seller.ID, MerchantName: seller.Name, MerchantType: "PARTNER",
-		Category: strings.TrimSpace(q.Category), ImageURLs: imageURLs, Published: false, ListingStatus: "DRAFT",
+		Category: strings.TrimSpace(q.Category), ImageURLs: imageURLs, ImageAlts: imageAlts, Published: false, ListingStatus: "DRAFT",
 	}
 	tx, err := c.db.Begin(r.Context())
 	if err != nil {
@@ -663,7 +686,7 @@ func (c *catalog) create(w http.ResponseWriter, r *http.Request) {
 	if taxCategory == "" {
 		taxCategory = "STANDARD"
 	}
-	if _, err = tx.Exec(r.Context(), `INSERT INTO products(id,sku,name,brand_name,description,price_minor,currency,merchant_id,merchant_name,merchant_type,category,image_urls,estimated_delivery_min_business_days,estimated_delivery_max_business_days,published,seller_owner_id,listing_status,compare_at_price_minor,tax_category) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`, p.ID, p.SKU, p.Name, p.BrandName, p.Description, p.PriceMinor, p.Currency, p.MerchantID, p.MerchantName, p.MerchantType, p.Category, p.ImageURLs, p.EstimatedDeliveryMinBusinessDays, p.EstimatedDeliveryMaxBusinessDays, p.Published, p.MerchantID, p.ListingStatus, p.CompareAtPriceMinor, taxCategory); err != nil {
+	if _, err = tx.Exec(r.Context(), `INSERT INTO products(id,sku,name,brand_name,description,price_minor,currency,merchant_id,merchant_name,merchant_type,category,image_urls,estimated_delivery_min_business_days,estimated_delivery_max_business_days,published,seller_owner_id,listing_status,compare_at_price_minor,tax_category,image_alts) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`, p.ID, p.SKU, p.Name, p.BrandName, p.Description, p.PriceMinor, p.Currency, p.MerchantID, p.MerchantName, p.MerchantType, p.Category, p.ImageURLs, p.EstimatedDeliveryMinBusinessDays, p.EstimatedDeliveryMaxBusinessDays, p.Published, p.MerchantID, p.ListingStatus, p.CompareAtPriceMinor, taxCategory, nonNilStrings(p.ImageAlts)); err != nil {
 		if strings.Contains(err.Error(), "duplicate key") {
 			httpx.Error(w, 409, "product SKU already exists")
 		} else {
@@ -727,13 +750,20 @@ func validDeliveryEstimate(minDays, maxDays *int) bool {
 	return *minDays >= 1 && *maxDays >= *minDays && *maxDays <= maxEstimatedDeliveryBusinessDays
 }
 
-func normalizeProductImageURLs(imageURLs []string) ([]string, bool) {
+// normalizeProductImageURLs accepts up to 12 photos: public HTTPS addresses,
+// or photos this seller uploaded (/media/products/<sellerID>/...), never
+// another shop's uploads.
+func normalizeProductImageURLs(imageURLs []string, sellerID string) ([]string, bool) {
 	if len(imageURLs) > maxProductImages {
 		return nil, false
 	}
 	normalized := make([]string, 0, len(imageURLs))
 	for _, imageURL := range imageURLs {
 		imageURL = strings.TrimSpace(imageURL)
+		if ownMediaKey(imageURL, sellerID) != "" {
+			normalized = append(normalized, imageURL)
+			continue
+		}
 		parsed, err := url.Parse(imageURL)
 		if err != nil || len(imageURL) == 0 || len(imageURL) > maxProductImageURL ||
 			!parsed.IsAbs() || parsed.Scheme != "https" || parsed.Hostname() == "" || parsed.User != nil {
@@ -742,6 +772,38 @@ func normalizeProductImageURLs(imageURLs []string) ([]string, bool) {
 		normalized = append(normalized, imageURL)
 	}
 	return normalized, true
+}
+
+// normalizeImageAlts checks the sellers' photo descriptions (alt text), one
+// per photo in the order of imageUrls: at most maxImageAltRunes characters,
+// whitespace collapsed. Missing ones are "", so the list always lines up with
+// the photos; a list of only "" is stored as none.
+func normalizeImageAlts(alts []string, photos int) ([]string, bool) {
+	if len(alts) > photos {
+		return nil, false
+	}
+	normalized := make([]string, photos)
+	described := false
+	for i, alt := range alts {
+		alt = strings.Join(strings.Fields(alt), " ")
+		if utf8.RuneCountInString(alt) > maxImageAltRunes {
+			return nil, false
+		}
+		normalized[i] = alt
+		described = described || alt != ""
+	}
+	if !described {
+		return nil, true
+	}
+	return normalized, true
+}
+
+// nonNilStrings stores nil as an empty array (the column is NOT NULL).
+func nonNilStrings(values []string) []string {
+	if values == nil {
+		return []string{}
+	}
+	return values
 }
 
 type sellerIdentity struct {
@@ -804,11 +866,11 @@ func (c *catalog) sellerListings(w http.ResponseWriter, r *http.Request) {
 
 	var rows pgx.Rows
 	if cursor == nil {
-		rows, err = c.db.Query(r.Context(), `SELECT id,sku,name,brand_name,description,details,source_url,price_minor,compare_at_price_minor,currency,merchant_id,merchant_name,merchant_type,category,image_urls,estimated_delivery_min_business_days,estimated_delivery_max_business_days,published,listing_status,created_at
+		rows, err = c.db.Query(r.Context(), `SELECT id,sku,name,brand_name,description,details,source_url,price_minor,compare_at_price_minor,currency,merchant_id,merchant_name,merchant_type,category,image_urls,image_alts,estimated_delivery_min_business_days,estimated_delivery_max_business_days,published,listing_status,created_at
 			FROM products WHERE seller_owner_id=$1
 			ORDER BY created_at DESC,id DESC LIMIT $2`, seller.ID, limit+1)
 	} else {
-		rows, err = c.db.Query(r.Context(), `SELECT id,sku,name,brand_name,description,details,source_url,price_minor,compare_at_price_minor,currency,merchant_id,merchant_name,merchant_type,category,image_urls,estimated_delivery_min_business_days,estimated_delivery_max_business_days,published,listing_status,created_at
+		rows, err = c.db.Query(r.Context(), `SELECT id,sku,name,brand_name,description,details,source_url,price_minor,compare_at_price_minor,currency,merchant_id,merchant_name,merchant_type,category,image_urls,image_alts,estimated_delivery_min_business_days,estimated_delivery_max_business_days,published,listing_status,created_at
 			FROM products WHERE seller_owner_id=$1 AND (created_at,id) < ($2,$3)
 			ORDER BY created_at DESC,id DESC LIMIT $4`, seller.ID, cursor.CreatedAt, cursor.ID, limit+1)
 	}
@@ -820,7 +882,7 @@ func (c *catalog) sellerListings(w http.ResponseWriter, r *http.Request) {
 	out := make([]product, 0, limit+1)
 	for rows.Next() {
 		var p product
-		if rows.Scan(&p.ID, &p.SKU, &p.Name, &p.BrandName, &p.Description, &p.Details, &p.SourceURL, &p.PriceMinor, &p.CompareAtPriceMinor, &p.Currency, &p.MerchantID, &p.MerchantName, &p.MerchantType, &p.Category, &p.ImageURLs, &p.EstimatedDeliveryMinBusinessDays, &p.EstimatedDeliveryMaxBusinessDays, &p.Published, &p.ListingStatus, &p.CreatedAt) != nil {
+		if rows.Scan(&p.ID, &p.SKU, &p.Name, &p.BrandName, &p.Description, &p.Details, &p.SourceURL, &p.PriceMinor, &p.CompareAtPriceMinor, &p.Currency, &p.MerchantID, &p.MerchantName, &p.MerchantType, &p.Category, &p.ImageURLs, &p.ImageAlts, &p.EstimatedDeliveryMinBusinessDays, &p.EstimatedDeliveryMaxBusinessDays, &p.Published, &p.ListingStatus, &p.CreatedAt) != nil {
 			httpx.Error(w, 500, "could not decode seller listing")
 			return
 		}
@@ -938,7 +1000,7 @@ func (c *catalog) pendingListings(w http.ResponseWriter, r *http.Request) {
 	if !requireAdmin(w, r) {
 		return
 	}
-	rows, err := c.db.Query(r.Context(), `SELECT id,sku,name,brand_name,description,details,source_url,price_minor,compare_at_price_minor,currency,merchant_id,merchant_name,merchant_type,category,image_urls,estimated_delivery_min_business_days,estimated_delivery_max_business_days,published,listing_status
+	rows, err := c.db.Query(r.Context(), `SELECT id,sku,name,brand_name,description,details,source_url,price_minor,compare_at_price_minor,currency,merchant_id,merchant_name,merchant_type,category,image_urls,image_alts,estimated_delivery_min_business_days,estimated_delivery_max_business_days,published,listing_status
 		FROM products WHERE listing_status='PENDING_REVIEW' ORDER BY updated_at`)
 	if err != nil {
 		httpx.Error(w, 500, "could not read pending listings")
@@ -948,7 +1010,7 @@ func (c *catalog) pendingListings(w http.ResponseWriter, r *http.Request) {
 	out := []product{}
 	for rows.Next() {
 		var p product
-		if rows.Scan(&p.ID, &p.SKU, &p.Name, &p.BrandName, &p.Description, &p.Details, &p.SourceURL, &p.PriceMinor, &p.CompareAtPriceMinor, &p.Currency, &p.MerchantID, &p.MerchantName, &p.MerchantType, &p.Category, &p.ImageURLs, &p.EstimatedDeliveryMinBusinessDays, &p.EstimatedDeliveryMaxBusinessDays, &p.Published, &p.ListingStatus) != nil {
+		if rows.Scan(&p.ID, &p.SKU, &p.Name, &p.BrandName, &p.Description, &p.Details, &p.SourceURL, &p.PriceMinor, &p.CompareAtPriceMinor, &p.Currency, &p.MerchantID, &p.MerchantName, &p.MerchantType, &p.Category, &p.ImageURLs, &p.ImageAlts, &p.EstimatedDeliveryMinBusinessDays, &p.EstimatedDeliveryMaxBusinessDays, &p.Published, &p.ListingStatus) != nil {
 			httpx.Error(w, 500, "could not decode pending listing")
 			return
 		}
@@ -962,14 +1024,19 @@ func (c *catalog) edit(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	imageURLs, ok := normalizeProductImageURLs(q.ImageURLs)
-	if !ok {
-		httpx.Error(w, 400, "imageUrls must contain up to 12 HTTPS image URLs")
-		return
-	}
 	seller, err := c.resolveSeller(r)
 	if err != nil {
 		httpx.Error(w, 403, err.Error())
+		return
+	}
+	imageURLs, ok := normalizeProductImageURLs(q.ImageURLs, seller.ID)
+	if !ok {
+		httpx.Error(w, 400, "imageUrls must contain up to 12 HTTPS image URLs or photos uploaded by this shop")
+		return
+	}
+	imageAlts, ok := normalizeImageAlts(q.ImageAlts, len(imageURLs))
+	if !ok {
+		httpx.Error(w, 400, "imageAlts must have at most one description of up to 150 characters per photo")
 		return
 	}
 	tx, err := c.db.Begin(r.Context())
@@ -996,21 +1063,21 @@ func (c *catalog) edit(w http.ResponseWriter, r *http.Request) {
 	_, err = tx.Exec(r.Context(), `UPDATE products SET sku=$2,name=$3,brand_name=$4,description=$5,price_minor=$6,currency=$7,
 		category=$8,image_urls=$9,estimated_delivery_min_business_days=$10,estimated_delivery_max_business_days=$11,
 		published=false,listing_status='PENDING_REVIEW',updated_at=now(),compare_at_price_minor=$12,
-		tax_category=COALESCE(NULLIF($14,''),tax_category)
+		tax_category=COALESCE(NULLIF($14,''),tax_category),image_alts=$15
 		WHERE id=$1 AND seller_owner_id=$13`,
 		r.PathValue("id"), strings.TrimSpace(q.SKU), strings.TrimSpace(q.Name), strings.TrimSpace(q.BrandName),
 		strings.TrimSpace(q.Description), q.PriceMinor, strings.ToUpper(q.Currency),
 		strings.TrimSpace(q.Category), imageURLs, q.EstimatedDeliveryMinBusinessDays,
-		q.EstimatedDeliveryMaxBusinessDays, q.CompareAtPriceMinor, seller.ID, strings.ToUpper(strings.TrimSpace(q.TaxCategory)))
+		q.EstimatedDeliveryMaxBusinessDays, q.CompareAtPriceMinor, seller.ID, strings.ToUpper(strings.TrimSpace(q.TaxCategory)), nonNilStrings(imageAlts))
 	if err != nil {
 		httpx.Error(w, 500, "could not update listing")
 		return
 	}
 	var p product
-	if tx.QueryRow(r.Context(), `SELECT id,sku,name,brand_name,description,details,source_url,price_minor,compare_at_price_minor,currency,merchant_id,merchant_name,merchant_type,category,image_urls,estimated_delivery_min_business_days,estimated_delivery_max_business_days,published,listing_status
+	if tx.QueryRow(r.Context(), `SELECT id,sku,name,brand_name,description,details,source_url,price_minor,compare_at_price_minor,currency,merchant_id,merchant_name,merchant_type,category,image_urls,image_alts,estimated_delivery_min_business_days,estimated_delivery_max_business_days,published,listing_status
 		FROM products WHERE id=$1`, r.PathValue("id")).Scan(
 		&p.ID, &p.SKU, &p.Name, &p.BrandName, &p.Description, &p.Details, &p.SourceURL, &p.PriceMinor, &p.CompareAtPriceMinor, &p.Currency,
-		&p.MerchantID, &p.MerchantName, &p.MerchantType, &p.Category, &p.ImageURLs, &p.EstimatedDeliveryMinBusinessDays, &p.EstimatedDeliveryMaxBusinessDays, &p.Published, &p.ListingStatus) != nil {
+		&p.MerchantID, &p.MerchantName, &p.MerchantType, &p.Category, &p.ImageURLs, &p.ImageAlts, &p.EstimatedDeliveryMinBusinessDays, &p.EstimatedDeliveryMaxBusinessDays, &p.Published, &p.ListingStatus) != nil {
 		httpx.Error(w, 500, "could not read updated listing")
 		return
 	}
@@ -1087,9 +1154,9 @@ func (c *catalog) approveListing(w http.ResponseWriter, r *http.Request) {
 	var p product
 	err = tx.QueryRow(r.Context(), `UPDATE products SET published=true,listing_status='PUBLISHED',updated_at=now()
 		WHERE id=$1 AND listing_status='PENDING_REVIEW'
-		RETURNING id,sku,name,brand_name,description,details,source_url,price_minor,compare_at_price_minor,currency,merchant_id,merchant_name,merchant_type,category,image_urls,estimated_delivery_min_business_days,estimated_delivery_max_business_days,published,listing_status`,
+		RETURNING id,sku,name,brand_name,description,details,source_url,price_minor,compare_at_price_minor,currency,merchant_id,merchant_name,merchant_type,category,image_urls,image_alts,estimated_delivery_min_business_days,estimated_delivery_max_business_days,published,listing_status`,
 		r.PathValue("id")).Scan(&p.ID, &p.SKU, &p.Name, &p.BrandName, &p.Description, &p.Details, &p.SourceURL, &p.PriceMinor, &p.CompareAtPriceMinor, &p.Currency, &p.MerchantID,
-		&p.MerchantName, &p.MerchantType, &p.Category, &p.ImageURLs, &p.EstimatedDeliveryMinBusinessDays, &p.EstimatedDeliveryMaxBusinessDays, &p.Published, &p.ListingStatus)
+		&p.MerchantName, &p.MerchantType, &p.Category, &p.ImageURLs, &p.ImageAlts, &p.EstimatedDeliveryMinBusinessDays, &p.EstimatedDeliveryMaxBusinessDays, &p.Published, &p.ListingStatus)
 	if err != nil {
 		httpx.Error(w, 404, "pending listing not found")
 		return

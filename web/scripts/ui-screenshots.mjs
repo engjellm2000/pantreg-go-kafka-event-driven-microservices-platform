@@ -12,7 +12,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { launchChrome, sleep } from "./cdp.mjs";
-import { signIn } from "./shots-auth.mjs";
+import { cleanUp, signIn } from "./shots-auth.mjs";
 
 const outDir = resolve(process.argv[2] ?? "screenshots");
 const base = (process.argv[3] ?? "http://localhost:3000").replace(/\/$/, "");
@@ -39,35 +39,41 @@ const viewports = [
 mkdirSync(outDir, { recursive: true });
 const { send, evaluate, go, close } = await launchChrome();
 
+let signedIn = {};
 if (process.env.SHOTS_SIGN_IN === "1" || process.env.SHOTS_SIGN_IN === "admin") {
-  await signIn({ evaluate, go }, base, process.env.SHOTS_SIGN_IN);
+  signedIn = await signIn({ evaluate, go }, base, process.env.SHOTS_SIGN_IN);
 }
 
-for (const viewport of viewports) {
-  await send("Emulation.setDeviceMetricsOverride", {
-    width: viewport.width, height: viewport.height, deviceScaleFactor: viewport.scale, mobile: viewport.mobile,
-  });
-  await send("Emulation.setTouchEmulationEnabled", { enabled: viewport.mobile, maxTouchPoints: viewport.mobile ? 5 : 1 });
-  for (const [name, path] of pages) {
-    await go(`${base}${path}`);
-    await sleep(2500);
-    // Load lazy images by scrolling through the page, then return to the top.
-    await evaluate(`(async () => {
-      for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise(r => setTimeout(r, 120)); }
-      window.scrollTo(0, 0);
-      await new Promise(r => setTimeout(r, 600));
-    })()`);
-    const { cssContentSize } = await send("Page.getLayoutMetrics");
-    const height = Math.min(Math.ceil(cssContentSize.height), 6000);
-    const shot = await send("Page.captureScreenshot", {
-      format: "png",
-      captureBeyondViewport: true,
-      clip: { x: 0, y: 0, width: viewport.width, height, scale: 1 },
+// try/finally: a page that fails must not leave the signed-in test seller
+// approved in the shop directory.
+try {
+  for (const viewport of viewports) {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: viewport.width, height: viewport.height, deviceScaleFactor: viewport.scale, mobile: viewport.mobile,
     });
-    const file = join(outDir, `${name}-${viewport.name}.png`);
-    writeFileSync(file, Buffer.from(shot.data, "base64"));
-    console.log(`${file} (${viewport.width}x${height})`);
+    await send("Emulation.setTouchEmulationEnabled", { enabled: viewport.mobile, maxTouchPoints: viewport.mobile ? 5 : 1 });
+    for (const [name, path] of pages) {
+      await go(`${base}${path}`);
+      await sleep(2500);
+      // Load lazy images by scrolling through the page, then return to the top.
+      await evaluate(`(async () => {
+        for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise(r => setTimeout(r, 120)); }
+        window.scrollTo(0, 0);
+        await new Promise(r => setTimeout(r, 600));
+      })()`);
+      const { cssContentSize } = await send("Page.getLayoutMetrics");
+      const height = Math.min(Math.ceil(cssContentSize.height), 6000);
+      const shot = await send("Page.captureScreenshot", {
+        format: "png",
+        captureBeyondViewport: true,
+        clip: { x: 0, y: 0, width: viewport.width, height, scale: 1 },
+      });
+      const file = join(outDir, `${name}-${viewport.name}.png`);
+      writeFileSync(file, Buffer.from(shot.data, "base64"));
+      console.log(`${file} (${viewport.width}x${height})`);
+    }
   }
+} finally {
+  await cleanUp({ evaluate, go }, base, signedIn).catch((error) => console.log(`seller cleanup failed: ${error.message}`));
+  await close();
 }
-
-await close();

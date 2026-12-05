@@ -51,6 +51,7 @@ type searchResult struct {
 type service struct {
 	db    *pgxpool.Pool
 	cache *responseCache
+	vocab vocabularyCache
 }
 
 type searchOptions struct {
@@ -62,9 +63,13 @@ type searchOptions struct {
 	currency     string
 	minPrice     *int64
 	maxPrice     *int64
+	onSale       bool
 	sort         string
 	limit        int
 	offset       int
+	// relaxed: the query found nothing as typed, so any of its words, or text
+	// merely similar to it, is enough (see search).
+	relaxed bool
 }
 
 type searchCursor struct {
@@ -78,6 +83,7 @@ type searchCursor struct {
 	RelevanceStage int       `json:"r,omitempty"`
 	TextRank       float64   `json:"t,omitempty"`
 	SimilarityRank float64   `json:"m,omitempty"`
+	DiscountBps    int64     `json:"d,omitempty"`
 	LegacyOffset   int       `json:"-"`
 	Legacy         bool      `json:"-"`
 }
@@ -104,6 +110,17 @@ type searchFacets struct {
 	MerchantType []searchFacet   `json:"merchantTypes"`
 	Merchants    []merchantFacet `json:"merchants"`
 	Currencies   []searchFacet   `json:"currencies"`
+	// OnSale counts the results on offer, ignoring the on-offer filter itself,
+	// so the storefront offers that filter only when it leads somewhere.
+	OnSale int64 `json:"onSale"`
+	// PriceRange is the cheapest and dearest result, ignoring the price filter
+	// itself, so the storefront can show shoppers what range to type into.
+	PriceRange *priceRange `json:"priceRange,omitempty"`
+}
+
+type priceRange struct {
+	MinMinor int64 `json:"minMinor"`
+	MaxMinor int64 `json:"maxMinor"`
 }
 
 const (
@@ -178,6 +195,14 @@ func (s *service) search(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, err.Error())
 		return
 	}
+	// A misspelt word is replaced by the closest catalogue word; the response
+	// says so (correctedQuery).
+	typedQuery := options.query
+	if options.query != "" {
+		if corrected, ok := correctQuery(options.query, s.vocabulary(r.Context())); ok {
+			options.query = corrected
+		}
+	}
 	cursorValue := strings.TrimSpace(r.URL.Query().Get("cursor"))
 	if cursorValue == "" {
 		cursorValue = r.Header.Get("Cursor")
@@ -185,6 +210,14 @@ func (s *service) search(w http.ResponseWriter, r *http.Request) {
 	var cursor *searchCursor
 	if cursorValue != "" {
 		cursor, err = parseSearchCursor(cursorValue, options)
+		if err != nil && options.query != "" {
+			// The next page of a relaxed search (below) carries a relaxed scope.
+			relaxed := options
+			relaxed.relaxed = true
+			if cursor, err = parseSearchCursor(cursorValue, relaxed); err == nil {
+				options = relaxed
+			}
+		}
 		if err != nil {
 			httpx.Error(w, 400, "invalid pagination cursor")
 			return
@@ -195,96 +228,117 @@ func (s *service) search(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	where, args, queryArg, patternArg := buildSearchWhere(options, false)
 	var total int64
 	facets := searchFacets{}
-	if includeMetadata {
-		if err := s.db.QueryRow(r.Context(), `SELECT COUNT(*) FROM search_products`+where, args...).Scan(&total); err != nil {
-			httpx.Error(w, 500, "could not count search results")
-			return
-		}
-		facets, err = s.facets(r.Context(), options)
-		if err != nil {
-			httpx.Error(w, 500, "could not load search filters")
-			return
-		}
-	}
-
-	rankedColumns := "product_id,sku,name,brand_name,category,price_minor,currency,merchant_id,merchant_name,merchant_type,image_urls,compare_at_price_minor,estimated_delivery_min_business_days,estimated_delivery_max_business_days,updated_at"
-	if options.sort == "name-asc" {
-		rankedColumns += ",lower(name) AS normalized_name"
-	}
-	if options.sort == "relevance" && options.query != "" {
-		query := "$" + strconv.Itoa(queryArg)
-		pattern := "$" + strconv.Itoa(patternArg)
-		rankedColumns += `,CASE WHEN lower(name)=lower(` + query + `) THEN 0
-			WHEN name ILIKE ` + pattern + ` || '%' ESCAPE '\' THEN 1
-			WHEN search_vector @@ plainto_tsquery('simple',` + query + `) THEN 2`
-		if tokenCondition := searchTokenCondition(options.query, 3+searchFilterCount(options)); tokenCondition != "" {
-			rankedColumns += ` WHEN ` + tokenCondition + ` THEN 3 ELSE 4`
-		} else {
-			rankedColumns += ` ELSE 3`
-		}
-		rankedColumns += ` END AS relevance_stage,
-			ts_rank(search_vector,plainto_tsquery('simple',` + query + `)) AS text_rank,
-			GREATEST(similarity(name,` + query + `),word_similarity(search_text,` + query + `)) AS similarity_rank`
-	}
-
-	cursorWhere := ""
-	if cursor != nil {
-		cursorWhere, args = buildSearchCursorWhere(cursor, options, args)
-	}
-	args = append(args, options.limit+1)
-	limitArg := len(args)
-	offsetClause := ""
-	if cursor == nil && options.offset > 0 {
-		args = append(args, options.offset)
-		offsetClause = ` OFFSET $` + strconv.Itoa(len(args))
-	}
-	sqlText := `WITH ranked AS (SELECT ` + rankedColumns + ` FROM search_products` + where + `)
-		SELECT product_id,sku,name,brand_name,category,price_minor,currency,merchant_id,merchant_name,merchant_type,image_urls,compare_at_price_minor,estimated_delivery_min_business_days,estimated_delivery_max_business_days,updated_at`
-	if options.sort == "name-asc" {
-		sqlText += ",normalized_name"
-	}
-	if options.sort == "relevance" && options.query != "" {
-		sqlText += ",relevance_stage,text_rank,similarity_rank"
-	}
-	sqlText += ` FROM ranked` + cursorWhere + ` ORDER BY ` + searchOrder(options) +
-		` LIMIT $` + strconv.Itoa(limitArg) + offsetClause
-	rows, err := s.db.Query(r.Context(), sqlText, args...)
-	if err != nil {
-		httpx.Error(w, 500, "could not query search index")
-		return
-	}
-	defer rows.Close()
 	results := []searchRow{}
-	for rows.Next() {
-		var row searchRow
-		scanTargets := []any{&row.result.ID, &row.result.SKU, &row.result.Name, &row.result.BrandName,
-			&row.result.Category,
-			&row.result.PriceMinor, &row.result.Currency, &row.result.MerchantID, &row.result.MerchantName,
-			&row.result.MerchantType, &row.result.ImageURLs, &row.result.CompareAtPriceMinor,
-			&row.result.EstimatedDeliveryMinBusinessDays, &row.result.EstimatedDeliveryMaxBusinessDays, &row.cursor.UpdatedAt}
+	// When the query finds nothing as typed, it is searched once more relaxed
+	// (any of its words, or similar text), so the shopper sees close matches
+	// instead of an empty page; the response says so (relaxed).
+	for attempt := 0; ; attempt++ {
+		where, args, queryArg, patternArg, tsqueryArg := buildSearchWhere(options, false)
+		if includeMetadata {
+			if err := s.db.QueryRow(r.Context(), `SELECT COUNT(*) FROM search_products`+where, args...).Scan(&total); err != nil {
+				httpx.Error(w, 500, "could not count search results")
+				return
+			}
+			facets, err = s.facets(r.Context(), options)
+			if err != nil {
+				httpx.Error(w, 500, "could not load search filters")
+				return
+			}
+		}
+
+		rankedColumns := "product_id,sku,name,brand_name,category,price_minor,currency,merchant_id,merchant_name,merchant_type,image_urls,compare_at_price_minor,estimated_delivery_min_business_days,estimated_delivery_max_business_days,updated_at"
 		if options.sort == "name-asc" {
-			scanTargets = append(scanTargets, &row.cursor.Name)
+			rankedColumns += ",lower(name) AS normalized_name"
+		}
+		if options.sort == "discount" {
+			rankedColumns += "," + discountBpsColumn
 		}
 		if options.sort == "relevance" && options.query != "" {
-			scanTargets = append(scanTargets, &row.cursor.RelevanceStage, &row.cursor.TextRank, &row.cursor.SimilarityRank)
+			query := "$" + strconv.Itoa(queryArg)
+			pattern := "$" + strconv.Itoa(patternArg)
+			tsquery := "to_tsquery('simple',$" + strconv.Itoa(tsqueryArg) + ")"
+			rankedColumns += `,CASE WHEN lower(name)=` + query + ` THEN 0
+			WHEN lower(name) LIKE ` + pattern + ` || '%' ESCAPE '\' THEN 1
+			WHEN search_vector @@ ` + tsquery + ` THEN 2`
+			if tokenCondition := searchTokenCondition(options.query, 4+searchFilterCount(options)); tokenCondition != "" {
+				rankedColumns += ` WHEN ` + tokenCondition + ` THEN 3 ELSE 4`
+			} else {
+				rankedColumns += ` ELSE 3`
+			}
+			rankedColumns += ` END AS relevance_stage,
+			ts_rank(search_vector,` + tsquery + `) AS text_rank,
+			GREATEST(similarity(lower(name),` + query + `),word_similarity(` + query + `,search_folded)) AS similarity_rank`
 		}
-		if rows.Scan(scanTargets...) != nil {
-			httpx.Error(w, 500, "could not decode search result")
+
+		cursorWhere := ""
+		if cursor != nil {
+			cursorWhere, args = buildSearchCursorWhere(cursor, options, args)
+		}
+		args = append(args, options.limit+1)
+		limitArg := len(args)
+		offsetClause := ""
+		if cursor == nil && options.offset > 0 {
+			args = append(args, options.offset)
+			offsetClause = ` OFFSET $` + strconv.Itoa(len(args))
+		}
+		sqlText := `WITH ranked AS (SELECT ` + rankedColumns + ` FROM search_products` + where + `)
+		SELECT product_id,sku,name,brand_name,category,price_minor,currency,merchant_id,merchant_name,merchant_type,image_urls,compare_at_price_minor,estimated_delivery_min_business_days,estimated_delivery_max_business_days,updated_at`
+		if options.sort == "name-asc" {
+			sqlText += ",normalized_name"
+		}
+		if options.sort == "discount" {
+			sqlText += ",discount_bps"
+		}
+		if options.sort == "relevance" && options.query != "" {
+			sqlText += ",relevance_stage,text_rank,similarity_rank"
+		}
+		sqlText += ` FROM ranked` + cursorWhere + ` ORDER BY ` + searchOrder(options) +
+			` LIMIT $` + strconv.Itoa(limitArg) + offsetClause
+		rows, err := s.db.Query(r.Context(), sqlText, args...)
+		if err != nil {
+			httpx.Error(w, 500, "could not query search index")
 			return
 		}
-		row.cursor.Version = 1
-		row.cursor.Scope = searchCursorScope(options)
-		row.cursor.Sort = options.sort
-		row.cursor.ProductID = row.result.ID
-		row.cursor.PriceMinor = row.result.PriceMinor
-		results = append(results, row)
-	}
-	if err := rows.Err(); err != nil {
-		httpx.Error(w, 500, "could not read search results")
-		return
+		defer rows.Close()
+		results = []searchRow{}
+		for rows.Next() {
+			var row searchRow
+			scanTargets := []any{&row.result.ID, &row.result.SKU, &row.result.Name, &row.result.BrandName,
+				&row.result.Category,
+				&row.result.PriceMinor, &row.result.Currency, &row.result.MerchantID, &row.result.MerchantName,
+				&row.result.MerchantType, &row.result.ImageURLs, &row.result.CompareAtPriceMinor,
+				&row.result.EstimatedDeliveryMinBusinessDays, &row.result.EstimatedDeliveryMaxBusinessDays, &row.cursor.UpdatedAt}
+			if options.sort == "name-asc" {
+				scanTargets = append(scanTargets, &row.cursor.Name)
+			}
+			if options.sort == "discount" {
+				scanTargets = append(scanTargets, &row.cursor.DiscountBps)
+			}
+			if options.sort == "relevance" && options.query != "" {
+				scanTargets = append(scanTargets, &row.cursor.RelevanceStage, &row.cursor.TextRank, &row.cursor.SimilarityRank)
+			}
+			if rows.Scan(scanTargets...) != nil {
+				httpx.Error(w, 500, "could not decode search result")
+				return
+			}
+			row.cursor.Version = 1
+			row.cursor.Scope = searchCursorScope(options)
+			row.cursor.Sort = options.sort
+			row.cursor.ProductID = row.result.ID
+			row.cursor.PriceMinor = row.result.PriceMinor
+			results = append(results, row)
+		}
+		if err := rows.Err(); err != nil {
+			httpx.Error(w, 500, "could not read search results")
+			return
+		}
+		rows.Close()
+		if len(results) > 0 || options.relaxed || options.query == "" || cursor != nil || options.offset > 0 {
+			break
+		}
+		options.relaxed = true
 	}
 	hasMore := len(results) > options.limit
 	if hasMore {
@@ -301,8 +355,14 @@ func (s *service) search(w http.ResponseWriter, r *http.Request) {
 		items[i] = results[i].result
 	}
 	response := map[string]any{
-		"query": options.query, "items": items, "count": len(items),
+		"query": typedQuery, "items": items, "count": len(items),
 		"limit": options.limit, "offset": options.offset,
+	}
+	if options.query != foldSearchText(typedQuery) && options.query != typedQuery {
+		response["correctedQuery"] = options.query
+	}
+	if options.relaxed {
+		response["relaxed"] = true
 	}
 	if includeMetadata {
 		response["total"] = total
@@ -317,42 +377,54 @@ func (s *service) suggestions(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "query must contain between 2 and 120 characters")
 		return
 	}
-	pattern := escapeLike(query)
-	rows, err := s.db.Query(r.Context(), `SELECT product_id,sku,name,brand_name,category,price_minor,currency,
-		merchant_id,merchant_name,merchant_type,image_urls,compare_at_price_minor,
-		estimated_delivery_min_business_days,estimated_delivery_max_business_days
-		FROM search_products
-		WHERE search_text ILIKE '%' || $2 || '%' ESCAPE '\'
-			OR search_vector @@ plainto_tsquery('simple', $1)
-			OR search_text % $1
-		ORDER BY CASE WHEN lower(name)=lower($1) THEN 0
-			WHEN name ILIKE $2 || '%' ESCAPE '\' THEN 1
-			WHEN search_vector @@ plainto_tsquery('simple',$1) THEN 2
-			ELSE 3 END,
-			GREATEST(similarity(name,$1),word_similarity(search_text,$1)) DESC,
-			updated_at DESC, product_id
-		LIMIT 6`, query, pattern)
-	if err != nil {
-		httpx.Error(w, 500, "could not query search suggestions")
-		return
+	options := searchOptions{query: query}
+	if corrected, ok := correctQuery(query, s.vocabulary(r.Context())); ok {
+		options.query = corrected
 	}
-	defer rows.Close()
 	results := []searchResult{}
-	for rows.Next() {
-		var result searchResult
-		if err := rows.Scan(&result.ID, &result.SKU, &result.Name, &result.BrandName, &result.Category, &result.PriceMinor,
-			&result.Currency, &result.MerchantID, &result.MerchantName, &result.MerchantType, &result.ImageURLs,
-			&result.CompareAtPriceMinor, &result.EstimatedDeliveryMinBusinessDays, &result.EstimatedDeliveryMaxBusinessDays); err != nil {
-			httpx.Error(w, 500, "could not decode search suggestion")
+	for {
+		where, args, queryArg, _, tsqueryArg := buildSearchWhere(options, true)
+		q, tsquery := "$"+strconv.Itoa(queryArg), "to_tsquery('simple',$"+strconv.Itoa(tsqueryArg)+")"
+		rows, err := s.db.Query(r.Context(), `SELECT product_id,sku,name,brand_name,category,price_minor,currency,
+			merchant_id,merchant_name,merchant_type,image_urls,compare_at_price_minor,
+			estimated_delivery_min_business_days,estimated_delivery_max_business_days
+			FROM search_products`+where+`
+			ORDER BY CASE WHEN lower(name)=`+q+` THEN 0
+				WHEN search_vector @@ `+tsquery+` THEN 1
+				ELSE 2 END,
+				GREATEST(similarity(lower(name),`+q+`),word_similarity(`+q+`,search_folded)) DESC,
+				updated_at DESC, product_id
+			LIMIT 6`, args...)
+		if err != nil {
+			httpx.Error(w, 500, "could not query search suggestions")
 			return
 		}
-		results = append(results, result)
+		for rows.Next() {
+			var result searchResult
+			if err := rows.Scan(&result.ID, &result.SKU, &result.Name, &result.BrandName, &result.Category, &result.PriceMinor,
+				&result.Currency, &result.MerchantID, &result.MerchantName, &result.MerchantType, &result.ImageURLs,
+				&result.CompareAtPriceMinor, &result.EstimatedDeliveryMinBusinessDays, &result.EstimatedDeliveryMaxBusinessDays); err != nil {
+				rows.Close()
+				httpx.Error(w, 500, "could not decode search suggestion")
+				return
+			}
+			results = append(results, result)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			httpx.Error(w, 500, "could not read search suggestions")
+			return
+		}
+		if len(results) > 0 || options.relaxed {
+			break
+		}
+		options.relaxed = true
 	}
-	if err := rows.Err(); err != nil {
-		httpx.Error(w, 500, "could not read search suggestions")
-		return
+	response := map[string]any{"query": query, "items": results}
+	if options.query != foldSearchText(query) && options.query != query {
+		response["correctedQuery"] = options.query
 	}
-	httpx.JSON(w, 200, map[string]any{"query": query, "items": results})
+	httpx.JSON(w, 200, response)
 }
 
 func encodeSearchCursor(cursor searchCursor) (string, error) {
@@ -399,6 +471,8 @@ func validCursorSortKeys(cursor searchCursor, options searchOptions) bool {
 		return cursor.PriceMinor >= 0
 	case options.sort == "name-asc":
 		return true
+	case options.sort == "discount":
+		return cursor.DiscountBps >= 0 && cursor.DiscountBps <= 10000
 	default:
 		return !cursor.UpdatedAt.IsZero()
 	}
@@ -414,11 +488,13 @@ func searchCursorScope(options searchOptions) string {
 		Currency     string `json:"u"`
 		MinPrice     *int64 `json:"l"`
 		MaxPrice     *int64 `json:"h"`
+		OnSale       bool   `json:"d,omitempty"`
 		Sort         string `json:"o"`
+		Relaxed      bool   `json:"r,omitempty"`
 	}{
 		Query: options.query, Category: options.category, BrandName: options.brandName, MerchantID: options.merchantID,
 		MerchantType: options.merchantType, Currency: options.currency, MinPrice: options.minPrice,
-		MaxPrice: options.maxPrice, Sort: options.sort,
+		MaxPrice: options.maxPrice, OnSale: options.onSale, Sort: options.sort, Relaxed: options.relaxed,
 	})
 	sum := sha256.Sum256(scope)
 	return hex.EncodeToString(sum[:])
@@ -445,6 +521,8 @@ func buildSearchCursorWhere(cursor *searchCursor, options searchOptions, args []
 		keys = append(keys, sortKey{"price_minor", "DESC", cursor.PriceMinor}, sortKey{"product_id", "ASC", cursor.ProductID})
 	case options.sort == "name-asc":
 		keys = append(keys, sortKey{"normalized_name", "ASC", cursor.Name}, sortKey{"product_id", "ASC", cursor.ProductID})
+	case options.sort == "discount":
+		keys = append(keys, sortKey{"discount_bps", "DESC", cursor.DiscountBps}, sortKey{"product_id", "ASC", cursor.ProductID})
 	default:
 		keys = append(keys, sortKey{"updated_at", "DESC", cursor.UpdatedAt}, sortKey{"product_id", "ASC", cursor.ProductID})
 	}
@@ -483,11 +561,18 @@ func parseSearchOptions(values url.Values) (searchOptions, error) {
 		options.sort = "relevance"
 	}
 	switch options.sort {
-	case "relevance", "newest", "price-asc", "price-desc", "name-asc":
+	case "relevance", "newest", "price-asc", "price-desc", "name-asc", "discount":
 	default:
 		return options, fmt.Errorf("unsupported sort order")
 	}
 
+	switch values.Get("onSale") {
+	case "", "0", "false":
+	case "1", "true":
+		options.onSale = true
+	default:
+		return options, fmt.Errorf("onSale must be 1 or 0")
+	}
 	options.category = strings.TrimSpace(values.Get("category"))
 	options.brandName = strings.TrimSpace(values.Get("brand"))
 	if len([]rune(options.brandName)) > 120 {
@@ -568,18 +653,36 @@ func parseOptionalPrice(values url.Values, key string) (*int64, error) {
 	return &parsed, nil
 }
 
-func buildSearchWhere(options searchOptions, queryOnly bool) (string, []any, int, int) {
+// buildSearchWhere returns the WHERE clause, its arguments and the argument
+// numbers of the folded query, its LIKE pattern and its to_tsquery text.
+// A product matches the query when its words match (prefixes and synonyms
+// included, see searchTSQuery), its text contains the query, or the query is
+// close to a word of it (pg_trgm word similarity, at least 0.6); relaxed, any
+// word is enough and similarity from 0.3.
+func buildSearchWhere(options searchOptions, queryOnly bool) (string, []any, int, int, int) {
 	conditions := []string{"1=1"}
 	args := []any{}
-	queryArg, patternArg := 0, 0
+	queryArg, patternArg, tsqueryArg := 0, 0, 0
 	if options.query != "" {
-		args = append(args, options.query)
+		folded := foldSearchText(options.query)
+		args = append(args, folded)
 		queryArg = len(args)
-		args = append(args, escapeLike(options.query))
+		args = append(args, escapeLike(folded))
 		patternArg = len(args)
-		conditions = append(conditions, `(search_vector @@ plainto_tsquery('simple',$`+
-			strconv.Itoa(queryArg)+`) OR search_text ILIKE '%' || $`+strconv.Itoa(patternArg)+` || '%' ESCAPE '\' OR search_text % $`+
-			strconv.Itoa(queryArg)+`)`)
+		args = append(args, searchTSQuery(options.query, options.relaxed))
+		tsqueryArg = len(args)
+		q, pattern, tsquery := "$"+strconv.Itoa(queryArg), "$"+strconv.Itoa(patternArg), "$"+strconv.Itoa(tsqueryArg)
+		condition := `((` + tsquery + `<>'' AND search_vector @@ to_tsquery('simple',` + tsquery + `))` +
+			` OR search_folded LIKE '%' || ` + pattern + ` || '%' ESCAPE '\' OR ` + q + ` <% search_folded`
+		if options.relaxed {
+			condition += ` OR word_similarity(` + q + `,search_folded) >= 0.3`
+		}
+		conditions = append(conditions, condition+`)`)
+	}
+	// Like the text query, "on offer" scopes every facet, categories included:
+	// the offers page lists only categories that have offers.
+	if options.onSale {
+		conditions = append(conditions, onSaleCondition)
 	}
 	if !queryOnly {
 		if options.category != "" {
@@ -619,7 +722,7 @@ func buildSearchWhere(options searchOptions, queryOnly bool) (string, []any, int
 			args = append(args, tokenArgs...)
 		}
 	}
-	return ` WHERE ` + strings.Join(conditions, " AND "), args, queryArg, patternArg
+	return ` WHERE ` + strings.Join(conditions, " AND "), args, queryArg, patternArg, tsqueryArg
 }
 
 func searchTokenConditions(query string, firstArg int) (string, []any) {
@@ -635,13 +738,13 @@ func searchTokenConditions(query string, firstArg int) (string, []any) {
 		if len([]rune(token)) < 3 {
 			continue
 		}
-		normalized := strings.ToLower(token)
+		normalized := foldSearchText(token)
 		if _, exists := seen[normalized]; exists {
 			continue
 		}
 		seen[normalized] = struct{}{}
-		args = append(args, escapeLike(token))
-		conditions = append(conditions, `search_text ILIKE '%' || $`+
+		args = append(args, escapeLike(normalized))
+		conditions = append(conditions, `search_folded LIKE '%' || $`+
 			strconv.Itoa(firstArg+len(args)-1)+` || '%' ESCAPE '\'`)
 	}
 	if len(conditions) == 0 {
@@ -683,12 +786,21 @@ func searchOrder(options searchOptions) string {
 		return "price_minor DESC, product_id ASC"
 	case "name-asc":
 		return "normalized_name ASC, product_id ASC"
+	case "discount":
+		return "discount_bps DESC, product_id ASC"
 	}
 	if options.query == "" {
 		return "updated_at DESC, product_id ASC"
 	}
 	return "relevance_stage ASC, text_rank DESC, similarity_rank DESC, updated_at DESC, product_id ASC"
 }
+
+// A listing is on offer when its price before the offer is higher than today's.
+const onSaleCondition = "compare_at_price_minor > price_minor"
+
+// The discount in hundredths of a percent (2500 = 25%), 0 when not on offer.
+const discountBpsColumn = `CASE WHEN compare_at_price_minor > price_minor
+	THEN (compare_at_price_minor - price_minor) * 10000 / compare_at_price_minor ELSE 0 END AS discount_bps`
 
 func escapeLike(value string) string {
 	value = strings.ReplaceAll(value, `\`, `\\`)
@@ -743,7 +855,7 @@ func (s *service) facets(ctx context.Context, options searchOptions) (searchFace
 			}},
 	}
 	for _, group := range groups {
-		where, args, _, _ := buildSearchWhere(group.options, group.queryOnly)
+		where, args, _, _, _ := buildSearchWhere(group.options, group.queryOnly)
 		rows, err := s.db.Query(ctx, `SELECT `+group.value+`,`+group.label+`,COUNT(*) FROM search_products`+
 			where+group.extra+` GROUP BY 1,2 ORDER BY 1,2`, args...)
 		if err != nil {
@@ -762,6 +874,20 @@ func (s *service) facets(ctx context.Context, options searchOptions) (searchFace
 		if err := rows.Err(); err != nil {
 			return searchFacets{}, err
 		}
+	}
+	priceWhere, priceArgs, _, _, _ := buildSearchWhere(without(func(o *searchOptions) { o.minPrice, o.maxPrice = nil, nil }), false)
+	var minPrice, maxPrice *int64
+	if err := s.db.QueryRow(ctx, `SELECT MIN(price_minor),MAX(price_minor) FROM search_products`+priceWhere,
+		priceArgs...).Scan(&minPrice, &maxPrice); err != nil {
+		return searchFacets{}, err
+	}
+	if minPrice != nil && maxPrice != nil {
+		facets.PriceRange = &priceRange{MinMinor: *minPrice, MaxMinor: *maxPrice}
+	}
+	onSaleWhere, onSaleArgs, _, _, _ := buildSearchWhere(without(func(o *searchOptions) { o.onSale = false }), false)
+	if err := s.db.QueryRow(ctx, `SELECT COUNT(*) FROM search_products`+onSaleWhere+` AND `+onSaleCondition,
+		onSaleArgs...).Scan(&facets.OnSale); err != nil {
+		return searchFacets{}, err
 	}
 	return facets, nil
 }

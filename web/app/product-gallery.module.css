@@ -64,6 +64,8 @@
 .stage {
   position: relative;
   aspect-ratio: 1 / 1;
+  /* Vertical scrolling stays with the page; sideways swipes change photo. */
+  touch-action: pan-y;
   min-width: 0px;
   flex: 1;
   overflow: hidden;
@@ -186,4 +188,88 @@
   text-align: center;
   font-size: 13px;
   color: var(--color-muted);
+}
+
+/* Full-screen button, top right of the photo. */
+.fullscreenButton {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  border-radius: calc(infinity * 1px);
+  border: 1px solid var(--color-line);
+  background-color: color-mix(in oklab, var(--color-white) 92%, transparent);
+  color: var(--color-ink-soft);
+}
+@media (hover: hover) {
+  .fullscreenButton:hover {
+    color: var(--color-ink);
+  }
+}
+
+/* The full-screen viewer (a native <dialog>). */
+.viewer {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background-color: var(--color-white);
+  touch-action: pan-y;
+}
+.viewer::backdrop {
+  background-color: rgb(15 23 42 / 0.6);
+}
+.viewerStage {
+  position: absolute;
+  inset: 3.5rem 0.75rem;
+}
+.viewerImage {
+  object-fit: contain;
+}
+.viewerClose,
+.viewerPrev,
+.viewerNext {
+  position: absolute;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border-radius: calc(infinity * 1px);
+  border: 1px solid var(--color-line);
+  background-color: var(--color-white);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-card);
+}
+.viewerClose {
+  top: 0.5rem;
+  right: 0.5rem;
+}
+.viewerPrev,
+.viewerNext {
+  top: 50%;
+  translate: 0 -50%;
+}
+.viewerPrev {
+  left: 0.75rem;
+}
+.viewerNext {
+  right: 0.75rem;
+}
+.viewerCounter {
+  position: absolute;
+  bottom: 1rem;
+  left: 50%;
+  translate: -50% 0;
+  border-radius: calc(infinity * 1px);
+  background-color: color-mix(in oklab, var(--color-ink) 75%, transparent);
+  padding: 0.25rem 0.75rem;
+  font-size: 13px;
+  color: var(--color-white);
+  font-variant-numeric: tabular-nums;
 }

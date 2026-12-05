@@ -326,11 +326,15 @@ func TestNormalizeProductImageURLs(t *testing.T) {
 		{name: "rejects blank entries", imageURLs: []string{"  "}},
 		{name: "rejects oversized URLs", imageURLs: []string{"https://images.example.com/" + strings.Repeat("a", maxProductImageURL)}},
 		{name: "caps gallery size", imageURLs: make([]string, maxProductImages+1)},
+		{name: "accepts this shop's uploads", imageURLs: []string{"/media/products/seller1/0123456789abcdef.webp"}, want: []string{"/media/products/seller1/0123456789abcdef.webp"}, wantOK: true},
+		{name: "rejects another shop's uploads", imageURLs: []string{"/media/products/seller2/0123456789abcdef.webp"}},
+		{name: "rejects other local paths", imageURLs: []string{"/media/../secrets/0123456789abcdef.webp"}},
+		{name: "rejects non-WebP uploads", imageURLs: []string{"/media/products/seller1/0123456789abcdef.png"}},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got, ok := normalizeProductImageURLs(test.imageURLs)
+			got, ok := normalizeProductImageURLs(test.imageURLs, "seller1")
 			if ok != test.wantOK {
 				t.Fatalf("normalizeProductImageURLs() accepted=%v; want %v", ok, test.wantOK)
 			}
@@ -359,5 +363,24 @@ func TestModerationRequiresLegalSourceState(t *testing.T) {
 			t.Errorf("moderationTransitionAllowed(%q, %q) = %v; want %v",
 				test.source, test.target, allowed, test.ok)
 		}
+	}
+}
+
+func TestNormalizeImageAltsLinesUpWithPhotos(t *testing.T) {
+	alts, ok := normalizeImageAlts([]string{"  Ora  nga\tpara ", ""}, 3)
+	if !ok || len(alts) != 3 || alts[0] != "Ora nga para" || alts[1] != "" || alts[2] != "" {
+		t.Fatalf("got %q, %v", alts, ok)
+	}
+	if alts, ok := normalizeImageAlts([]string{" ", ""}, 2); !ok || alts != nil {
+		t.Fatalf("blank descriptions should be stored as none, got %q, %v", alts, ok)
+	}
+	if _, ok := normalizeImageAlts([]string{"a", "b"}, 1); ok {
+		t.Fatal("more descriptions than photos must be refused")
+	}
+	if _, ok := normalizeImageAlts([]string{strings.Repeat("ë", 151)}, 1); ok {
+		t.Fatal("a description over 150 characters must be refused")
+	}
+	if _, ok := normalizeImageAlts([]string{strings.Repeat("ë", 150)}, 1); !ok {
+		t.Fatal("150 characters must be accepted")
 	}
 }

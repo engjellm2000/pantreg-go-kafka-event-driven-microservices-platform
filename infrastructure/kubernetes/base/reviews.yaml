@@ -39,6 +39,19 @@ spec:
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef: { name: shopclass-databases, key: REVIEWS_DATABASE_URL }
+            - name: S3_ENDPOINT
+              valueFrom:
+                secretKeyRef: { name: shopclass-app, key: S3_ENDPOINT, optional: true }
+            - name: S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: shopclass-app, key: S3_ACCESS_KEY, optional: true }
+            - name: S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef: { name: shopclass-app, key: S3_SECRET_KEY, optional: true }
+            - name: S3_BUCKET
+              value: "shopclass-media"
+            - name: S3_REGION
+              value: "auto"
             - name: SHOPCLASS_SERVICE
               value: "reviews"
           readinessProbe:

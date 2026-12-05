@@ -77,6 +77,9 @@ type coupon struct {
 	MaxPerCustomer *int64 `json:"maxPerCustomer,omitempty"`
 	Redemptions    int64  `json:"redemptions"`
 	Active         bool   `json:"active"`
+	// OwnerCustomerID, when set, is the only customer who may apply the coupon
+	// (the first-order coupon).
+	OwnerCustomerID string `json:"ownerCustomerId,omitempty"`
 }
 
 var errCouponNotApplicable = errors.New("coupon is not valid for this order")

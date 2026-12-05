@@ -8,6 +8,7 @@ const couponMessages: [prefix: string, text: string][] = [
   ["coupon code is invalid", "Kodi i kuponit nuk është i vlefshëm."],
   ["you have already used this coupon", "E ke përdorur tashmë këtë kupon."],
   ["sign in to use this coupon", "Hyr në llogarinë tënde për ta përdorur këtë kupon."],
+  ["this coupon belongs to another account", "Ky kupon i përket një llogarie tjetër."],
   ["coupon is no longer available", "Kuponi nuk është më i disponueshëm. Hiqe dhe vazhdo pa të."],
   ["coupon is not valid for this order: minimum order not reached", "Kuponi kërkon një porosi më të madhe."],
   ["coupon is not valid for this order: currency differs", "Kuponi nuk vlen për këtë monedhë."],

@@ -1,4 +1,6 @@
 "use client";
+import "../auth-styles.css";
+import AuthShell from "../auth-shell";
 
 import Link from "next/link";
 import { FormEvent, useState } from "react";
@@ -23,7 +25,7 @@ export default function ForgotPasswordPage() {
     }
   }
 
-  return <main className="auth-page"><section className="auth-card">
+  return <AuthShell><section className="auth-card">
     <h1>Rivendos fjalëkalimin</h1>
     {sent ? <p className="auth-message" role="status">Nëse ky email ka një llogari, do të marrësh një lidhje për rivendosje brenda pak minutash. Lidhja vlen 1 orë.</p> :
       <form onSubmit={submit} aria-busy={busy}>
@@ -31,5 +33,5 @@ export default function ForgotPasswordPage() {
         <button className="button auth-submit" type="submit" disabled={busy}>{busy ? "Po dërgohet…" : "Dërgo lidhjen"}</button>
       </form>}
     <p className="auth-switch"><Link href="/login">Kthehu te kyçja</Link></p>
-  </section></main>;
+  </section></AuthShell>;
 }

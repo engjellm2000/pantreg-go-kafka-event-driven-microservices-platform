@@ -5,7 +5,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { getCheckoutIdempotencyKey, saveGuestOrderTracking, useCart } from "../cart-provider";
 import {
   AlertCircle, Banknote, CheckCircle2, Clock, CreditCard, Landmark, Loader2, Lock, MapPin, PackageSearch,
-  RotateCcw, ShieldCheck, TicketPercent, Truck, UserRound, Wallet,
+  RotateCcw, ShieldCheck, ShoppingCart, TicketPercent, Truck, UserRound, Wallet,
 } from "@/components/icons";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Alert, EmptyState, Field, Input, NativeSelect, Skeleton, Textarea } from "@/components/ui/primitives";
@@ -16,6 +16,7 @@ import ProductArtwork from "../product-artwork";
 import { PriceReferenceNote } from "../product-price";
 import { getDeliveryAmounts } from "../delivery";
 import { couponMessage } from "../coupon-messages";
+import { couponSummary, usePersonalCoupons } from "../my-coupons";
 import styles from "./checkout-form.module.css";
 
 type PaymentMethod = "cod" | "raiffeisen" | "nlb" | "raiffeisen-keste" | "teb" | "procredit";
@@ -89,6 +90,9 @@ export default function CheckoutForm() {
   const { items, revision: cartRevision, subtotal, hasMixedCurrencies, ready, removePurchasedItems } = useCart();
   const [payment, setPayment] = useState<PaymentMethod>("cod");
   const [placed, setPlaced] = useState(false);
+  // Set once an order exists: the cart empties just before the confirmation
+  // (or the bank redirect), and that moment must not read as "empty cart".
+  const [orderCreated, setOrderCreated] = useState(false);
   const [fraudReviewPending, setFraudReviewPending] = useState(false);
   const [confirmationNumber, setConfirmationNumber] = useState("");
   const [placedPayment, setPlacedPayment] = useState<PaymentMethod>("cod");
@@ -98,6 +102,8 @@ export default function CheckoutForm() {
   const [raiffeisenAvailable, setRaiffeisenAvailable] = useState(false);
   const [rememberDetails, setRememberDetails] = useState(true);
   const [signedIn, setSignedIn] = useState(false);
+  // The account's own coupon (first order), offered with one tap.
+  const personalCoupons = usePersonalCoupons(signedIn);
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
@@ -378,6 +384,7 @@ export default function CheckoutForm() {
         }
       }
       saveGuestOrderTracking(result.id, key);
+      setOrderCreated(true);
       if (payment === "raiffeisen") {
         const order = await waitForReservedOrder(result.id, key);
         if (order.status === "PENDING_FRAUD_REVIEW") {
@@ -420,16 +427,12 @@ export default function CheckoutForm() {
   const paymentCard = (
     option: { id: PaymentMethod; title: string; text: string; badge: string },
     icon: React.ReactNode,
-    disabled = false,
-    titleOverride?: string,
-    textOverride?: string,
   ) => (
     <label
       key={option.id}
       className={cn(
         styles.option,
         payment === option.id ? styles.optionSelected : styles.optionIdle,
-        disabled && styles.optionDisabled,
       )}
     >
       <input
@@ -437,13 +440,12 @@ export default function CheckoutForm() {
         name="payment"
         value={option.id}
         checked={payment === option.id}
-        disabled={disabled}
         className={styles.radio}
         onChange={() => { setPayment(option.id); idempotencyKey.current = null; }}
       />
       <span className={styles.optionText}>
-        <span className={styles.optionTitle}>{titleOverride ?? option.title}</span>
-        <span className={styles.optionDescription}>{textOverride ?? option.text}</span>
+        <span className={styles.optionTitle}>{option.title}</span>
+        <span className={styles.optionDescription}>{option.text}</span>
       </span>
       <span className={styles.optionIcon} aria-hidden="true">{icon}</span>
     </label>
@@ -451,10 +453,16 @@ export default function CheckoutForm() {
 
   if (!ready) {
     return (
-      <div className={styles.loadingLayout} role="status" aria-label="Po ngarkojmë përmbledhjen e porosisë">
-        <Skeleton className={styles.skeletonForm} />
-        <Skeleton className={styles.skeletonSummary} />
-      </div>
+      <>
+        {/* The same steps as the loaded page, so nothing moves down when it arrives. */}
+        <div className={styles.header}>
+          <CheckoutSteps current={2} />
+        </div>
+        <div className={styles.loadingLayout} role="status" aria-label="Po ngarkojmë përmbledhjen e porosisë">
+          <Skeleton className={styles.skeletonForm} />
+          <Skeleton className={styles.skeletonSummary} />
+        </div>
+      </>
     );
   }
   if (hasMixedCurrencies) return (
@@ -466,6 +474,21 @@ export default function CheckoutForm() {
         action={<ButtonLink href="/cart" variant="primary">Kthehu te shporta</ButtonLink>}
       />
     </div>
+  );
+  if (!items.length && !placed && !orderCreated) return (
+    <>
+      <div className={styles.header}>
+        <CheckoutSteps current={2} />
+      </div>
+      <div className={styles.emptyBox}>
+        <EmptyState
+          icon={<ShoppingCart aria-hidden="true" />}
+          title="Shporta jote është bosh"
+          description="Shto produkte në shportë, pastaj kthehu këtu për të përfunduar porosinë."
+          action={<ButtonLink href="/search" variant="primary" size="lg">Shiko produktet</ButtonLink>}
+        />
+      </div>
+    </>
   );
   if (placed) return (
     <div className={styles.confirmation}>
@@ -602,16 +625,9 @@ export default function CheckoutForm() {
             {sectionTitle(3, "Mënyra e pagesës", <Wallet />)}
             <div className={styles.options} role="radiogroup" aria-label="Mënyra e pagesës">
               {deliveryOptions.map((option) => paymentCard(option, <Banknote />))}
-              {cardOptions.map((option) => {
-                const disabled = !raiffeisenAvailable;
-                return paymentCard(
-                  option,
-                  <CreditCard />,
-                  disabled,
-                  disabled ? `${option.title} (së shpejti)` : option.title,
-                  disabled ? "Pagesa me kartë do të aktivizohet pas konfirmimit tregtar me bankën." : option.text,
-                );
-              })}
+              {/* Card payment is offered only while it is live; a greyed-out
+                  "coming soon" option only invites "why not?". */}
+              {raiffeisenAvailable && cardOptions.map((option) => paymentCard(option, <CreditCard />))}
               {installmentsEnabled && (
                 <div className={styles.installments}>
                   <p className={styles.installmentsLabel}>Paguaj me këste</p>
@@ -620,7 +636,7 @@ export default function CheckoutForm() {
               )}
             </div>
             {payment === "raiffeisen" && (
-              <Alert tone="info" className={styles.paymentAlert}><ShieldCheck aria-hidden="true" />Pagesa kryhet në faqen e sigurt të bankës. ShopClass nuk mbledh të dhënat e kartelës.</Alert>
+              <Alert tone="info" className={styles.paymentAlert}><ShieldCheck aria-hidden="true" />Pagesa kryhet në faqen e sigurt të bankës. Pantreg nuk mbledh të dhënat e kartelës.</Alert>
             )}
             {payment === "cod" && (
               <p className={styles.cashText}>Paguan me para në dorë korrierit kur merr çdo paketë.</p>
@@ -667,6 +683,15 @@ export default function CheckoutForm() {
                     onChange={(event) => setCouponInput(event.currentTarget.value.toUpperCase())} />
                   <Button variant="secondary" onClick={() => { setCouponCode(couponInput.trim()); idempotencyKey.current = null; }}>Apliko</Button>
                 </div>
+                {!couponCode && personalCoupons.map((coupon) => (
+                  <p key={coupon.code} className={styles.couponSuggestion}>
+                    <span>Ke {couponSummary(coupon)}.</span>
+                    <button type="button" className={styles.couponSuggestionApply}
+                      onClick={() => { setCouponInput(coupon.code); setCouponCode(coupon.code); idempotencyKey.current = null; }}>
+                      Apliko {coupon.code}
+                    </button>
+                  </p>
+                ))}
                 {couponCode && !previewError && preview?.couponCode && (
                   <p className={styles.couponApplied}>
                     <span className={styles.couponName}><CheckCircle2 className={styles.smallIcon} aria-hidden="true" /> Kuponi {preview.couponCode} u aplikua</span>

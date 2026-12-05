@@ -14,7 +14,7 @@ export default function ErrorPage({
   retry: () => void;
 }) {
   useEffect(() => {
-    console.error("ShopClass route error", error);
+    console.error("Pantreg route error", error);
   }, [error]);
 
   return (
