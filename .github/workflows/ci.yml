@@ -82,8 +82,11 @@ jobs:
         run: |
           python3 infrastructure/kubernetes/generate.py
           git diff --exit-code infrastructure/kubernetes/base
-      - name: Production overlay renders
-        run: kubectl kustomize infrastructure/kubernetes/overlays/production > /dev/null
+      - name: Overlays and platform manifests render
+        run: |
+          for dir in overlays/production overlays/staging platform; do
+            kubectl kustomize "infrastructure/kubernetes/$dir" > /dev/null
+          done
       - name: Alert rules are valid
         run: docker run --rm -v "$PWD/monitoring:/m:ro" --entrypoint promtool prom/prometheus:v3.5.0 check rules /m/alerts.yml
 
@@ -94,6 +97,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write # Google Cloud sign-in without a stored key (Workload Identity Federation)
     strategy:
       fail-fast: false
       matrix:
@@ -120,6 +124,23 @@ jobs:
           target=ghcr.io/${{ github.repository_owner }}/shopclass-${{ matrix.service }}:${{ github.sha }}
           docker tag shopclass/${{ matrix.service }}:${{ github.sha }} "$target"
           docker push "$target"
+      # Google Artifact Registry, the registry GKE pulls from. Runs once the
+      # repository variables from infrastructure/gcp/setup.sh are set.
+      - name: Sign in to Google Cloud
+        id: gcp
+        if: github.event_name == 'push' && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}
+          token_format: access_token
+      - name: Publish to Artifact Registry
+        if: steps.gcp.outcome == 'success'
+        run: |
+          registry=${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/pantreg
+          echo "${{ steps.gcp.outputs.access_token }}" | docker login "${{ vars.GCP_REGION }}-docker.pkg.dev" -u oauth2accesstoken --password-stdin
+          docker tag shopclass/${{ matrix.service }}:${{ github.sha }} "$registry/${{ matrix.service }}:${{ github.sha }}"
+          docker push "$registry/${{ matrix.service }}:${{ github.sha }}"
 
   e2e:
     # Full stack on Linux: the seller-to-invoice, COD and refund smoke test.
@@ -142,3 +163,53 @@ jobs:
       - name: Service logs
         if: failure()
         run: docker compose logs --no-color --tail 300
+
+  promote:
+    # Continuous delivery to staging: a fully green build on main pins its
+    # images in overlays/staging; Argo CD in the cluster deploys that commit.
+    needs: [backend, integration, storefront, kubernetes, images, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - name: Pin staging images to this commit
+        env:
+          REGISTRY: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/pantreg
+        run: |
+          python3 infrastructure/kubernetes/set-images.py staging "$REGISTRY" "$GITHUB_SHA"
+          printf 'Deploy %s to staging\n\nPinned by the CI promote job; Argo CD rolls it out.\n' "${GITHUB_SHA::7}" > "$RUNNER_TEMP/message"
+      - name: Commit and push
+        run: bash infrastructure/gcp/push-deploy-commit.sh "$RUNNER_TEMP/message"
+
+  release:
+    # Production: push a tag (git tag v1.0.0 && git push origin v1.0.0). The job
+    # waits for approval in the GitHub "production" environment, then pins the
+    # tag's images in overlays/production on main; Argo CD deploys them.
+    needs: [backend, integration, storefront, kubernetes, images, e2e]
+    if: startsWith(github.ref, 'refs/tags/v') && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: write
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, fetch-depth: 0 }
+      - name: Only commits on main are released
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Pin production images to the tagged commit
+        env:
+          REGISTRY: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/pantreg
+        run: |
+          python3 infrastructure/kubernetes/set-images.py production "$REGISTRY" "$GITHUB_SHA"
+          printf 'Release %s to production\n\nApproved in the production environment; Argo CD rolls it out.\n' "$GITHUB_REF_NAME" > "$RUNNER_TEMP/message"
+      - name: Commit and push
+        run: bash infrastructure/gcp/push-deploy-commit.sh "$RUNNER_TEMP/message"

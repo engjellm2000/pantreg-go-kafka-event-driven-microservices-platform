@@ -1,0 +1,125 @@
+# Staging on GKE: a small copy of production. Deployed by Argo CD whenever
+# the CI promote job commits the images of a green build on main.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: shopclass-staging
+resources:
+  - namespace.yaml
+  - ../../base
+  - external-secrets.yaml
+  - managed-certificate.yaml
+components:
+  - ../../components/gke
+# Set by CI: the promote job (staging) and the release job (production) pin
+# every image to the commit it built. Do not edit the tags by hand.
+images:
+  - { name: shopclass/web, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/web, newTag: "not-deployed-yet" }
+  - { name: shopclass/gateway, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/gateway, newTag: "not-deployed-yet" }
+  - { name: shopclass/identity, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/identity, newTag: "not-deployed-yet" }
+  - { name: shopclass/catalog, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/catalog, newTag: "not-deployed-yet" }
+  - { name: shopclass/sellers, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/sellers, newTag: "not-deployed-yet" }
+  - { name: shopclass/pricing, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/pricing, newTag: "not-deployed-yet" }
+  - { name: shopclass/search, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/search, newTag: "not-deployed-yet" }
+  - { name: shopclass/inventory, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/inventory, newTag: "not-deployed-yet" }
+  - { name: shopclass/cart, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/cart, newTag: "not-deployed-yet" }
+  - { name: shopclass/checkout, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/checkout, newTag: "not-deployed-yet" }
+  - { name: shopclass/orders, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/orders, newTag: "not-deployed-yet" }
+  - { name: shopclass/fraud, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/fraud, newTag: "not-deployed-yet" }
+  - { name: shopclass/payments, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/payments, newTag: "not-deployed-yet" }
+  - { name: shopclass/order-processing, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/order-processing, newTag: "not-deployed-yet" }
+  - { name: shopclass/fulfilment, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/fulfilment, newTag: "not-deployed-yet" }
+  - { name: shopclass/invoicing, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/invoicing, newTag: "not-deployed-yet" }
+  - { name: shopclass/notifications, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/notifications, newTag: "not-deployed-yet" }
+  - { name: shopclass/reviews, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/reviews, newTag: "not-deployed-yet" }
+  - { name: shopclass/commissions, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/commissions, newTag: "not-deployed-yet" }
+  - { name: shopclass/settlements, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/settlements, newTag: "not-deployed-yet" }
+  - { name: shopclass/analytics, newName: europe-west3-docker.pkg.dev/PANTREG_GCP_PROJECT/pantreg/analytics, newTag: "not-deployed-yet" }
+patches:
+  - target: { kind: Ingress, name: shopclass }
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: staging.pantreg.example
+      - op: add
+        path: /metadata/annotations/kubernetes.io~1ingress.global-static-ip-name
+        value: pantreg-staging-ip
+  - target: { kind: ConfigMap, name: shopclass-config }
+    patch: |-
+      - op: replace
+        path: /data/APP_PUBLIC_URL
+        value: https://staging.pantreg.example
+      - op: replace
+        path: /data/KAFKA_BOOTSTRAP_SERVERS
+        value: pantreg-kafka-bootstrap.kafka-staging.svc:9092
+      - op: replace
+        path: /data/KAFKA_DLQ_REPLICATION_FACTOR
+        value: "1"
+      - op: replace
+        path: /data/PRINCIPAL_VERIFY_KEY
+        # Public half of this environment's key pair; setup.sh writes it here.
+        value: REPLACE_WITH_STAGING_PRINCIPAL_VERIFY_KEY
+  # Photos live in a private Google Cloud Storage bucket (S3-compatible API);
+  # the catalog streams them to browsers at /media/.
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: { name: catalog }
+      spec:
+        template:
+          spec:
+            containers:
+              - name: catalog
+                env:
+                  - { name: S3_BUCKET, value: PANTREG_GCP_PROJECT-staging-media }
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: { name: reviews }
+      spec:
+        template:
+          spec:
+            containers:
+              - name: reviews
+                env:
+                  - { name: S3_BUCKET, value: PANTREG_GCP_PROJECT-staging-media }
+  # Staging is a smaller copy: one replica, tiny requests, small pools.
+  - target: { kind: Deployment }
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+  - target: { kind: Deployment, labelSelector: "app.kubernetes.io/name!=redis" }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests
+        value: { cpu: 25m, memory: 64Mi }
+  - target: { kind: HorizontalPodAutoscaler }
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+      - op: replace
+        path: /spec/maxReplicas
+        value: 2
+  # With one replica, minAvailable 1 would block every node upgrade.
+  - target: { kind: PodDisruptionBudget }
+    patch: |-
+      - op: remove
+        path: /spec/minAvailable
+      - op: add
+        path: /spec/maxUnavailable
+        value: 1
+  - target: { kind: ConfigMap, name: shopclass-config }
+    patch: |-
+      - op: replace
+        path: /data/DB_POOL_MAX_CONNS
+        value: "2"
+  # One Kafka broker in staging.
+  - target: { kind: Job, name: kafka-topics }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/env
+        value:
+          - { name: PARTITIONS, value: "3" }
+          - { name: REPLICATION_FACTOR, value: "1" }
+          - { name: MIN_INSYNC_REPLICAS, value: "1" }

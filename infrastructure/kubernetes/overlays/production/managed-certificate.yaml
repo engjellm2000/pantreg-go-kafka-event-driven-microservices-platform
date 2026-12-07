@@ -1,0 +1,8 @@
+# Google-managed TLS certificate. It becomes Active once the DNS A record of
+# the host points at the static IP named in ingress-patch (can take up to an hour).
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: shopclass-certificate
+spec:
+  domains: ["pantreg.example"]

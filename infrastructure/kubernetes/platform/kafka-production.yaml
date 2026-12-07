@@ -1,0 +1,44 @@
+# Kafka for production, run by the Strimzi operator (KRaft, no ZooKeeper). Each node
+# is both controller and broker. Plain listener inside the cluster only.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kafka-production
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: nodes
+  namespace: kafka-production
+  labels: { strimzi.io/cluster: pantreg }
+spec:
+  replicas: 3
+  roles: [controller, broker]
+  storage:
+    type: persistent-claim
+    size: 20Gi
+    class: standard-rwo
+    deleteClaim: false
+  resources:
+    requests: { cpu: 250m, memory: 2Gi }
+    limits: { memory: 2Gi }
+  jvmOptions:
+    -Xms: 1g
+    -Xmx: 1g
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: pantreg
+  namespace: kafka-production
+spec:
+  kafka:
+    version: 4.3.1
+    listeners:
+      - { name: plain, port: 9092, type: internal, tls: false }
+    config:
+      default.replication.factor: 3
+      min.insync.replicas: 2
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2

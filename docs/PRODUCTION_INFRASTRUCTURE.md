@@ -4,6 +4,10 @@ Docker Compose is a development stack. Production runs on Kubernetes with
 **managed** stateful services. This document is the contract between the
 manifests in `infrastructure/kubernetes/` and the platform they run on.
 
+The concrete Google Cloud setup (GKE, Cloud SQL, Argo CD, CI promote and
+release jobs) is in [DEPLOY_GCP.md](DEPLOY_GCP.md), including where it takes
+deliberate shortcuts against this document.
+
 ## 1. Required managed services
 
 | Dependency | Requirement | Why |

@@ -1,0 +1,8 @@
+# Redirects plain http to https at Google's load balancer.
+apiVersion: networking.gke.io/v1beta1
+kind: FrontendConfig
+metadata:
+  name: shopclass-frontend
+spec:
+  redirectToHttps:
+    enabled: true

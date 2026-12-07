@@ -1,0 +1,50 @@
+# What every environment on Google Kubernetes Engine (GKE) adds to the base:
+# the Google load balancer with a Google-managed certificate, an in-cluster
+# Redis for the gateway's rate limits, and Argo CD hooks.
+# Environment-specific values (host, IP name, Kafka address) live in the overlays.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - frontend-config.yaml
+  - web-backend-config.yaml
+  - redis.yaml
+  - network-policies.yaml
+patches:
+  # Google's load balancer replaces ingress-nginx.
+  - target: { kind: Ingress, name: shopclass }
+    patch: |-
+      - op: remove
+        path: /spec/ingressClassName
+      - op: remove
+        path: /spec/tls
+      - op: replace
+        path: /metadata/annotations
+        value:
+          kubernetes.io/ingress.class: gce
+          networking.gke.io/v1beta1.FrontendConfig: shopclass-frontend
+          networking.gke.io/managed-certificates: shopclass-certificate
+  # Container-native load balancing straight to the web pods, health-checked
+  # on the storefront's own health route.
+  - target: { kind: Service, name: web }
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          cloud.google.com/neg: '{"ingress": true}'
+          cloud.google.com/backend-config: '{"default": "web-backend"}'
+  # Jobs cannot be changed in place: Argo CD recreates the topics job on
+  # every sync, so new topics and retention changes are applied.
+  - target: { kind: Job, name: kafka-topics }
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          argocd.argoproj.io/hook: Sync
+          argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+  - target: { kind: ConfigMap, name: shopclass-config }
+    patch: |-
+      - op: replace
+        path: /data/TRUSTED_PROXY_HOPS
+        # Google's load balancer appends "<client>, <load balancer>" to
+        # X-Forwarded-For, so the client is the second address from the right.
+        value: "2"

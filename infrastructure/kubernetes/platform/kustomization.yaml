@@ -1,0 +1,8 @@
+# Cluster-wide pieces the apps depend on: where secrets come from and the two
+# Kafka clusters. Synced by the Argo CD app "platform" after the operators.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - cluster-secret-store.yaml
+  - kafka-staging.yaml
+  - kafka-production.yaml

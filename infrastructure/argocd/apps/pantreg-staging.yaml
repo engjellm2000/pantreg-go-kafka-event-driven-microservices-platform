@@ -1,0 +1,23 @@
+# Staging: follows every promote commit from CI.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: pantreg-staging
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "2" }
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/engjellm2000/pantreg-go-kafka-event-driven-microservices-platform.git
+    targetRevision: main
+    path: infrastructure/kubernetes/overlays/staging
+  destination: { server: https://kubernetes.default.svc }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [SkipDryRunOnMissingResource=true, RespectIgnoreDifferences=true]
+    retry: { limit: 10, backoff: { duration: 30s, factor: 2, maxDuration: 10m } }
+  # The autoscalers own the replica counts of gateway, catalog, search and web.
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers: [/spec/replicas]

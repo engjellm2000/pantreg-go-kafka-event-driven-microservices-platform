@@ -1,0 +1,16 @@
+# The one Application applied by hand (setup.sh). It syncs every Application
+# in infrastructure/argocd/apps, so new apps only need a commit.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/engjellm2000/pantreg-go-kafka-event-driven-microservices-platform.git
+    targetRevision: main
+    path: infrastructure/argocd/apps
+  destination: { server: https://kubernetes.default.svc, namespace: argocd }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }

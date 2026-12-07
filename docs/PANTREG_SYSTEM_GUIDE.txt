@@ -1,0 +1,1083 @@
+================================================================================
+ PANTREG - SYSTEM GUIDE
+ What was built, how it fits together, and how to run, test and ship it
+================================================================================
+
+ Version of the code described: branch main, December 2026
+ Repository: github.com/engjellm2000/pantreg-go-kafka-event-driven-microservices-platform
+ (The Go module and some internal names are still "shopclass", the project's
+ earlier name. Customers only ever see "Pantreg".)
+
+
+CONTENTS
+--------
+  1.  What Pantreg is
+  2.  The big picture
+  3.  Technology stack
+  4.  Repository layout
+  5.  The architectural rules everything follows
+  6.  How one request travels through the system
+  7.  The services, one by one
+  8.  Events and Kafka topics
+  9.  The order lifecycle, step by step
+ 10.  Identity, sign-in and security
+ 11.  The storefront (Next.js)
+ 12.  Product and review photos
+ 13.  Search
+ 14.  Seller statistics and "often bought together"
+ 15.  Money: payments, commissions, settlements, invoices
+ 16.  Observability: logs, metrics, traces, alerts
+ 17.  Running it locally
+ 18.  Testing
+ 19.  CI/CD pipeline
+ 20.  Production deployment
+ 21.  What was built in the latest round of work
+ 22.  Known gaps and sensible next steps
+ 23.  Glossary
+
+
+================================================================================
+ 1. WHAT PANTREG IS
+================================================================================
+
+Pantreg is an Albanian-language online marketplace. Pantreg sells its own
+products, and approved partner shops sell theirs in the same storefront. A
+shopper can browse, search, compare, put products from several shops into one
+cart, and pay by cash on delivery (COD) or by card through Raiffeisen Bank's
+hosted payment page (RaiAccept).
+
+Under the hood it is an event-driven microservice system:
+
+  - 20 Go services on the backend, each with its own PostgreSQL database
+    (the gateway has none), talking mainly through Apache Kafka events;
+  - one Next.js storefront ("web") that renders the shop, the customer account,
+    the seller panel and the admin panel;
+  - supporting infrastructure: Kafka, Redis, S3-compatible object storage,
+    Prometheus, Alertmanager and Jaeger.
+
+Brand: name "Pantreg", slogan "Rrembe ofertën" ("Grab the offer"), black and
+gold colours, panther logo.
+
+
+================================================================================
+ 2. THE BIG PICTURE
+================================================================================
+
+                              Browser / phone
+                                    |
+                                    v
+                 +-------------------------------------+
+                 |  web  (Next.js 16, port 3000)       |
+                 |  - renders pages on the server      |
+                 |  - /api/* routes = backend-for-     |
+                 |    frontend (BFF), forwards to the  |
+                 |    gateway with the session cookie  |
+                 +-------------------------------------+
+                                    |
+                                    v
+                 +-------------------------------------+
+                 |  gateway  (Go, port 8080)           |
+                 |  - routes /v1/... by URL prefix     |
+                 |  - resolves the session cookie      |
+                 |  - signs an X-Principal token       |
+                 |  - rate limits (Redis)              |
+                 |  - correlation IDs, trace context   |
+                 +-------------------------------------+
+                                    |  HTTP
+        +-----------+-----------+---+-------+-----------+-----------+
+        v           v           v           v           v           v
+    catalog     identity     orders      checkout    pricing     ... 15 more
+    :8081       :8090        :8083       :8085       :8089
+      |            |            |           |           |
+   catalog-db  identity-db  orders-db  checkout-db  pricing-db   (one Postgres
+                                                                   DB each)
+        \           |            |           |           /
+         \          |            |           |          /
+          +---------+------------+-----------+---------+
+                                |
+                                v
+                 +-------------------------------------+
+                 |  Kafka (topics commerce.*.v1)       |
+                 |  services publish events through a  |
+                 |  transactional outbox and consume   |
+                 |  them idempotently                  |
+                 +-------------------------------------+
+
+  Side systems:  Redis (rate limits)  -  SeaweedFS / S3 (photos)
+                 Prometheus + Alertmanager (metrics, alerts)
+                 Jaeger (traces)       -  SMTP provider (emails)
+                 Raiffeisen RaiAccept (card payments)  -  Google (sign-in)
+
+Two kinds of communication:
+
+  - Synchronous HTTP: something must answer the user right now
+    (show a product, sign in, create a quote, start a checkout).
+  - Asynchronous Kafka events: something happened, and other services react
+    in their own time (an order was placed -> reserve stock, check fraud,
+    request payment, create a shipment, issue an invoice, send an email).
+
+One internal synchronous call uses gRPC: checkout asks pricing to confirm a
+quote (platform/pricingrpc).
+
+
+================================================================================
+ 3. TECHNOLOGY STACK
+================================================================================
+
+  Backend language      Go 1.27 (module github.com/shopclass/commerce)
+  Key Go libraries      pgx v5 (Postgres), segmentio/kafka-go, go-redis v9,
+                        grpc, golang.org/x/oauth2 + coreos/go-oidc (Google,
+                        Apple, Facebook sign-in), x/crypto (Argon2id),
+                        OpenTelemetry (tracing)
+  Frontend              Next.js 16.4 (App Router, Turbopack), React 19.3,
+                        TypeScript 6, sharp (image processing). No UI
+                        component library and no CSS framework: plain CSS
+                        with design tokens and CSS Modules.
+  Database              PostgreSQL 17, one database per service (19 in total)
+  Messaging             Apache Kafka 4.4 (KRaft mode, no ZooKeeper)
+  Cache / limits        Redis 8.10 (rate-limit counters only)
+  Object storage        S3 API: SeaweedFS locally, Amazon S3 or Cloudflare R2
+                        in production
+  Observability         Prometheus 3.5, Alertmanager 0.28, kafka-exporter,
+                        Jaeger 2.11 (traces)
+  Local orchestration   Docker Compose
+  Production            Kubernetes (Kustomize manifests generated by
+                        infrastructure/kubernetes/generate.py; a Helm chart
+                        stub exists)
+  CI                    GitHub Actions (.github/workflows/ci.yml)
+
+
+================================================================================
+ 4. REPOSITORY LAYOUT
+================================================================================
+
+  services/<name>/            one folder per backend service
+     Dockerfile
+     cmd/<name>/main.go       entry point, HTTP handlers, consumers
+     cmd/<name>/*.go          further files per feature
+     cmd/<name>/migrations/   numbered SQL files (001_..., 002_...), applied
+                              at start-up by platform/migrate
+     cmd/<name>/*_test.go     unit tests; *_integration_test.go need Postgres
+
+  platform/                   shared Go libraries (no business logic)
+     dbx            database pool settings, timeouts
+     eventbus       Kafka producer/consumer, outbox relay, retries, DLQ,
+                    replay tool (cmd/replay)
+     outbox         the outbox contract
+     idempotency    Idempotency-Key handling for write requests
+     httpx          HTTP server defaults, logging, metrics, health probes,
+                    errors, the production development-secret guard
+     principal      Ed25519-signed caller identity (gateway -> services)
+     migrate        SQL migration runner
+     ids            ID generation
+     tracing, observability, grpcx, pricingrpc, s3, sellerauth,
+     ordertracking, testdb (throwaway databases for integration tests)
+
+  contracts/                  the public contracts between services
+     events.go      every event type name and the event envelope
+     TOPICS.md      every Kafka topic, producer, consumers, key, retention
+     catalog-api.md, analytics-api.md, cart_pricing.go
+
+  web/                        the Next.js storefront
+     app/           pages, components, BFF API routes, CSS
+     components/    small shared UI (button, icons, toast, sheet, ...)
+     public/brand/  Pantreg logo, wordmark, app icons
+     scripts/       browser test and screenshot scripts (Chrome DevTools)
+
+  infrastructure/kubernetes/  production manifests (base + overlays)
+  monitoring/                 Prometheus config and alert rules
+  tests/                      compose-smoke.ps1 (end-to-end smoke test),
+                              visual-diff.ps1, load and race tests
+  docs/                       architecture, product, design, production
+                              documents (this file included)
+  apps/ios/                   an early SwiftUI app skeleton
+  docker-compose.yml          the whole local stack
+  .env.example                every setting, with development values
+
+
+================================================================================
+ 5. THE ARCHITECTURAL RULES EVERYTHING FOLLOWS
+================================================================================
+
+These rules are what make a distributed system behave correctly. Most bugs in
+such systems come from breaking one of them.
+
+ 5.1 Database per service
+     Each service owns its tables. No service reads or writes another
+     service's database. If orders needs product data, it gets it from an
+     event or an API, never from the catalog tables.
+
+ 5.2 Transactional outbox (reliable publishing)
+     Problem: "save to the database, then publish to Kafka" can fail half-way
+     (saved but not published, or published but rolled back).
+     Solution: the service writes its change AND an "outbox" row describing
+     the event in ONE database transaction. A background relay reads pending
+     outbox rows (SELECT ... FOR UPDATE SKIP LOCKED), publishes them to Kafka
+     and marks them published only after Kafka acknowledges. The relay polls
+     every 500 ms and backs off exponentially on errors.
+     Result: an event is published if and only if the change was committed.
+
+ 5.3 Idempotent consumers (inbox)
+     Kafka delivers "at least once": a consumer may see the same event twice.
+     Every consumer records the event ID in its processed_events (inbox)
+     table in the same transaction as its effect. A repeated event finds its
+     ID already there and is skipped. Result: effects happen exactly once.
+
+ 5.4 Ordering by key
+     Each event's Kafka key is the aggregate ID (order ID, product ID, ...).
+     Kafka keeps order within a partition, so all events for one order arrive
+     in the order they were produced.
+
+ 5.5 Sagas instead of distributed transactions
+     A checkout touches checkout, orders, inventory, fraud, payments,
+     fulfilment and invoicing, each with its own database. There is no global
+     transaction. Instead each step reacts to the previous step's event, and
+     failures trigger compensating steps (release the stock, mark the order
+     failed, request a refund). See section 9.
+
+ 5.6 Dead-letter queues (DLQ)
+     A consumer retries a failing event a bounded number of times, then
+     publishes it to "<topic>.dlq" with headers x-original-topic, x-attempt,
+     x-error, x-failed-at, and moves on. Operators replay with
+     go run ./platform/eventbus/cmd/replay (DLQ_TOPIC, KAFKA_BOOTSTRAP_SERVERS).
+
+ 5.7 Idempotent write APIs
+     Public write requests carry an Idempotency-Key. Sending the same request
+     again (double click, network retry) returns the stored first result
+     instead of creating a second order.
+
+ 5.8 No card data
+     Card numbers never touch Pantreg. The card form is the bank's hosted
+     page; Pantreg only receives the payment result through a signed webhook.
+
+ 5.9 Fail closed
+     If something needed for safety is down, the request is refused rather
+     than allowed: rate limits return 503 when Redis is down, orders fail when
+     fraud assessment is unavailable, services refuse to start in production
+     with development secrets.
+
+
+================================================================================
+ 6. HOW ONE REQUEST TRAVELS THROUGH THE SYSTEM
+================================================================================
+
+Example: a signed-in shopper opens "My orders".
+
+ 1. Browser -> web: GET /api/orders. The browser sends the HttpOnly session
+    cookie (JavaScript cannot read it).
+
+ 2. web (BFF route in web/app/api/...) forwards to the gateway, copying the
+    cookie, adding a correlation ID and the client IP (so rate limits are per
+    shopper, not per storefront server). Only allow-listed paths are
+    forwarded.
+
+ 3. gateway:
+      - matches the path against an ordered prefix table (first match wins,
+        so /v1/seller/analytics is listed before /v1/seller);
+      - applies Redis fixed-window rate limits for sensitive scopes (auth,
+        checkout, search, interactions);
+      - resolves the session by asking identity (GET /v1/auth/introspect);
+      - creates a short-lived X-Principal token: customer ID, role, email,
+        signed with the gateway's Ed25519 private key;
+      - proxies to http://orders:8083 with a W3C traceparent header.
+
+ 4. orders: every service wraps its handlers in principal.Protect. It deletes
+    any X-Customer-ID / X-Principal-Role / X-Customer-Email header that came
+    from outside and re-creates them only from a verified X-Principal token.
+    No network peer can therefore pretend to be a customer or an admin.
+
+ 5. The response flows back. Each hop logs one structured line (service,
+    method, route template, status, duration, correlation ID, trace ID),
+    without paths, query strings, headers or bodies.
+
+Gateway route table (prefix -> service:port):
+
+  /v1/products, /v1/homepage, /v1/media, /v1/seller/products,
+  /v1/seller/media, /v1/admin/products, /v1/admin/homepage   -> catalog:8081
+  /v1/stock, /v1/stock-alerts                                -> inventory:8082
+  /v1/orders, /v1/order-tracking                             -> orders:8083
+  /v1/payments, /v1/provider-webhooks, /v1/admin/payments    -> payments:8084
+  /v1/checkouts                                              -> checkout:8085
+  /v1/order-workflows                                        -> order-processing:8086
+  /v1/analytics, /v1/seller/analytics                        -> analytics:8087
+  /v1/carts, /v1/wishlists                                   -> cart:8088
+  /v1/quotes, /v1/coupons, /v1/admin/coupons                 -> pricing:8089
+  /v1/auth, /v1/admin/users                                  -> identity:8090
+  /v1/invoices, /v1/invoice-documents                        -> invoicing:8092
+  /v1/seller, /v1/admin/sellers                              -> sellers:8093
+  /v1/fulfilments, /v1/seller/shipments, /v1/admin/shipments,
+  /v1/returns, /v1/return-links, /v1/admin/returns           -> fulfilment:8094
+  /v1/search                                                 -> search:8095
+  /v1/reviews, /v1/admin/reviews                             -> reviews:8096
+  /v1/commissions                                            -> commissions:8097
+  /v1/seller/earnings, /v1/settlements                       -> settlements:8098
+  /v1/admin/fraud                                            -> fraud:8099
+  (notifications, port 8091, has no public route: it only consumes events)
+
+
+================================================================================
+ 7. THE SERVICES, ONE BY ONE
+================================================================================
+
+Format: name (port) - what it owns - main APIs - events out / in.
+
+catalog (8081)
+  Owns products (listings), categories, product photos and their alt texts,
+  homepage content edited in the admin.
+  APIs: product list/detail, seller listing CRUD, photo upload, admin
+  moderation, homepage content.
+  Out: ProductPublished, ProductUnpublished. In: seller approval/suspension.
+  Extras: seeds a demo catalogue when CATALOG_SEED_DEMO_DATA=true; deletes
+  unused photos once a day (section 12).
+
+inventory (8082)
+  Owns stock levels and reservations; "notify me when back in stock".
+  Reserves all lines of an order atomically; reservations expire; confirms
+  them after payment so paid stock can't fall back to "available".
+  Out: ReservationMade / Failed / Expired / Confirmed / ConfirmationFailed.
+  In: OrderPlaced, PaymentCaptured, PaymentAuthorized, cancellations.
+  Extras: gives each demo product 50 units on a fresh stack
+  (INVENTORY_SEED_DEMO_STOCK=true; existing counts are kept).
+
+orders (8083)
+  Owns the order aggregate, immutable line snapshots and the order timeline.
+  It is the authority for "is this order paid?".
+  States: PENDING_INVENTORY, PENDING_FRAUD_REVIEW, PENDING_PAYMENT,
+  PENDING_FINANCE_APPROVAL, CONFIRMED (COD), PAID, CANCELLED, FAILED,
+  REFUND_REQUESTED, REFUNDED.
+  Out: OrderPlaced, OrderConfirmed, OrderPaid, OrderCancelled, OrderFailed,
+  OrderPaymentCompensationRequired, PaymentRequested.
+  In: CheckoutStarted, inventory results, fraud results, payment results.
+
+payments (8084)
+  Owns payment attempts and provider references. Raiffeisen RaiAccept for
+  cards (hosted page + signed notification webhook), cash on delivery.
+  Identical provider retries are idempotent; conflicting capture references
+  are rejected. Admin reconciliation for late captures.
+  Out: PaymentCaptured, PaymentAuthorized, PaymentRefundRequested,
+  PaymentRefunded. In: PaymentRequested, OrderDelivered (captures COD).
+
+checkout (8085)
+  Idempotent "start checkout": validates the quote with pricing over gRPC,
+  snapshots contact and delivery details, writes CheckoutStarted.
+  The checkout ID is the confirmation reference shown to the shopper (the
+  order is created asynchronously from the event).
+
+order-processing (8086)
+  A read model ("projection") of each order's saga progress, built from
+  order and inventory events; used for order status workflows.
+
+analytics (8087)
+  Operational and commerce metrics from events; seller statistics (views,
+  cart adds, paid orders, revenue); "often bought together" pairs.
+  See section 14.
+
+cart (8088)
+  Server-side carts and wishlists, saved carts that follow the signed-in
+  shopper between devices, price-drop watching for saved products, customer
+  preferences. Out: CartUpdated.
+
+pricing (8089)
+  Authoritative prices (from ProductPublished), immutable expiring quote
+  snapshots, coupons (admin-managed and welcome coupons: 5 EUR off a first
+  order of 30 EUR or more). Answers checkout's gRPC quote check.
+  Out: PricePublished, QuoteCreated.
+
+identity (8090)
+  Accounts, Argon2id password hashes (with a server-side pepper),
+  server-side sessions, email verification, password reset, roles
+  (CUSTOMER, ADMIN, SUPER_ADMIN; whether a user is a seller comes from the
+  sellers service), TOTP two-step verification,
+  Google/Apple/Facebook sign-in, data export and account deletion, offer
+  email consent. See section 10.
+  Out: EmailRequested (via notifications topic), CustomerVerified,
+  CustomerPreferencesChanged.
+
+notifications (8091)
+  Durable email sender. Stores every delivery, sends over SMTP with STARTTLS,
+  retries transient failures, moves a message to DEAD after five failures.
+  Dormant until SMTP credentials are configured. Sends the order lifecycle
+  emails (placed, confirmed, paid, cancelled, failed, shipment updates,
+  delivered, return steps), each at most once per source event. Price-drop
+  emails for saved products are triggered by the cart service.
+
+invoicing (8092)
+  Builds an invoice draft from OrderPlaced; on OrderPaid issues it, stores an
+  immutable PDF, publishes InvoiceIssued and queues the customer email.
+  Not yet a fiscal (tax-authority) invoice.
+
+sellers (8093)
+  Seller applications, admin approval/suspension, seller profiles and the
+  public shop directory. Out: SellerSubmitted / Approved / Suspended.
+  Other services resolve "which seller is this user?" via
+  /internal/seller/resolve (protected by AUTH_GATEWAY_SECRET).
+
+fulfilment (8094)
+  Shipments per shop and order: READY -> DISPATCHED -> IN_TRANSIT ->
+  DELIVERED (or CANCELLED), tracking references, Kosovo address snapshot,
+  returns (request, decision, receipt).
+  Out: FulfilmentCreated/Updated, OrderDelivered, ReturnRequested/Decided/
+  Received. In: OrderPlaced, OrderConfirmed, OrderPaid, failures.
+
+search (8095)
+  Search projection fed by catalog events: full-text, typo tolerance,
+  synonyms, filters, typeahead suggestions. See section 13.
+
+reviews (8096)
+  Product reviews from verified buyers, admin moderation, buyer photos.
+  Out: ReviewSubmitted, ReviewModerated.
+
+commissions (8097)
+  Pantreg's commission per seller order line: accrues on OrderPaid, voided
+  for unpaid orders, reversed proportionally on refunds.
+  Out: CommissionCalculated, CommissionReversed.
+
+settlements (8098)
+  Seller payouts: commissions stay pending for SETTLEMENT_HOLD_DAYS
+  (default 14) before they can be paid out; seller earnings view.
+  Out: SettlementCreated.
+
+fraud (8099)
+  Explainable risk rules v1: a fifth order by the same customer within one
+  hour, or ten or more items, is held for review. Never auto-rejects. Admins
+  decide ALLOW/DENY with a note. Orders don't request payment until fraud
+  allows the order. Out: AssessmentCompleted.
+
+gateway (8080)
+  The only public entry to the backend (section 6). No database.
+
+
+================================================================================
+ 8. EVENTS AND KAFKA TOPICS
+================================================================================
+
+Every Kafka message is a JSON envelope (contracts/events.go):
+
+  {
+    "id":            unique event ID (used for inbox deduplication),
+    "type":          e.g. "commerce.orders.v1.OrderPaid",
+    "version":       1,
+    "occurredAt":    timestamp,
+    "producer":      service name,
+    "aggregateType", "aggregateId",
+    "key":           Kafka partition key (= aggregate ID),
+    "correlationId": ties all events of one user action together,
+    "causationId":   the event that caused this one,
+    "traceparent":   W3C trace context, so traces span services,
+    "data":          the event-specific payload
+  }
+
+Versioning rule: producers may ADD optional fields. Removing a field or
+changing its meaning requires a new version (v2 type and topic).
+
+Topics (contracts/TOPICS.md):
+
+  Topic                          Producer          Key           Retention
+  commerce.catalog.v1            catalog           product ID    30 days
+  commerce.inventory.v1          inventory         order ID      30 days
+  commerce.orders.v1             orders            order ID      90 days
+  commerce.checkout.v1           checkout          checkout ID   30 days
+  commerce.payments.v1           payments          order ID      90 days
+  commerce.order-processing.v1   order-processing  order ID      90 days
+  commerce.fulfilment.v1         fulfilment        order ID      365 days
+  commerce.cart.v1               cart              cart ID       30 days
+  commerce.pricing.v1            pricing           quote/price   30 days
+  commerce.notifications.v1      identity,invoicing request ID   30 days
+  commerce.invoicing.v1          invoicing         order ID      365 days
+  commerce.reviews.v1            reviews           review ID     90 days
+  commerce.commissions.v1        commissions       commission ID 90 days
+  commerce.settlements.v1        settlements       settlement ID 365 days
+  marketplace.sellers.v1         sellers           seller ID     90 days
+  commerce.fraud.v1              fraud             order ID      90 days
+  (+ commerce.identity.v1 for CustomerVerified/PreferencesChanged)
+
+Plus a "<topic>.dlq" for each. Locally one partition and one replica; in
+production 3 replicas, min.insync.replicas=2, TLS, SASL and per-service ACLs.
+
+Consumer groups: each consuming service has its own group, so every service
+gets every event. A NEW group starts at the oldest retained message, which is
+how a new projection (e.g. analytics-product-owners) can backfill from the
+30-day catalog history.
+
+
+================================================================================
+ 9. THE ORDER LIFECYCLE, STEP BY STEP
+================================================================================
+
+9.1 Card payment (Raiffeisen RaiAccept)
+
+  Shopper            web / gateway       services (each reacts to events)
+  -------            -------------       --------------------------------
+  "Pay"  --------->  POST /api/checkout
+                     1. pricing: create quote (prices, coupon, delivery
+                        3.00 EUR per shop)
+                     2. checkout: start (Idempotency-Key), validates quote
+                        over gRPC, writes CheckoutStarted   ---------->
+                                         orders: creates order
+                                           (PENDING_INVENTORY), OrderPlaced
+                                         inventory: reserves all lines
+                                           -> ReservationMade
+                                         fraud: assesses -> AssessmentCompleted
+                                         orders: when reserved AND allowed
+                                           -> PENDING_PAYMENT, PaymentRequested
+                                         payments: creates RaiAccept session
+  redirect to bank's hosted page  <----  (card data entered at the bank only)
+  bank  ---- signed notification ---->   payments: PaymentCaptured
+                                         inventory: confirms reservation
+                                           -> ReservationConfirmed
+                                         orders: capture AND confirmation
+                                           -> PAID, OrderPaid
+                                         fulfilment: shipment READY
+                                         invoicing: issues invoice PDF
+                                         commissions: accrues commission
+                                         notifications: emails
+                                         analytics: revenue, co-purchases
+
+9.2 Cash on delivery
+
+  Same start. Then payments records the payment as AUTHORIZED
+  (PaymentAuthorized, no money moved), inventory confirms the hold, orders
+  moves to CONFIRMED (OrderConfirmed) which releases the shipment.
+  When fulfilment marks every shipment DELIVERED (OrderDelivered), payments
+  captures the cash and orders emits OrderPaid -> invoice, commission, etc.
+  So COD sales appear in seller statistics once delivered.
+
+9.3 What can go wrong, and what happens
+
+  - Not enough stock          -> ReservationFailed -> order FAILED.
+  - Reservation times out     -> ReservationExpired -> stock released.
+  - Fraud holds the order     -> PENDING_FRAUD_REVIEW until an admin decides;
+                                 DENY fails the order, stock expires back.
+  - Fraud service unavailable -> order fails (fail closed).
+  - Payment captured after the order already failed
+                              -> REFUND_REQUESTED +
+                                 OrderPaymentCompensationRequired; admins
+                                 reconcile; no automatic bank refund.
+  - Return of a delivered order -> fulfilment ReturnRequested/Decided/
+                                 Received -> refund -> commission reversed.
+
+  Installment payments are refused unless CHECKOUT_INSTALLMENTS_ENABLED=true
+  (no bank approval workflow exists yet).
+
+
+================================================================================
+ 10. IDENTITY, SIGN-IN AND SECURITY
+================================================================================
+
+10.1 Accounts and sessions
+  - Passwords: Argon2id + server-side pepper (IDENTITY_PASSWORD_PEPPER),
+    minimum 12 characters. Unknown emails still spend the hashing time, so
+    response time doesn't reveal which emails exist.
+  - Sessions: random 32-byte token in an HttpOnly cookie; only its SHA-256
+    hash is stored (sessions table). 7 days. Logout revokes it server-side.
+  - Email must be verified before sign-in (token by email; in development
+    the token can be returned in the API response when
+    IDENTITY_DEV_EXPOSE_TOKENS=true - never in production).
+  - Two-step verification: TOTP (authenticator app), secret stored sealed.
+  - Account data export and deletion (GDPR-style).
+
+10.2 Social sign-in
+  Google, Apple and Facebook through OAuth/OpenID Connect, each enabled by
+  its credentials in .env (GOOGLE_OAUTH_CLIENT_ID / _SECRET etc.). The exact
+  redirect URI must be registered with the provider, locally
+  http://localhost:3000/api/auth/oauth/google/callback. Accounts created
+  this way have no password (password_set = false) until the user sets one
+  through "forgot password".
+
+10.3 The email-first sign-in flow (new)
+  The /login page is one form:
+    step 1  email (or "Continue with Google")
+    -> POST /api/auth/lookup -> identity /v1/auth/lookup answers
+       { account: "password" | "none" | "oauth", providers?: [...] }
+    step 2a "password": password field (show/hide toggle), forgot link
+    step 2b "none": short sign-up (first name, last name, password with a
+            live 12-character check, optional offers consent)
+    step 2c "oauth": "this account uses Google" + button
+    step 3  "mfa" if the account has TOTP: 6-digit code screen
+    after sign-up: "check your email" screen with resend
+  Note: lookup reveals whether an email has an account. Registration already
+  revealed that ("email already registered"), and lookup is rate limited
+  with the other sign-in calls at the gateway.
+
+10.4 Service-to-service identity (X-Principal)
+  Only the gateway holds PRINCIPAL_SIGNING_KEY (Ed25519 private key); every
+  service has PRINCIPAL_VERIFY_KEY (public key). See section 6, step 3-4.
+  Generate a pair with: go run ./platform/principal/cmd/keygen
+
+10.5 Other protections
+  - Rate limits (gateway + Redis): login, registration, verification, email
+    lookup, OAuth start/callback, checkout writes, search, analytics
+    interactions; logins also per account. Redis down -> 503 (fail closed).
+  - Production guard (platform/httpx devsecrets): when APP_PUBLIC_URL is
+    https, services refuse to start with any published development value
+    (anything containing "development-only", the example key pair, ...).
+  - Request size limits (4 MiB where photos are uploaded), header limits,
+    timeouts, graceful shutdown.
+  - Uploaded photos are re-encoded and stripped of metadata (GPS) before
+    storage.
+  - Admin routes require ADMIN or SUPER_ADMIN; sellers only see their own
+    listings, shipments, earnings and statistics.
+
+
+================================================================================
+ 11. THE STOREFRONT (NEXT.JS)
+================================================================================
+
+11.1 Pages (web/app/.../page.tsx)
+
+  /                         home (rewritten to /storefront-home/[edition],
+                            a cached page)
+  /c/[...slug]              category pages
+  /search                   search results with filters
+  /oferta                   current offers
+  /products/[id]            product page (gallery, reviews, buyer photos,
+                            often bought together)
+  /merchants, /merchants/[id]  shop directory and shop pages
+  /cart, /checkout          cart and checkout
+  /orders/track             guest order tracking
+  /login, /verify, /forgot-password, /reset-password   account access
+  /account, /account/orders/[id]   customer account (orders, saved
+                            products, reviews, stock alerts, emails,
+                            invoices, returns, addresses, password,
+                            security, help)
+  /seller                   seller panel (application, listings, photos,
+                            shipments, earnings, statistics)
+  /admin, /admin/landing    admin panel (moderation, fraud, reviews,
+                            sellers, payments, homepage editor)
+  /preview/landing          admin draft preview of the homepage
+
+11.2 BFF API routes (web/app/api/*)
+  Thin server-side routes that forward to the gateway with the cookie and
+  correlation ID, using allow-lists of permitted paths: auth, products,
+  search, cart/carts, wishlist, checkout, quote, orders, payments, returns,
+  invoices, reviews, seller, admin, analytics, bought-together, coupons,
+  stock, stock-alerts, fulfilments, homepage, health. Photo uploads are
+  processed here first (section 12).
+
+11.3 Rendering and performance
+  - Pages render on the server; only interactive pieces are client
+    components. Product images render as plain HTML (getImageProps), so a
+    grid of product cards needs no React work in the browser.
+  - The public home page is cached; if the catalog is down it keeps serving
+    the last good copy instead of sample products.
+  - Below-the-fold shelves render when scrolled near (IntersectionObserver)
+    with exactly card-sized placeholders, so nothing jumps.
+  - Mega menu, mobile menu and search suggestions load lazily
+    (next/dynamic). Non-urgent work (recently viewed products, rating
+    summaries, offline status) runs when the browser is idle (whenIdle).
+  - Measured: home page HTML 348 KB -> 180 KB; total blocking time roughly
+    1.4 s -> 0.6-0.8 s.
+
+11.4 Design system
+  - No CSS framework. web/app/tokens.css holds the design tokens (colours,
+    radii, shadows, type sizes). Components use CSS Modules
+    (*.module.css); shared semantic classes live in components.css and
+    per-area files (auth-styles.css, account-styles.css, ...).
+  - Pantreg palette: black #141414, gold #f2b200 (call-to-action), old gold
+    brand tones (#8a6200 / #6f4f00) for links and primary buttons, dark
+    amber #8f5200 for savings text on white. Every text colour was checked
+    for at least 4.5:1 contrast (WCAG AA).
+  - Accessibility: screen-reader labels, focus management (the sign-in form
+    moves focus to each step's first field), visible focus, reduced-motion
+    support (no auto-rotating banners or scroll animations), 24 px minimum
+    touch targets on small controls.
+
+11.5 Home page ("deals marketplace" layout)
+  - Hero: three banners in one grid cell (no height jump). Banner 1: gold
+    slogan "Rrembe ofertën." with the product with the deepest real discount
+    in a spotlight card (a "-N%" sticker when discounted). Banners 2 and 3:
+    "pay on delivery" and "all shops in one place", each with a photo
+    collage. Arrows, dots and a pause button; rotation stops on hover/focus
+    and never runs with reduced motion.
+  - Stats bar with live numbers (products or best discount, shops,
+    categories, "0 EUR prepayment").
+  - Round category bubbles with product photos on coloured rings.
+  - Black deals band "Ofertat e momentit", product shelves, colourful promo
+    tiles for the busiest categories, "How Pantreg works" in three steps,
+    shop strip, closing banner with the panther logo, seller call to action.
+  - No fake urgency (no countdowns, no "only 2 left"), because offers have
+    no end date.
+
+11.6 Header and account menu
+  Guests see "Hyr / Regjistrohu" (sign in / register). Signed-in shoppers
+  see an avatar initial and "Përshëndetje, <first name>" with a menu: my
+  orders, saved products, returns, my details, security, help, sign out.
+  Sign-out revokes the session and does a full page reload, so no account
+  data stays in memory on a shared device.
+
+
+================================================================================
+ 12. PRODUCT AND REVIEW PHOTOS
+================================================================================
+
+  1. The storefront route (web/app/api/seller/media, and api/reviews/media
+     for buyer photos) checks the file really is an image (decompression
+     bombs refused), rotates it upright from the camera orientation tag,
+     removes metadata including GPS, shrinks it to fit 2000x2000 and saves
+     WebP (sharp).
+  2. The owning service (catalog for listings, reviews for buyer photos)
+     accepts only real WebP up to 3 MB, stores it in S3 storage
+     (products/<seller>/<random>.webp, reviews/<random>.webp) and records the
+     owner. A listing may only use its own shop's uploads.
+  3. Photos are served at /media/... with a one-year cache and resized per
+     use by the Next.js image optimizer.
+
+  Limits: sellers up to 12 photos per product (JPEG/PNG/WebP, 10 MB, at
+  least 300x300); buyers up to 4 per review, 20 per day, only for products
+  they received. Buyer photos become public only when an admin approves the
+  review.
+
+  Alt text: sellers can describe each photo (up to 150 characters); it
+  becomes the alt text on the product page, otherwise "<name>, foto N".
+
+  Cleanup: once a day catalog deletes photos no listing or homepage uses
+  (24 h grace period, batches of 500); reviews deletes uploads never
+  attached to a review after a day. File first, then the database record,
+  so a failed delete is retried next day. With several replicas only one
+  runs it (Postgres advisory lock).
+
+
+================================================================================
+ 13. SEARCH
+================================================================================
+
+The search service keeps its own Postgres projection of published products
+(from catalog events) and uses Postgres full-text search plus pg_trgm.
+
+  - Accents and case folded: "kepuce" finds "Këpucë" (generated column
+    search_folded, translate(lower(...))).
+  - Prefixes: "galax" finds Galaxy (to_tsquery with :* prefixes).
+  - Synonyms: "handy" finds phones (searchSynonyms in search_text.go).
+  - Typos: a misspelt word is replaced by the closest catalogue word
+    (optimal-string-alignment edit distance; 1 edit for 4-5 letters, 2 for
+    6+; swapped neighbours count as 1). "iphnoe" -> iPhone. The vocabulary
+    comes from ts_stat and is cached for 5 minutes. The page says which word
+    it searched for ("correctedQuery").
+  - No exact match: a relaxed search (any word, or trigram similarity
+    >= 0.3) shows the closest matches, flagged "relaxed".
+  - Filters: category, seller, currency, price range, sorting, cursor
+    pagination. Typeahead: GET /v1/search/suggestions.
+
+
+================================================================================
+ 14. SELLER STATISTICS AND "OFTEN BOUGHT TOGETHER"
+================================================================================
+
+Seller statistics (seller panel, 7 or 30 days, per listing and per day):
+views, add-to-cart clicks, paid orders and units, gross sales (VAT included,
+after discounts), conversion.
+  - The storefront reports a view or cart add at most once per browser
+    session and product, with no shopper identifier, via sendBeacon to
+    POST /v1/analytics/interactions (60 per minute per client at the
+    gateway). Unknown products are ignored.
+  - analytics learns which shop owns each product from ProductPublished
+    (own consumer group, backfilled from Kafka history) and order lines.
+  - The signed-in seller is resolved through the sellers service, so each
+    seller sees only their own listings. Activity data is kept 30 days.
+
+Often bought together (product page "Blihen shpesh bashkë", cart "Blerësit
+shtuan edhe këto"):
+  - On the first OrderPaid of an order, analytics counts every pair of
+    different products in it, both directions (analytics_co_purchases).
+  - GET /v1/analytics/bought-together?productIds=... returns the most
+    frequent partners, never the products asked about.
+  - A pair is shown only after at least two different orders contained it,
+    so a recommendation never reveals one shopper's basket. Pairs not
+    bought together for a year are dropped.
+
+
+================================================================================
+ 15. MONEY: PAYMENTS, COMMISSIONS, SETTLEMENTS, INVOICES
+================================================================================
+
+  Prices        include VAT; amounts are stored as integer minor units
+                (cents), never floating point.
+  Delivery      3.00 EUR per shop in the order (STANDARD_DELIVERY_FEE_MINOR).
+  Quotes        pricing creates an immutable, expiring quote; checkout only
+                accepts a valid quote, so the price paid is the price shown.
+  Coupons       admin coupons and a welcome coupon (5 EUR off a first order
+                of 30 EUR or more) for new verified accounts.
+  Card          Raiffeisen RaiAccept hosted page; shown only when merchant
+                credentials and HTTPS return/notification URLs are set.
+                Locally card payment is off; a signed development webhook
+                exists for tests.
+  COD           authorized at checkout, captured on delivery.
+  Commission    accrues on OrderPaid per seller line, voided if unpaid,
+                reversed proportionally on refunds.
+  Settlement    pending for 14 days (SETTLEMENT_HOLD_DAYS), then payable.
+  Invoices      PDF issued on OrderPaid, downloadable in the account and
+                emailed. Default legal name "Pantreg". Not yet fiscalized.
+
+
+================================================================================
+ 16. OBSERVABILITY: LOGS, METRICS, TRACES, ALERTS
+================================================================================
+
+  Logs     one structured line per request: service, method, route
+           template, status, duration, correlation ID, trace ID. No raw
+           paths, queries, headers or bodies (privacy). Health checks are
+           not logged.
+  Metrics  every HTTP service exposes /metrics (bearer METRICS_TOKEN):
+           request counts and latency histograms, database pool stats,
+           outbox backlog and age, DLQ publishes. kafka-exporter adds topic
+           and consumer-group lag. Prometheus scrapes every 15 s, keeps
+           7 days. UI: http://localhost:9090
+  Alerts   monitoring/alerts.yml: service down, elevated 5xx, Kafka
+           problems, stalled outboxes, DLQ publishes. Alertmanager is
+           running; external notifications are not configured yet.
+  Traces   W3C traceparent is accepted or created at the edge, passed
+           through HTTP and stored in every event, so one order's trace
+           spans services. Jaeger runs locally.
+  Health   /livez (process alive) vs /readyz (dependencies ready), so an
+           orchestrator removes a pod from traffic during a database outage
+           without restarting it.
+
+
+================================================================================
+ 17. RUNNING IT LOCALLY
+================================================================================
+
+Requirements: Docker Desktop, Go 1.27, Node.js 22 (for the storefront tools),
+PowerShell (for the smoke test).
+
+  1. Copy .env.example to .env (it contains development values only).
+  2. docker compose up -d --build --wait
+     Starts Kafka (and a one-shot topic creator), Redis, SeaweedFS, 19
+     Postgres databases, 20 services, the storefront, Prometheus,
+     Alertmanager, kafka-exporter and Jaeger. A fresh stack seeds a demo
+     catalogue and 50 units of stock per demo product.
+  3. Open:
+       http://localhost:3000   storefront
+       http://localhost:8080   gateway (API)
+       http://localhost:9090   Prometheus
+     Ports bind to loopback only.
+
+Useful commands:
+  docker compose ps                         service health
+  docker compose logs -f <service>          follow one service's logs
+  docker compose up -d --build <service>    rebuild one service
+  docker compose stop                       stop, keep data
+  docker compose down -v                    stop and DELETE all data
+
+Important settings (.env):
+  APP_PUBLIC_URL               public storefront URL (https in production
+                               switches on the production guards)
+  IDENTITY_DEV_EXPOSE_TOKENS   true only for local tests
+  COOKIE_SECURE                true in production
+  GOOGLE_OAUTH_CLIENT_ID/...   social sign-in (keep secrets out of git)
+  SMTP_*, EMAIL_FROM           email delivery
+  RAIACCEPT_*                  card payments
+  S3_*                         photo storage
+  PRINCIPAL_SIGNING_KEY / PRINCIPAL_VERIFY_KEY   gateway identity keys
+  GATEWAY_*_LIMIT              rate limits
+  CATALOG_SEED_DEMO_DATA, INVENTORY_SEED_DEMO_STOCK   demo data (off in
+                               production)
+  .env is git-ignored and must never be committed.
+
+
+================================================================================
+ 18. TESTING
+================================================================================
+
+  Go unit tests            go vet ./...  and  go test ./...
+  Go integration tests     need a throwaway Postgres:
+                             docker run --rm -d --name it-pg -p 127.0.0.1:55432:5432 \
+                               -e POSTGRES_PASSWORD=it postgres:17-alpine
+                             TEST_DATABASE_URL=postgres://postgres:it@127.0.0.1:55432/postgres?sslmode=disable \
+                               go test -tags integration ./...
+                           platform/testdb gives each test its own database
+                           with the service's migrations applied.
+  Storefront               cd web; npm test (unit tests, node:test),
+                           npm run lint, npm run build
+  Storefront E2E           node web/scripts/e2e-storefront.mjs against the
+                           running stack (30 checks: pages, guest favourite
+                           -> sign-in -> saved, wishlist, cart, accessibility
+                           checks per page)
+  Full-stack smoke test    pwsh -File tests/compose-smoke.ps1
+                           seller application -> approval -> listing ->
+                           checkout -> COD and card -> invoice -> refund.
+                           Needs IDENTITY_DEV_EXPOSE_TOKENS=true and
+                           GATEWAY_AUTH_LIMIT >= 15.
+  Visual diff              powershell -File tests/visual-diff.ps1
+                           -SetBaseline (freeze), then run again after a
+                           change: 11 pages x desktop and mobile, diff
+                           images in tmp/visual-diff.
+  Load / race              tests/load, tests/race, tests/performance
+
+Latest results (main, December 2026): Go unit tests pass, storefront unit
+tests 39/39, storefront E2E 30/30, CI backend/integration/storefront/
+kubernetes/e2e green.
+
+
+================================================================================
+ 19. CI/CD PIPELINE (.github/workflows/ci.yml)
+================================================================================
+
+Runs on every push and pull request:
+
+  backend       gofmt check, go vet, go test -race, govulncheck (known Go
+                vulnerabilities)
+  integration   go test -race -tags integration against Postgres
+  storefront    npm ci, npm test, npm run lint, npm run build,
+                npm audit --omit=dev --audit-level=high
+  kubernetes    generated manifests up to date, production overlay renders,
+                Prometheus alert rules valid (promtool)
+  images        builds all 21 Docker images (20 services + web), scans each
+                with Trivy (fails on fixable HIGH/CRITICAL), and on pushes
+                publishes to ghcr.io/<owner>/shopclass-<service>:<commit>
+  e2e           full Compose stack on Linux + compose-smoke.ps1
+
+Note: the Trivy action is pinned to a commit (v0.36.0), because the old
+version tags were removed after a 2026 supply-chain attack on that action.
+If image jobs fail in "Scan image", the scanner found real vulnerabilities
+in a base image or dependency.
+
+
+================================================================================
+ 20. PRODUCTION DEPLOYMENT
+================================================================================
+
+Production runs on Kubernetes with MANAGED stateful services
+(docs/PRODUCTION_INFRASTRUCTURE.md, docs/PRODUCTION-ROLLOUT.md):
+
+  PostgreSQL 17   one database AND one role per service, HA, TLS
+                  (verify-full), point-in-time recovery
+  Kafka           >= 3 brokers, replication 3, min ISR 2, TLS + SASL,
+                  per-service ACLs
+  Redis           managed, TLS + AUTH (rate limits only)
+  Object storage  S3 or R2, versioned backup bucket with object lock
+
+Manifests: infrastructure/kubernetes/base (one file per service, ingress,
+network policies, autoscalers, Kafka topic job, config map) and
+overlays/production. Regenerate with python infrastructure/kubernetes/
+generate.py; CI checks they are current.
+
+Secrets (never in git): shopclass-databases (one URL per service),
+shopclass-app (METRICS_TOKEN, AUTH_GATEWAY_SECRET, PAYMENT_WEBHOOK_SECRET,
+IDENTITY_PASSWORD_PEPPER, GATEWAY_REDIS_URL, RAIACCEPT_*, SMTP_*, OAuth
+keys, S3 keys), shopclass-gateway-signing (PRINCIPAL_SIGNING_KEY, gateway
+only), shopclass-tls.
+
+Before going live, at minimum: real secrets everywhere (the guard refuses
+development values), APP_PUBLIC_URL with https, COOKIE_SECURE=true,
+IDENTITY_DEV_EXPOSE_TOKENS=false, demo seeding off, SMTP configured, the
+production OAuth redirect URIs registered, TLS in front.
+
+
+================================================================================
+ 21. WHAT WAS BUILT IN THE LATEST ROUND OF WORK
+================================================================================
+
+Storefront performance
+  - Product card images rendered as server HTML; lazy mega menu, mobile menu
+    and search suggestions; idle-time work (whenIdle); deferred home shelves
+    with exact placeholders. Home HTML 348 -> 180 KB.
+
+Photos
+  - Per-photo alt text for sellers (catalog migration 005_image_alts).
+  - Daily cleanup of unused photos (catalog/media.go).
+  - Buyer photos on reviews with admin moderation queue and a full-screen
+    viewer on the product page (reviews/photos.go, migration 004).
+
+Search
+  - Accent folding, prefixes, synonyms, typo correction, relaxed fallback
+    (search/search_text.go, migration 004_forgiving_search).
+
+Analytics
+  - Seller statistics: views, cart adds, orders, revenue, conversion with a
+    30-day chart (analytics/seller_insights.go, migration 002).
+  - Often bought together (analytics/bought_together.go, migration 003).
+
+Demo data
+  - 50 units of stock per demo product on fresh stacks
+    (inventory/demo_stock.go), so a new stack can take orders at once.
+
+Rebrand to Pantreg
+  - Name everywhere customers look (pages, emails, invoices, payment page,
+    authenticator issuer), logo, wordmark, app icons, share image, black and
+    gold palette with checked contrast, slogan.
+
+Sign-in rethink
+  - Email-first single flow with a split brand layout (section 10.3).
+  - New identity endpoint POST /v1/auth/lookup (+ gateway rate limit, BFF
+    allow-list, integration test).
+  - Header account menu with sign-out (web/app/account-menu.tsx).
+
+Home page as a deals marketplace (section 11.5)
+  - Rotating hero banners (web/app/hero-slides.tsx), deal spotlight, stats
+    bar, category bubbles with photos, promo tiles, black deals band, "how it
+    works", closing banner.
+
+Integrations and housekeeping
+  - Google OAuth configured locally (credentials only in the git-ignored
+    .env; redirect URI fixed in Google Cloud Console).
+  - Repository moved to github.com/engjellm2000/pantreg-go-kafka-event-
+    driven-microservices-platform; all work committed and pushed on main.
+  - CI: Trivy action pinned to v0.36.0 by commit.
+  - Local S3 access key renamed to a "development-only" value so the
+    production guard recognises it.
+  - Tests made tolerant of Windows line endings (demo stock test).
+
+
+================================================================================
+ 22. KNOWN GAPS AND SENSIBLE NEXT STEPS
+================================================================================
+
+  - Support address is still support@shopclass.al; replace with a Pantreg
+    mailbox when it exists.
+  - Invoices are not fiscalized for the tax authority yet.
+  - Fraud rules are a simple baseline; tune against real outcomes.
+  - No automatic bank refunds; late captures are reconciled by admins.
+  - Alertmanager has no external notification channel configured.
+  - Installment payments are disabled (no bank approval workflow).
+  - The admin homepage editor (managed homepage) uses the new hero design but
+    not yet the stats bar, steps, promo tiles and closing banner.
+  - Legal pages (terms, privacy) referenced in the sign-up text don't exist
+    as pages yet.
+  - Rotate the Google OAuth client secret, since it was once pasted in chat.
+  - Reset the visual-diff baseline after the redesign
+    (tests/visual-diff.ps1 -SetBaseline).
+  - Internal names (Go module, database names, image names
+    "shopclass-<service>") still say shopclass; renaming is optional and
+    invisible to customers.
+
+
+================================================================================
+ 23. GLOSSARY
+================================================================================
+
+  Aggregate        a cluster of data changed as one unit (an order with its
+                   lines); its ID is the Kafka key.
+  At-least-once    Kafka may deliver a message more than once, never zero
+                   times; consumers must be idempotent.
+  BFF              backend-for-frontend: the storefront's own server routes
+                   that call the backend for the browser.
+  COD              cash on delivery.
+  Consumer group   a set of consumers sharing a topic's messages; each
+                   service has its own, so each gets every event.
+  Correlation ID   an ID carried through every request and event of one
+                   user action, for following it in logs.
+  DLQ              dead-letter queue: where messages go after repeated
+                   processing failures.
+  Event            an immutable fact ("OrderPaid") published to Kafka.
+  Idempotent       doing it twice has the same effect as doing it once.
+  Inbox            table of processed event IDs that makes consumers
+                   idempotent.
+  KRaft            Kafka's built-in metadata mode, replacing ZooKeeper.
+  Outbox           table of events written in the same transaction as the
+                   data change, published later by a relay.
+  Principal        the verified caller identity (customer, role) carried
+                   from the gateway to services in X-Principal.
+  Projection       a read model built from events (search index, analytics
+                   tables, order-processing status).
+  Saga             a multi-step business process across services, driven by
+                   events, with compensations instead of rollbacks.
+  TOTP             time-based one-time password (authenticator app codes).
+  Trace            the timeline of one request across services
+                   (W3C traceparent, Jaeger).
+
+================================================================================
+ End of guide. Deeper documents: docs/ECOMMERCE_ARCHITECTURE_OVERVIEW.md,
+ docs/SOFTWARE_ARCHITECTURE_LEARNING_GUIDE.md, docs/ARCHITECTURE.md,
+ contracts/TOPICS.md, docs/PRODUCTION_INFRASTRUCTURE.md, README.md
+================================================================================

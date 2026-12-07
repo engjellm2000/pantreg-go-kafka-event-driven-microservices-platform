@@ -411,6 +411,7 @@ spec:
           env:
             - {{ name: PARTITIONS, value: "6" }}
             - {{ name: REPLICATION_FACTOR, value: "3" }}
+            - {{ name: MIN_INSYNC_REPLICAS, value: "2" }}
           command: ["/bin/sh", "-ec"]
           args:
             - |
@@ -418,7 +419,7 @@ spec:
                 /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$KAFKA_BOOTSTRAP_SERVERS" --create --if-not-exists \\
                   --topic "$1" --partitions "$PARTITIONS" --replication-factor "$REPLICATION_FACTOR"
                 /opt/kafka/bin/kafka-configs.sh --bootstrap-server "$KAFKA_BOOTSTRAP_SERVERS" --entity-type topics \\
-                  --entity-name "$1" --alter --add-config "retention.ms=$2,min.insync.replicas=2"
+                  --entity-name "$1" --alter --add-config "retention.ms=$2,min.insync.replicas=$MIN_INSYNC_REPLICAS"
               }}
 {commands}
 {CONTAINER_SECURITY}
