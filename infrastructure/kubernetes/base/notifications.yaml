@@ -57,6 +57,9 @@ spec:
             - name: ADMIN_ALERT_EMAIL
               valueFrom:
                 secretKeyRef: { name: shopclass-app, key: ADMIN_ALERT_EMAIL, optional: true }
+            - name: SUPPORT_EMAIL
+              valueFrom:
+                secretKeyRef: { name: shopclass-app, key: SUPPORT_EMAIL, optional: true }
             - name: SMTP_REQUIRE_TLS
               value: "true"
             - name: SHOPCLASS_SERVICE

@@ -12,8 +12,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/shopclass/commerce/contracts"
+	"github.com/shopclass/commerce/platform/audit"
 	"github.com/shopclass/commerce/platform/httpx"
 	"github.com/shopclass/commerce/platform/ids"
+	"github.com/shopclass/commerce/platform/staff"
 )
 
 // queueEmail writes a transactional email request to the outbox.
@@ -579,8 +581,7 @@ func canGrant(actorRole, role string) bool {
 }
 
 func (a *app) adminFindUser(w http.ResponseWriter, r *http.Request) {
-	if !httpx.IsPlatformAdmin(r.Header.Get("X-Principal-Role")) {
-		httpx.Error(w, http.StatusForbidden, "administrator role is required")
+	if !staff.Require(w, r, staff.StaffManage) {
 		return
 	}
 	email, err := normalizedEmail(r.URL.Query().Get("email"))
@@ -670,6 +671,10 @@ func (a *app) adminChangeRole(w http.ResponseWriter, r *http.Request, grant bool
 		if _, err := tx.Exec(r.Context(), `INSERT INTO role_audit(id,actor_id,target_user_id,role_name,action) VALUES($1,$2,$3,$4,$5)`,
 			ids.New(), actorID, targetID, role, action); err != nil {
 			httpx.Error(w, 503, "could not audit role change")
+			return
+		}
+		if err := audit.Record(r.Context(), tx, r, "identity", "role."+strings.ToLower(action), "user", targetID, role); err != nil {
+			httpx.Error(w, 503, "could not record the activity log")
 			return
 		}
 		if !grant {

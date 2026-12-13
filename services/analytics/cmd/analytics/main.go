@@ -68,6 +68,7 @@ func main() {
 		go consumeTopic(ctx, a, brokers, topic)
 	}
 	go consumeProductOwners(ctx, a, brokers)
+	go consumeAdminActions(ctx, a, brokers)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", a.health)
 	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, r *http.Request) { httpx.JSON(w, 200, map[string]string{"status": "ok"}) })
@@ -77,6 +78,7 @@ func main() {
 	mux.HandleFunc("POST /v1/analytics/interactions", a.recordInteraction)
 	mux.HandleFunc("GET /v1/analytics/bought-together", a.boughtTogether)
 	mux.HandleFunc("GET /v1/seller/analytics", a.sellerInsights)
+	mux.HandleFunc("GET /v1/admin/audit", a.adminAudit)
 	go a.prunePurchaseData(ctx)
 	slog.Info("analytics listening", "address", ":8087")
 	if err := httpx.Serve(ctx, httpx.NewServer(":8087", httpx.Correlation(principal.Protect(httpx.WithPoolMetrics(mux, os.Getenv("METRICS_TOKEN"), db))))); err != nil {
@@ -332,33 +334,39 @@ func (a *app) prunePurchaseData(ctx context.Context) {
 	ticker := time.NewTicker(6 * time.Hour)
 	defer ticker.Stop()
 	for {
-		_, err := a.db.Exec(ctx, `DELETE FROM analytics_product_interest_daily
-			WHERE day < CURRENT_DATE - INTERVAL '29 days'`)
-		if err != nil && ctx.Err() == nil {
-			slog.Error("could not prune product interest aggregates", "error", err)
-		}
-		_, err = a.db.Exec(ctx, `DELETE FROM analytics_product_activity_daily
-			WHERE day < CURRENT_DATE - INTERVAL '29 days'`)
-		if err != nil && ctx.Err() == nil {
-			slog.Error("could not prune product activity", "error", err)
-		}
-		_, err = a.db.Exec(ctx, "DELETE FROM analytics_co_purchases WHERE last_at < $1", time.Now().Add(-coPurchaseRetention))
-		if err != nil && ctx.Err() == nil {
-			slog.Error("could not prune co-purchases", "error", err)
-		}
-		_, err = a.db.Exec(ctx, "DELETE FROM analytics_paid_orders WHERE paid_at < now()-INTERVAL '30 days'")
-		if err != nil && ctx.Err() == nil {
-			slog.Error("could not prune paid order deduplication records", "error", err)
-		}
-		_, err = a.db.Exec(ctx, "DELETE FROM analytics_purchase_lines WHERE recorded_at < now()-INTERVAL '14 days'")
-		if err != nil && ctx.Err() == nil {
-			slog.Error("could not prune unpaid order product snapshots", "error", err)
-		}
+		a.pruneOnce(ctx)
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 		}
+	}
+}
+
+// pruneOnce deletes purchase data past its retention. The activity log
+// (admin_actions) is never pruned.
+func (a *app) pruneOnce(ctx context.Context) {
+	_, err := a.db.Exec(ctx, `DELETE FROM analytics_product_interest_daily
+		WHERE day < CURRENT_DATE - INTERVAL '29 days'`)
+	if err != nil && ctx.Err() == nil {
+		slog.Error("could not prune product interest aggregates", "error", err)
+	}
+	_, err = a.db.Exec(ctx, `DELETE FROM analytics_product_activity_daily
+		WHERE day < CURRENT_DATE - INTERVAL '29 days'`)
+	if err != nil && ctx.Err() == nil {
+		slog.Error("could not prune product activity", "error", err)
+	}
+	_, err = a.db.Exec(ctx, "DELETE FROM analytics_co_purchases WHERE last_at < $1", time.Now().Add(-coPurchaseRetention))
+	if err != nil && ctx.Err() == nil {
+		slog.Error("could not prune co-purchases", "error", err)
+	}
+	_, err = a.db.Exec(ctx, "DELETE FROM analytics_paid_orders WHERE paid_at < now()-INTERVAL '30 days'")
+	if err != nil && ctx.Err() == nil {
+		slog.Error("could not prune paid order deduplication records", "error", err)
+	}
+	_, err = a.db.Exec(ctx, "DELETE FROM analytics_purchase_lines WHERE recorded_at < now()-INTERVAL '14 days'")
+	if err != nil && ctx.Err() == nil {
+		slog.Error("could not prune unpaid order product snapshots", "error", err)
 	}
 }
 

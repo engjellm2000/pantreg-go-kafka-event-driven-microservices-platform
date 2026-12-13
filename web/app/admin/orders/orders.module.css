@@ -1,0 +1,105 @@
+.page {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+.search {
+  display: grid;
+  gap: 0.75rem;
+  align-items: end;
+  padding: 1rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+@media (width >= 48rem) {
+  .search {
+    grid-template-columns: minmax(0, 1fr) 14rem auto;
+  }
+}
+.queryField,
+.statusField {
+  display: grid;
+  gap: 0.375rem;
+}
+.searchButton svg {
+  width: 1rem;
+  height: 1rem;
+}
+.loading {
+  display: grid;
+  gap: 0.5rem;
+}
+.rowSkeleton {
+  height: 3.5rem;
+}
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+.table {
+  width: 100%;
+  min-width: 52rem;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.table th,
+.table td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  vertical-align: top;
+}
+.table thead th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-muted);
+  background: var(--color-canvas);
+}
+.table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.table tbody tr:hover {
+  background: var(--color-canvas);
+}
+.orderLink {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--color-brand-700);
+}
+.orderLink:focus-visible {
+  outline: 2px solid var(--color-brand-700);
+  outline-offset: 2px;
+}
+.customer {
+  display: block;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.subtle {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.number {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.more {
+  justify-self: center;
+}
+
+/* The shell's older global form rules add a bottom margin to form children. */
+.search > * {
+  margin: 0;
+}

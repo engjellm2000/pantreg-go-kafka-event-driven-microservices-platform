@@ -61,8 +61,16 @@ const (
 	ReviewModerated      = "commerce.reviews.v1.ReviewModerated"
 	CommissionCalculated = "commerce.commissions.v1.CommissionCalculated"
 	// CommissionReversed claws back seller payable after a refund.
-	CommissionReversed       = "commerce.commissions.v1.CommissionReversed"
-	SettlementCreated        = "commerce.settlements.v1.SettlementCreated"
+	CommissionReversed = "commerce.commissions.v1.CommissionReversed"
+	SettlementCreated  = "commerce.settlements.v1.SettlementCreated"
+	// SettlementUpdated: a payout was marked paid (with the bank reference) or cancelled.
+	SettlementUpdated = "commerce.settlements.v1.SettlementUpdated"
+	// SellerReinstated: a suspended shop was approved again; its listings return.
+	SellerReinstated = "marketplace.sellers.v1.SellerReinstated"
+	// SellerPayoutAccountChanged: the shop's bank account for payouts changed.
+	SellerPayoutAccountChanged = "marketplace.sellers.v1.SellerPayoutAccountChanged"
+	// AdminActionRecorded: a staff member changed something (the activity log).
+	AdminActionRecorded      = "commerce.audit.v1.AdminActionRecorded"
 	FraudAssessmentCompleted = "commerce.fraud.v1.AssessmentCompleted"
 	// CustomerVerified: a new account confirmed its email address.
 	CustomerVerified = "commerce.identity.v1.CustomerVerified"
@@ -497,4 +505,29 @@ type SettlementData struct {
 	AmountMinor int64  `json:"amountMinor"`
 	Currency    string `json:"currency"`
 	Status      string `json:"status"`
+	// BankReference is the transfer reference of a PAID payout.
+	BankReference string `json:"bankReference,omitempty"`
+	// Note is the reason a payout was cancelled.
+	Note string `json:"note,omitempty"`
+}
+
+// SellerPayoutAccountData tells the shop its payout account changed; only the
+// last four characters of the IBAN travel.
+type SellerPayoutAccountData struct {
+	SellerID     string `json:"sellerId"`
+	StoreName    string `json:"storeName"`
+	ContactEmail string `json:"contactEmail"`
+	IBANLast4    string `json:"ibanLast4"`
+}
+
+// AdminActionData is one entry of the staff activity log. The actor comes
+// from the gateway-verified principal of the request that made the change.
+type AdminActionData struct {
+	ActorID    string `json:"actorId"`
+	ActorRole  string `json:"actorRole"`
+	ActorEmail string `json:"actorEmail,omitempty"`
+	Action     string `json:"action"`
+	TargetType string `json:"targetType"`
+	TargetID   string `json:"targetId"`
+	Note       string `json:"note,omitempty"`
 }

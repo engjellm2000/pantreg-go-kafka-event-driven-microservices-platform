@@ -6,6 +6,7 @@ import { SellerStatistics } from "./seller-statistics";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import type { StoreProduct } from "../cart-provider";
+import { sellerTerms } from "../business";
 import { formatPrice } from "../format-price";
 import MerchantAvatar from "../merchant-avatar";
 import ProductArtwork from "../product-artwork";
@@ -13,6 +14,7 @@ import { safeProductImageUrls } from "../product-images";
 import ListingPhotos from "./listing-photos";
 import { categorySegments, leafCategoryOptions } from "../category-tree";
 import styles from "./page.module.css";
+import payoutStyles from "./seller-payouts.module.css";
 
 const sellerCategoryOptions = leafCategoryOptions();
 
@@ -22,6 +24,8 @@ type Seller = {
   storeName: string;
   status: "PENDING" | "APPROVED" | "SUSPENDED";
   profileImageUrl?: string;
+  termsVersion?: string;
+  termsAcceptedAt?: string | null;
 };
 
 type SellerListing = StoreProduct & {
@@ -105,6 +109,8 @@ export default function SellerPage() {
   const [altDraft, setAltDraft] = useState<Record<string, string>>({});
   const [listingNotice, setListingNotice] = useState("");
   const [error, setError] = useState("");
+  const [acceptingTerms, setAcceptingTerms] = useState(false);
+  const [termsError, setTermsError] = useState("");
   const imageDraftEntries = imageDraft.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 
   const loadListings = useCallback(async (cursor = "", append = false) => {
@@ -176,6 +182,7 @@ export default function SellerPage() {
           businessAddress: String(form.get("businessAddress") ?? ""),
           contactEmail: String(form.get("contactEmail") ?? ""),
           profileImageUrl: photoUrl,
+          termsVersion: sellerTerms.version,
         }),
       });
       const body = await response.json();
@@ -185,6 +192,30 @@ export default function SellerPage() {
       setError(cause instanceof Error ? cause.message : "Aplikimi nuk u krye.");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function acceptTerms() {
+    setAcceptingTerms(true);
+    setTermsError("");
+    try {
+      const response = await fetch("/api/seller/terms", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ version: sellerTerms.version }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setTermsError(response.status === 403
+          ? "Vetëm pronari i dyqanit mund t'i pranojë kushtet."
+          : "Pranimi nuk u ruajt. Provo përsëri.");
+        return;
+      }
+      setSeller((current) => current && { ...current, ...(body as Pick<Seller, "termsVersion" | "termsAcceptedAt">) });
+    } catch {
+      setTermsError("Pranimi nuk u ruajt. Kontrollo lidhjen dhe provo përsëri.");
+    } finally {
+      setAcceptingTerms(false);
     }
   }
 
@@ -337,6 +368,14 @@ export default function SellerPage() {
           <div><dt>ID e dyqanit</dt><dd>{seller.id}</dd></div>
         </dl>
         {seller.status === "PENDING" && <p className="seller-note">Aplikimi është dërguar te ekipi i Pantreg. Do të njoftohesh pasi të përfundojë verifikimi.</p>}
+        {seller.status === "APPROVED" && !seller.termsAcceptedAt && <section className={payoutStyles.terms} aria-labelledby="seller-terms-title">
+          <p id="seller-terms-title"><strong>Prano kushtet për shitësit.</strong> Deri atëherë nuk mund të dërgosh produkte të reja për shqyrtim.</p>
+          <p>Komisioni {sellerTerms.commissionPercent}% i çdo shitjeje; fitimet lirohen për pagesë pas {sellerTerms.payoutHoldDays} ditësh. <Link href="/kushtet-per-shitesit">Lexo kushtet</Link></p>
+          <button className="button" type="button" disabled={acceptingTerms} onClick={() => void acceptTerms()}>
+            {acceptingTerms ? "Po ruhet…" : "Pranoj kushtet"}
+          </button>
+          {termsError && <p className="form-error" role="alert">{termsError}</p>}
+        </section>}
         <form className="seller-profile-form" onSubmit={saveProfile} aria-busy={profileSubmitting}>
           <label htmlFor="seller-profile-image">Fotografia e profilit</label>
           <div className="seller-profile-image-edit">
@@ -374,6 +413,12 @@ export default function SellerPage() {
             <label>Emaili për porositë<input name="contactEmail" type="email" required maxLength={254} autoComplete="email" /></label>
             <label>Fotografia e profilit <span>(opsionale)</span><input name="profileImageUrl" type="url" inputMode="url" placeholder="https://..." /></label>
             <small className="seller-profile-help">Përdor një adresë publike HTTPS; fotografinë mund ta ndryshosh nga profili i dyqanit.</small>
+            <label className={payoutStyles.termsCheck}>
+              <input name="acceptTerms" type="checkbox" required />
+              <span>
+                Pranoj <Link href="/kushtet-per-shitesit" target="_blank">Kushtet për shitësit</Link>: komision {sellerTerms.commissionPercent}% i çdo shitjeje dhe pagesë e fitimeve pas {sellerTerms.payoutHoldDays} ditësh.
+              </span>
+            </label>
           </fieldset>
           {error && <p className="form-error" role="alert">{error}</p>}
           {submitting && <p className="seller-submit-status" role="status">Mos mbyll faqen derisa aplikimi të ruhet.</p>}

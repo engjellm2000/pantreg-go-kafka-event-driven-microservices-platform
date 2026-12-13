@@ -1,0 +1,103 @@
+.log {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+.filters {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+@media (width >= 56rem) {
+  .filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    align-items: end;
+  }
+}
+.field {
+  display: grid;
+  gap: 0.25rem;
+}
+.filterButtons {
+  display: flex;
+  gap: 0.5rem;
+}
+.skeleton {
+  height: 18rem;
+}
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.table th,
+.table td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  vertical-align: top;
+}
+.table thead th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-muted);
+  background: var(--color-canvas);
+  white-space: nowrap;
+}
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+/* The note column may break anywhere, so without a floor the table squeezes it until short words split. */
+.table thead th:last-child {
+  min-width: 8rem;
+}
+/* Date and time may stack, which leaves the narrow console room for the note. */
+.when {
+  color: var(--color-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+/* Breaks an email at its hyphen first, and mid-word only when nothing else fits. */
+.who {
+  display: block;
+  font-weight: 600;
+  color: var(--color-ink);
+  overflow-wrap: break-word;
+}
+.role {
+  display: block;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.targetType {
+  color: var(--color-muted);
+}
+.target {
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+a.target {
+  color: var(--color-brand-700);
+  font-weight: 600;
+}
+.note {
+  max-width: 24rem;
+  color: var(--color-ink-soft);
+  overflow-wrap: anywhere;
+}
+.more {
+  justify-self: center;
+}
+
+/* The shell's older global form rules add a bottom margin to form children. */
+.filters > * {
+  margin: 0;
+}

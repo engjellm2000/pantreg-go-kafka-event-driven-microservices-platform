@@ -19,9 +19,9 @@ func TestWelcomeCodeAndEmail(t *testing.T) {
 	if len(seen) < 45 {
 		t.Fatalf("codes repeat too often: %d distinct of 50", len(seen))
 	}
-	subject, body := welcomeEmail("MIRESEVINI-ABC234", time.Date(2027, 1, 2, 23, 30, 0, 0, time.UTC), "https://shopclass.al/")
+	subject, body := welcomeEmail("MIRESEVINI-ABC234", time.Date(2027, 1, 2, 23, 30, 0, 0, time.UTC), "https://pantreg.example/")
 	if !strings.Contains(subject, "5 €") || !strings.Contains(body, "MIRESEVINI-ABC234") ||
-		!strings.Contains(body, "30 €") || !strings.Contains(body, "03.01.2027") || !strings.HasSuffix(body, "https://shopclass.al/account#emailat") {
+		!strings.Contains(body, "30 €") || !strings.Contains(body, "03.01.2027") || !strings.HasSuffix(body, "https://pantreg.example/account#emailat") {
 		t.Fatalf("email = %q / %q (expiry shown in Kosovo time)", subject, body)
 	}
 }

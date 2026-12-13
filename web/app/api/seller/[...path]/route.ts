@@ -12,6 +12,10 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
     upstreamPath = "/v1/seller/directory";
   } else if (action === "profile" && request.method === "PUT") {
     upstreamPath = "/v1/seller/profile";
+  } else if (action === "terms" && request.method === "POST") {
+    upstreamPath = "/v1/seller/terms";
+  } else if (action === "payout-account" && (request.method === "GET" || request.method === "PUT")) {
+    upstreamPath = "/v1/seller/payout-account";
   } else if ((action === "applications" || action === "dashboard") &&
       (request.method === "GET" || request.method === "POST")) {
     upstreamPath = `/v1/seller/${action}`;

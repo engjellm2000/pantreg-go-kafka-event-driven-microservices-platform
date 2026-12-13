@@ -314,22 +314,21 @@ func consumePaymentLifecycle(ctx context.Context, a *app, brokers []string) {
 }
 
 func consumeSellerContacts(ctx context.Context, a *app, brokers []string) {
-	err := eventbus.Consume(ctx, brokers, "marketplace.sellers.v1", "notifications-sellers-v1", func(ctx context.Context, raw []byte) error {
-		var event contracts.Event[contracts.SellerData]
-		if err := json.Unmarshal(raw, &event); err != nil {
-			return err
-		}
-		if event.Type != contracts.SellerApproved || event.Data.SellerID == "" || event.Data.ContactEmail == "" {
-			return nil
-		}
-		_, err := a.db.Exec(ctx, `INSERT INTO seller_contacts(seller_id,store_name,contact_email) VALUES($1,$2,$3)
-			ON CONFLICT(seller_id) DO UPDATE SET store_name=EXCLUDED.store_name,contact_email=EXCLUDED.contact_email`,
-			event.Data.SellerID, event.Data.Name, event.Data.ContactEmail)
-		return err
-	})
+	err := eventbus.Consume(ctx, brokers, "marketplace.sellers.v1", "notifications-sellers-v1", a.handleSellerEvent)
 	if err != nil {
 		log.Printf("seller contact projection stopped: %v", err)
 	}
+}
+
+// fraudAlertEmail asks staff to review an order, with a link to the review
+// screen; the order's stock stays held only for a limited time.
+func fraudAlertEmail(data contracts.FraudAssessmentData, appURL string) (subject, body string) {
+	subject = "Porosi për shqyrtim mashtrimi " + shortOrder(data.OrderID)
+	body = "Porosia " + data.OrderID + " pret shqyrtim manual (rezultati " + fmt.Sprint(data.Score) +
+		", arsyet " + strings.Join(data.ReasonCodes, ", ") + ").\n\n" +
+		"Vendos te: " + strings.TrimRight(appURL, "/") + "/admin/fraud\n\n" +
+		"Stoku i porosisë mbahet i rezervuar vetëm për një kohë të kufizuar."
+	return subject, body
 }
 
 // consumeFraudAlerts tells operators (ADMIN_ALERT_EMAIL) that an order waits
@@ -348,12 +347,9 @@ func consumeFraudAlerts(ctx context.Context, a *app, brokers []string) {
 		if event.Type != contracts.FraudAssessmentCompleted || event.Data.Decision != "REVIEW" {
 			return nil
 		}
+		subject, body := fraudAlertEmail(event.Data, os.Getenv("APP_PUBLIC_URL"))
 		return a.withEvent(ctx, event.ID, func(tx pgx.Tx) error {
-			return enqueue(ctx, tx, "fraud-review:"+event.ID, recipient,
-				"Porosi për shqyrtim mashtrimi "+shortOrder(event.Data.OrderID),
-				"Porosia "+event.Data.OrderID+" pret shqyrtim manual (rezultati "+fmt.Sprint(event.Data.Score)+
-					", arsyet "+strings.Join(event.Data.ReasonCodes, ", ")+").\n\n"+
-					strings.TrimRight(os.Getenv("APP_PUBLIC_URL"), "/")+"/admin")
+			return enqueue(ctx, tx, "fraud-review:"+event.ID, recipient, subject, body)
 		})
 	})
 	if err != nil {

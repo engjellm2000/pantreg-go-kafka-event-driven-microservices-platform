@@ -40,16 +40,36 @@ type applicationRequest struct {
 	TaxNumber       string `json:"taxNumber"`
 	BusinessAddress string `json:"businessAddress"`
 	ContactEmail    string `json:"contactEmail"`
+	// TermsVersion is the seller terms version the applicant accepted.
+	TermsVersion string `json:"termsVersion"`
 }
 type seller struct {
-	ID              string `json:"id"`
-	LegalName       string `json:"legalName"`
-	StoreName       string `json:"storeName"`
-	Status          string `json:"status"`
-	ProfileImageURL string `json:"profileImageUrl,omitempty"`
-	TaxNumber       string `json:"taxNumber,omitempty"`
-	BusinessAddress string `json:"businessAddress,omitempty"`
-	ContactEmail    string `json:"contactEmail,omitempty"`
+	ID              string     `json:"id"`
+	LegalName       string     `json:"legalName"`
+	StoreName       string     `json:"storeName"`
+	Status          string     `json:"status"`
+	ProfileImageURL string     `json:"profileImageUrl,omitempty"`
+	TaxNumber       string     `json:"taxNumber,omitempty"`
+	BusinessAddress string     `json:"businessAddress,omitempty"`
+	ContactEmail    string     `json:"contactEmail,omitempty"`
+	TermsVersion    string     `json:"termsVersion,omitempty"`
+	TermsAcceptedAt *time.Time `json:"termsAcceptedAt,omitempty"`
+}
+
+// sellerIdentity is what /internal/seller/resolve answers: the approved shop
+// acting, and whether it accepted the seller terms (catalog refuses new
+// listings until it has).
+type sellerIdentity struct {
+	SellerID      string `json:"sellerId"`
+	SellerName    string `json:"sellerName"`
+	TermsAccepted bool   `json:"termsAccepted"`
+}
+
+// validTermsVersion: the version string the storefront sends with the
+// acceptance (business.json's sellerTermsVersion).
+func validTermsVersion(version string) bool {
+	version = strings.TrimSpace(version)
+	return version != "" && len(version) <= 32
 }
 
 // validBusinessDetails checks the seller-of-record fields (all required for
@@ -92,9 +112,14 @@ func main() {
 	m.HandleFunc("GET /v1/seller/dashboard", a.dashboard)
 	m.HandleFunc("GET /v1/seller/directory", a.directory)
 	m.HandleFunc("PUT /v1/seller/profile", a.updateProfile)
+	m.HandleFunc("POST /v1/seller/terms", a.acceptTerms)
+	m.HandleFunc("GET /v1/seller/payout-account", a.getPayoutAccount)
+	m.HandleFunc("PUT /v1/seller/payout-account", a.putPayoutAccount)
 	m.HandleFunc("GET /v1/admin/sellers", a.list)
+	m.HandleFunc("GET /v1/admin/sellers/{id}", a.adminSeller)
 	m.HandleFunc("POST /v1/admin/sellers/{id}/approve", a.approve)
 	m.HandleFunc("POST /v1/admin/sellers/{id}/suspend", a.suspend)
+	m.HandleFunc("POST /v1/admin/sellers/{id}/reinstate", a.reinstate)
 	m.HandleFunc("GET /internal/seller/resolve", a.resolve)
 	if err := httpx.Serve(ctx, httpx.NewServer(":8093", httpx.Correlation(principal.Protect(httpx.WithPoolAndOutboxMetrics(m, os.Getenv("METRICS_TOKEN"), db))))); err != nil {
 		log.Fatal(err)
@@ -115,9 +140,6 @@ func (a *app) health(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, 200, map[string]string{"status": "ok"})
 }
 func callerID(r *http.Request) string { return strings.TrimSpace(r.Header.Get("X-Customer-ID")) }
-func adminModerationAllowed(role string) bool {
-	return role == "ADMIN" || role == "SUPER_ADMIN"
-}
 func validProfileImageURL(raw string) bool {
 	if raw == "" {
 		return true
@@ -140,6 +162,10 @@ func (a *app) apply(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "legalName, storeName, taxNumber, businessAddress and a valid contactEmail are required; profileImageUrl must be a public HTTPS URL")
 		return
 	}
+	if !validTermsVersion(q.TermsVersion) {
+		httpx.Error(w, 400, "accept the seller terms")
+		return
+	}
 	tx, err := a.db.Begin(r.Context())
 	if err != nil {
 		httpx.Error(w, 503, "database unavailable")
@@ -160,9 +186,11 @@ func (a *app) apply(w http.ResponseWriter, r *http.Request) {
 		ID: ids.New(), LegalName: strings.TrimSpace(q.LegalName), StoreName: strings.TrimSpace(q.StoreName),
 		Status: "PENDING", ProfileImageURL: strings.TrimSpace(q.ProfileImageURL),
 		TaxNumber: strings.TrimSpace(q.TaxNumber), BusinessAddress: strings.TrimSpace(q.BusinessAddress),
-		ContactEmail: strings.TrimSpace(q.ContactEmail),
+		ContactEmail: strings.TrimSpace(q.ContactEmail), TermsVersion: strings.TrimSpace(q.TermsVersion),
 	}
-	if _, err = tx.Exec(r.Context(), "INSERT INTO sellers(id,legal_name,store_name,status,profile_image_url,tax_number,business_address,contact_email) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", s.ID, s.LegalName, s.StoreName, s.Status, s.ProfileImageURL, s.TaxNumber, s.BusinessAddress, s.ContactEmail); err != nil {
+	if err = tx.QueryRow(r.Context(), `INSERT INTO sellers(id,legal_name,store_name,status,profile_image_url,tax_number,business_address,contact_email,terms_version,terms_accepted_at)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()) RETURNING terms_accepted_at`, s.ID, s.LegalName, s.StoreName, s.Status, s.ProfileImageURL,
+		s.TaxNumber, s.BusinessAddress, s.ContactEmail, s.TermsVersion).Scan(&s.TermsAcceptedAt); err != nil {
 		httpx.Error(w, 500, "could not create seller application")
 		return
 	}
@@ -191,6 +219,30 @@ func (a *app) dashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, 200, s)
+}
+
+// acceptTerms records that the shop owner accepted a version of the seller
+// terms; shops approved before the terms existed accept them here once.
+func (a *app) acceptTerms(w http.ResponseWriter, r *http.Request) {
+	s, ok := a.ownerShop(w, r)
+	if !ok {
+		return
+	}
+	var request struct {
+		Version string `json:"version"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&request) != nil || !validTermsVersion(request.Version) {
+		httpx.Error(w, 400, "accept the seller terms")
+		return
+	}
+	version := strings.TrimSpace(request.Version)
+	var acceptedAt time.Time
+	if err := a.db.QueryRow(r.Context(), `UPDATE sellers SET terms_version=$2,terms_accepted_at=now() WHERE id=$1 RETURNING terms_accepted_at`,
+		s.ID, version).Scan(&acceptedAt); err != nil {
+		httpx.Error(w, 503, "could not record the terms acceptance")
+		return
+	}
+	httpx.JSON(w, 200, map[string]any{"termsVersion": version, "termsAcceptedAt": acceptedAt})
 }
 func (a *app) directory(w http.ResponseWriter, r *http.Request) {
 	rows, err := a.db.Query(r.Context(), "SELECT id,store_name,profile_image_url FROM sellers WHERE status='APPROVED' ORDER BY lower(store_name),id")
@@ -243,102 +295,20 @@ func (a *app) updateProfile(w http.ResponseWriter, r *http.Request) {
 	current.ProfileImageURL = request.ProfileImageURL
 	httpx.JSON(w, 200, current)
 }
-func (a *app) list(w http.ResponseWriter, r *http.Request) {
-	if !adminModerationAllowed(r.Header.Get("X-Principal-Role")) {
-		httpx.Error(w, 403, "administrator role required")
-		return
-	}
-	rows, err := a.db.Query(r.Context(), "SELECT id,legal_name,store_name,status FROM sellers ORDER BY created_at DESC")
-	if err != nil {
-		httpx.Error(w, 503, "database unavailable")
-		return
-	}
-	defer rows.Close()
-	sellers := []seller{}
-	for rows.Next() {
-		var s seller
-		if err := rows.Scan(&s.ID, &s.LegalName, &s.StoreName, &s.Status); err != nil {
-			httpx.Error(w, 500, "could not decode seller")
-			return
-		}
-		sellers = append(sellers, s)
-	}
-	if err := rows.Err(); err != nil {
-		httpx.Error(w, 503, "could not read seller applications")
-		return
-	}
-	httpx.JSON(w, 200, sellers)
-}
-func (a *app) approve(w http.ResponseWriter, r *http.Request) {
-	if !adminModerationAllowed(r.Header.Get("X-Principal-Role")) {
-		httpx.Error(w, 403, "administrator role required")
-		return
-	}
-	id := r.PathValue("id")
-	tx, err := a.db.Begin(r.Context())
-	if err != nil {
-		httpx.Error(w, 503, "database unavailable")
-		return
-	}
-	defer rollbackSellerTransaction(tx)
-	var s seller
-	err = tx.QueryRow(r.Context(), "UPDATE sellers SET status='APPROVED',approved_at=now(),approved_by=$2 WHERE id=$1 AND status='PENDING' RETURNING id,legal_name,store_name,status,tax_number,business_address,contact_email", id, callerID(r)).Scan(&s.ID, &s.LegalName, &s.StoreName, &s.Status, &s.TaxNumber, &s.BusinessAddress, &s.ContactEmail)
-	if err != nil {
-		httpx.Error(w, 404, "pending seller not found")
-		return
-	}
-	if err = queue(r.Context(), tx, contracts.SellerApproved, s, id, r.Header.Get("X-Correlation-ID")); err != nil {
-		httpx.Error(w, 500, "could not queue seller event")
-		return
-	}
-	if err = tx.Commit(r.Context()); err != nil {
-		httpx.Error(w, 500, "could not approve seller")
-		return
-	}
-	httpx.JSON(w, 200, s)
-}
-func (a *app) suspend(w http.ResponseWriter, r *http.Request) {
-	if !adminModerationAllowed(r.Header.Get("X-Principal-Role")) {
-		httpx.Error(w, 403, "administrator role required")
-		return
-	}
-	id := r.PathValue("id")
-	tx, err := a.db.Begin(r.Context())
-	if err != nil {
-		httpx.Error(w, 503, "database unavailable")
-		return
-	}
-	defer rollbackSellerTransaction(tx)
-	var s seller
-	err = tx.QueryRow(r.Context(), "UPDATE sellers SET status='SUSPENDED' WHERE id=$1 AND status='APPROVED' RETURNING id,legal_name,store_name,status", id).Scan(&s.ID, &s.LegalName, &s.StoreName, &s.Status)
-	if err != nil {
-		httpx.Error(w, 404, "approved seller not found")
-		return
-	}
-	if err = queue(r.Context(), tx, contracts.SellerSuspended, s, id, r.Header.Get("X-Correlation-ID")); err != nil {
-		httpx.Error(w, 500, "could not queue seller event")
-		return
-	}
-	if err = tx.Commit(r.Context()); err != nil {
-		httpx.Error(w, 500, "could not suspend seller")
-		return
-	}
-	httpx.JSON(w, 200, s)
-}
 func (a *app) resolve(w http.ResponseWriter, r *http.Request) {
 	if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Gateway-Auth")), []byte(a.internalSecret)) != 1 {
 		httpx.Error(w, 403, "gateway authorization required")
 		return
 	}
 	if sellerID := strings.TrimSpace(r.Header.Get("X-Seller-ID")); sellerID != "" {
-		var s seller
-		err := a.db.QueryRow(r.Context(), "SELECT id,legal_name,store_name,status FROM sellers WHERE id=$1 AND status='APPROVED'", sellerID).
-			Scan(&s.ID, &s.LegalName, &s.StoreName, &s.Status)
+		var identity sellerIdentity
+		err := a.db.QueryRow(r.Context(), "SELECT id,store_name,terms_accepted_at IS NOT NULL FROM sellers WHERE id=$1 AND status='APPROVED'", sellerID).
+			Scan(&identity.SellerID, &identity.SellerName, &identity.TermsAccepted)
 		if err != nil {
 			httpx.Error(w, 403, "approved seller account required")
 			return
 		}
-		httpx.JSON(w, 200, map[string]string{"sellerId": s.ID, "sellerName": s.StoreName})
+		httpx.JSON(w, 200, identity)
 		return
 	}
 	s, err := a.sellerForUser(r.Context(), r.Header.Get("X-User-ID"))
@@ -350,14 +320,16 @@ func (a *app) resolve(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "could not resolve seller account")
 		return
 	}
-	httpx.JSON(w, 200, map[string]string{"sellerId": s.ID, "sellerName": s.StoreName})
+	httpx.JSON(w, 200, sellerIdentity{SellerID: s.ID, SellerName: s.StoreName, TermsAccepted: s.TermsAcceptedAt != nil})
 }
 func (a *app) sellerForUser(ctx context.Context, userID string) (seller, error) {
 	var s seller
 	if userID == "" {
 		return s, pgx.ErrNoRows
 	}
-	err := a.db.QueryRow(ctx, "SELECT s.id,s.legal_name,s.store_name,s.status,s.profile_image_url FROM sellers s JOIN seller_users su ON su.seller_id=s.id WHERE su.user_id=$1", userID).Scan(&s.ID, &s.LegalName, &s.StoreName, &s.Status, &s.ProfileImageURL)
+	err := a.db.QueryRow(ctx, `SELECT s.id,s.legal_name,s.store_name,s.status,s.profile_image_url,COALESCE(s.terms_version,''),s.terms_accepted_at
+		FROM sellers s JOIN seller_users su ON su.seller_id=s.id WHERE su.user_id=$1`, userID).
+		Scan(&s.ID, &s.LegalName, &s.StoreName, &s.Status, &s.ProfileImageURL, &s.TermsVersion, &s.TermsAcceptedAt)
 	return s, err
 }
 func rollbackSellerTransaction(tx pgx.Tx) {

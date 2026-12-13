@@ -307,17 +307,17 @@ export default function LandingEditor() {
   }
 
   if (loading) {
-    return <main className="auth-page"><section className="landing-editor-shell"><p role="status">Po ngarkojmë redaktorin…</p></section></main>;
+    return <div className="auth-page"><section className="landing-editor-shell"><p role="status">Po ngarkojmë redaktorin…</p></section></div>;
   }
   if (loadError) {
-    return <main className="auth-page"><section className="landing-editor-shell">
+    return <div className="auth-page"><section className="landing-editor-shell">
       <p className="form-error" role="alert">{loadError}</p>
       <Link className="outline-button" href="/admin">Kthehu te administrimi</Link>
-    </section></main>;
+    </section></div>;
   }
 
   return (
-    <main className="auth-page">
+    <div className="auth-page">
       <section className="landing-editor-shell">
         <header className="landing-editor-header">
           <div>
@@ -498,6 +498,6 @@ export default function LandingEditor() {
         </fieldset>
         <p className="landing-editor-footnote">Produktet merren nga katalogu aktiv. Ndryshimi i emrit, çmimit ose stokut bëhet te listimi i produktit, jo këtu.</p>
       </section>
-    </main>
+    </div>
   );
 }

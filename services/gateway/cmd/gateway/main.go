@@ -143,50 +143,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	routeSpecs := []gatewayRouteSpec{
-		{"/v1/products", "http://catalog:8081"},
-		{"/v1/homepage", "http://catalog:8081"},
-		{"/v1/orders", "http://orders:8083"},
-		{"/v1/order-tracking", "http://orders:8083"},
-		{"/v1/stock", "http://inventory:8082"},
-		{"/v1/stock-alerts", "http://inventory:8082"},
-		{"/v1/provider-webhooks", "http://payments:8084"},
-		{"/v1/payments", "http://payments:8084"},
-		{"/v1/checkouts", "http://checkout:8085"},
-		{"/v1/order-workflows", "http://order-processing:8086"},
-		{"/v1/analytics", "http://analytics:8087"},
-		{"/v1/carts", "http://cart:8088"},
-		{"/v1/wishlists", "http://cart:8088"},
-		{"/v1/quotes", "http://pricing:8089"},
-		{"/v1/auth", "http://identity:8090"},
-		{"/v1/seller/products", "http://catalog:8081"},
-		{"/v1/seller/media", "http://catalog:8081"},
-		{"/v1/media", "http://catalog:8081"},
-		{"/v1/seller/shipments", "http://fulfilment:8094"},
-		{"/v1/seller/earnings", "http://settlements:8098"},
-		{"/v1/seller/analytics", "http://analytics:8087"},
-		{"/v1/admin/shipments", "http://fulfilment:8094"},
-		{"/v1/admin/coupons", "http://pricing:8089"},
-		{"/v1/coupons", "http://pricing:8089"},
-		{"/v1/admin/users", "http://identity:8090"},
-		{"/v1/seller", "http://sellers:8093"},
-		{"/v1/admin/sellers", "http://sellers:8093"},
-		{"/v1/admin/products", "http://catalog:8081"},
-		{"/v1/admin/homepage", "http://catalog:8081"},
-		{"/v1/admin/payments", "http://payments:8084"},
-		{"/v1/admin/fraud", "http://fraud:8099"},
-		{"/v1/admin/returns", "http://fulfilment:8094"},
-		{"/v1/returns", "http://fulfilment:8094"},
-		{"/v1/return-links", "http://fulfilment:8094"},
-		{"/v1/invoices", "http://invoicing:8092"},
-		{"/v1/invoice-documents", "http://invoicing:8092"},
-		{"/v1/fulfilments", "http://fulfilment:8094"},
-		{"/v1/search", "http://search:8095"},
-		{"/v1/reviews", "http://reviews:8096"},
-		{"/v1/admin/reviews", "http://reviews:8096"},
-		{"/v1/commissions", "http://commissions:8097"},
-		{"/v1/settlements", "http://settlements:8098"},
-	}
+	routeSpecs := routeTable()
 	transport := &http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
 		DialContext:           (&net.Dialer{Timeout: 2 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
@@ -340,7 +297,7 @@ func main() {
 			}
 		}
 		for _, route := range routes {
-			if r.URL.Path == route.prefix || strings.HasPrefix(r.URL.Path, route.prefix+"/") {
+			if routeMatches(route.prefix, r.URL.Path) {
 				httpx.SetMetricRoute(r, route.prefix)
 				route.proxy.ServeHTTP(w, r)
 				return
@@ -632,8 +589,9 @@ type introspectedPrincipal struct {
 
 // emailRoutes are the only routes that receive the customer's verified email:
 // each sends that customer emails they asked for (stock alerts, price drops on
-// saved products, the reminder for a saved cart).
-var emailRoutes = []string{"/v1/stock-alerts", "/v1/wishlists", "/v1/carts/saved"}
+// saved products, the reminder for a saved cart). Admin routes receive the
+// staff member's email for the activity log.
+var emailRoutes = []string{"/v1/stock-alerts", "/v1/wishlists", "/v1/carts/saved", "/v1/admin"}
 
 func setVerifiedCustomerEmail(r *http.Request, email string) {
 	r.Header.Del("X-Customer-Email")
@@ -641,7 +599,7 @@ func setVerifiedCustomerEmail(r *http.Request, email string) {
 		return
 	}
 	for _, route := range emailRoutes {
-		if r.URL.Path == route || strings.HasPrefix(r.URL.Path, route+"/") {
+		if routeMatches(route, r.URL.Path) {
 			r.Header.Set("X-Customer-Email", email)
 			return
 		}
@@ -685,4 +643,70 @@ func loginAccountKey(body []byte) string {
 	}
 	sum := sha256.Sum256([]byte("shopclass:login:" + email))
 	return hex.EncodeToString(sum[:16])
+}
+
+// routeTable maps path prefixes to upstream services; the first match wins.
+func routeTable() []gatewayRouteSpec {
+	return []gatewayRouteSpec{
+		{"/v1/products", "http://catalog:8081"},
+		{"/v1/homepage", "http://catalog:8081"},
+		{"/v1/orders", "http://orders:8083"},
+		{"/v1/order-tracking", "http://orders:8083"},
+		{"/v1/stock", "http://inventory:8082"},
+		{"/v1/stock-alerts", "http://inventory:8082"},
+		{"/v1/provider-webhooks", "http://payments:8084"},
+		{"/v1/payments", "http://payments:8084"},
+		{"/v1/checkouts", "http://checkout:8085"},
+		{"/v1/order-workflows", "http://order-processing:8086"},
+		{"/v1/analytics", "http://analytics:8087"},
+		{"/v1/carts", "http://cart:8088"},
+		{"/v1/wishlists", "http://cart:8088"},
+		{"/v1/quotes", "http://pricing:8089"},
+		{"/v1/auth", "http://identity:8090"},
+		{"/v1/seller/products", "http://catalog:8081"},
+		{"/v1/seller/media", "http://catalog:8081"},
+		{"/v1/media", "http://catalog:8081"},
+		{"/v1/seller/shipments", "http://fulfilment:8094"},
+		{"/v1/seller/earnings", "http://settlements:8098"},
+		{"/v1/seller/analytics", "http://analytics:8087"},
+		{"/v1/admin/shipments", "http://fulfilment:8094"},
+		{"/v1/admin/coupons", "http://pricing:8089"},
+		{"/v1/coupons", "http://pricing:8089"},
+		{"/v1/admin/users", "http://identity:8090"},
+		{"/v1/seller", "http://sellers:8093"},
+		{"/v1/admin/sellers", "http://sellers:8093"},
+		{"/v1/admin/products", "http://catalog:8081"},
+		{"/v1/admin/homepage", "http://catalog:8081"},
+		{"/v1/admin/payments", "http://payments:8084"},
+		{"/v1/admin/fraud", "http://fraud:8099"},
+		{"/v1/admin/orders", "http://orders:8083"},
+		{"/v1/admin/payouts", "http://settlements:8098"},
+		{"/v1/admin/audit", "http://analytics:8087"},
+		{"/v1/admin/returns", "http://fulfilment:8094"},
+		{"/v1/returns", "http://fulfilment:8094"},
+		{"/v1/return-links", "http://fulfilment:8094"},
+		{"/v1/invoices", "http://invoicing:8092"},
+		{"/v1/invoice-documents", "http://invoicing:8092"},
+		{"/v1/fulfilments", "http://fulfilment:8094"},
+		{"/v1/search", "http://search:8095"},
+		{"/v1/reviews", "http://reviews:8096"},
+		{"/v1/admin/reviews", "http://reviews:8096"},
+		{"/v1/commissions", "http://commissions:8097"},
+		{"/v1/settlements", "http://settlements:8098"},
+	}
+}
+
+// routeMatches reports whether path falls under prefix.
+func routeMatches(prefix, path string) bool {
+	return path == prefix || strings.HasPrefix(path, prefix+"/")
+}
+
+// targetFor returns the upstream that serves path, or "" when none does.
+func targetFor(specs []gatewayRouteSpec, path string) string {
+	for _, spec := range specs {
+		if routeMatches(spec.prefix, path) {
+			return spec.target
+		}
+	}
+	return ""
 }

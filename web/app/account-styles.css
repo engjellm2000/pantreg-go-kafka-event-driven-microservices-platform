@@ -541,4 +541,28 @@
     font-size: 12.5px;
     color: var(--color-muted);
   }
+  .return-refund-account {
+    display: grid;
+    gap: 0.5rem;
+    min-width: 0;
+    margin-inline: 0;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
+    background-color: var(--color-canvas);
+    padding: 0.75rem;
+  }
+  .return-refund-account legend {
+    padding: 0 0.25rem;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--color-ink);
+  }
+  .return-refund-account p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--color-ink-soft);
+  }
+  .return-refund-account label {
+    margin-top: 0.25rem;
+  }
 }

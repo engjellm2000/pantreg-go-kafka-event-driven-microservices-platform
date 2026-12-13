@@ -33,31 +33,25 @@ func TestEvaluateRisk(t *testing.T) {
 	}
 }
 
-func TestRequireAdmin(t *testing.T) {
-	tests := []struct {
-		role       string
-		wantStatus int
-		wantAccess bool
-	}{
-		{role: "ADMIN", wantAccess: true},
-		{role: "SUPER_ADMIN", wantAccess: true},
-		{role: "CUSTOMER", wantStatus: http.StatusForbidden},
-		{role: "", wantStatus: http.StatusUnauthorized},
-	}
-	for _, test := range tests {
-		t.Run(test.role, func(t *testing.T) {
+// Fraud cases are for administrators: every other role is refused before
+// the database is touched.
+func TestFraudEndpointsRequirePermission(t *testing.T) {
+	a := &app{}
+	for _, role := range []string{"SUPPORT_AGENT", "FINANCE_AGENT", "WAREHOUSE_AGENT", "CUSTOMER", ""} {
+		for name, handler := range map[string]http.HandlerFunc{"list": a.listCases, "resolve": a.resolveCase} {
 			request := httptest.NewRequest(http.MethodGet, "/v1/admin/fraud/cases", nil)
-			if test.role != "" {
-				request.Header.Set("X-Principal-Role", test.role)
+			if role != "" {
+				request.Header.Set("X-Principal-Role", role)
 			}
 			response := httptest.NewRecorder()
-			got := requireAdmin(response, request)
-			if got != test.wantAccess {
-				t.Fatalf("requireAdmin() = %v; want %v", got, test.wantAccess)
+			handler(response, request)
+			want := http.StatusForbidden
+			if role == "" {
+				want = http.StatusUnauthorized // nobody signed in
 			}
-			if !test.wantAccess && response.Code != test.wantStatus {
-				t.Fatalf("requireAdmin() status = %d; want %d", response.Code, test.wantStatus)
+			if response.Code != want {
+				t.Fatalf("%q %s: status %d; want %d", role, name, response.Code, want)
 			}
-		})
+		}
 	}
 }

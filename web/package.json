@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "node --test app/api/seller/listing-id.test.mts app/api/correlation.test.mts app/api/request-limits.test.mts app/category-tree.test.mts app/format-price.test.mts app/coupon-messages.test.mts app/return-requests.test.mts app/delivery-estimate.test.mts app/product-structured-data.test.mts app/product-images.test.mts app/api/seller/media/process-photo.test.mts lib/cn.test.mts security-headers.test.mts",
+    "test": "node --test app/business.test.mts app/legal/pages.test.mts app/cross-site.test.mts app/iban.test.mts app/admin/staff.test.mts app/admin/labels.test.mts app/admin/money.test.mts app/seller/shipment-lines.test.mts app/api/admin/admin-routes.test.mts app/api/seller/listing-id.test.mts app/api/correlation.test.mts app/api/request-limits.test.mts app/category-tree.test.mts app/format-price.test.mts app/coupon-messages.test.mts app/return-requests.test.mts app/delivery-estimate.test.mts app/product-structured-data.test.mts app/product-images.test.mts app/api/seller/media/process-photo.test.mts lib/cn.test.mts security-headers.test.mts",
     "test:e2e": "node scripts/e2e-storefront.mjs",
     "screenshots": "node scripts/ui-screenshots.mjs"
   },

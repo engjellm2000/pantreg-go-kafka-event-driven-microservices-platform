@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { categoryHref, flattenCategoryTree } from "./category-tree";
+import { legalPages } from "./legal/legal-pages";
 import { getMerchantDirectory } from "./merchant-directory";
 import { publicBaseUrl } from "./site-url";
 
@@ -32,6 +33,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.5,
     },
   ];
+
+  for (const { href } of legalPages) {
+    entries.push({ url: `${baseUrl}${href}`, changeFrequency: "monthly", priority: 0.3 });
+  }
 
   for (const { path, depth } of flattenCategoryTree()) {
     entries.push({

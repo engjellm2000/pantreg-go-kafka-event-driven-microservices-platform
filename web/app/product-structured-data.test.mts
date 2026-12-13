@@ -9,20 +9,20 @@ const product = {
 };
 
 test("product data carries price, availability, seller and absolute images", () => {
-  const data = productStructuredData(product, { baseUrl: "https://shopclass.al", availability: "in_stock" });
+  const data = productStructuredData(product, { baseUrl: "https://pantreg.example", availability: "in_stock" });
   assert.equal(data.offers.price, "329.00");
   assert.equal(data.offers.priceCurrency, "EUR");
   assert.equal(data.offers.availability, "https://schema.org/InStock");
-  assert.equal(data.url, "https://shopclass.al/products/tv-55");
+  assert.equal(data.url, "https://pantreg.example/products/tv-55");
   assert.deepEqual(data.image, ["https://cdn.example/tv.webp"]);
   assert.equal("aggregateRating" in data, false);
 });
 
 test("unknown stock and empty ratings are left out, real ratings included", () => {
-  const unknown = productStructuredData(product, { baseUrl: "https://shopclass.al", availability: "unknown", rating: { average: 0, count: 0 } });
+  const unknown = productStructuredData(product, { baseUrl: "https://pantreg.example", availability: "unknown", rating: { average: 0, count: 0 } });
   assert.equal("availability" in unknown.offers, false);
   assert.equal("aggregateRating" in unknown, false);
-  const rated = productStructuredData(product, { baseUrl: "https://shopclass.al", availability: "out_of_stock", rating: { average: 4.25, count: 8 } });
+  const rated = productStructuredData(product, { baseUrl: "https://pantreg.example", availability: "out_of_stock", rating: { average: 4.25, count: 8 } });
   assert.equal(rated.offers.availability, "https://schema.org/OutOfStock");
   assert.deepEqual(rated.aggregateRating, { "@type": "AggregateRating", ratingValue: "4.3", reviewCount: 8, bestRating: "5", worstRating: "1" });
 });

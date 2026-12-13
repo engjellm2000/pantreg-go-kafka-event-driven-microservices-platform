@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopclass/commerce/contracts"
+	"github.com/shopclass/commerce/platform/audit"
 	"github.com/shopclass/commerce/platform/dbx"
 	"github.com/shopclass/commerce/platform/eventbus"
 	"github.com/shopclass/commerce/platform/httpx"
@@ -28,6 +29,7 @@ import (
 	"github.com/shopclass/commerce/platform/migrate"
 	"github.com/shopclass/commerce/platform/principal"
 	"github.com/shopclass/commerce/platform/s3"
+	"github.com/shopclass/commerce/platform/staff"
 )
 
 //go:embed migrations/*.sql
@@ -253,7 +255,7 @@ func (c *catalog) publishedHomepage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *catalog) adminHomepage(w http.ResponseWriter, r *http.Request) {
-	if !requireAdmin(w, r) {
+	if !staff.Require(w, r, staff.CatalogModerate) {
 		return
 	}
 	var draftJSON, publishedJSON []byte
@@ -284,7 +286,7 @@ func (c *catalog) adminHomepage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *catalog) saveHomepageDraft(w http.ResponseWriter, r *http.Request) {
-	if !requireAdmin(w, r) {
+	if !staff.Require(w, r, staff.CatalogModerate) {
 		return
 	}
 	config, ok := decodeHomepageRequest(w, r)
@@ -307,12 +309,18 @@ func (c *catalog) saveHomepageDraft(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *catalog) publishHomepageDraft(w http.ResponseWriter, r *http.Request) {
-	if !requireAdmin(w, r) {
+	if !staff.Require(w, r, staff.CatalogModerate) {
 		return
 	}
+	tx, err := c.db.Begin(r.Context())
+	if err != nil {
+		httpx.Error(w, 503, "could not publish homepage")
+		return
+	}
+	defer tx.Rollback(r.Context())
 	var content []byte
 	var publishedAt time.Time
-	err := c.db.QueryRow(r.Context(), `UPDATE homepage_content
+	err = tx.QueryRow(r.Context(), `UPDATE homepage_content
 		SET published_config=draft_config,published_at=now()
 		WHERE id=1 AND draft_config IS NOT NULL
 		RETURNING published_config,published_at`).Scan(&content, &publishedAt)
@@ -327,6 +335,14 @@ func (c *catalog) publishHomepageDraft(w http.ResponseWriter, r *http.Request) {
 	var config homepageConfiguration
 	if err := json.Unmarshal(content, &config); err != nil {
 		httpx.Error(w, 500, "homepage draft is invalid")
+		return
+	}
+	if err := audit.Record(r.Context(), tx, r, "catalog", "homepage.publish", "homepage", "homepage", ""); err != nil {
+		httpx.Error(w, 503, "could not record the activity log")
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		httpx.Error(w, 503, "could not publish homepage")
 		return
 	}
 	httpx.JSON(w, 200, map[string]any{"published": config, "publishedAt": publishedAt})
@@ -809,6 +825,9 @@ func nonNilStrings(values []string) []string {
 type sellerIdentity struct {
 	ID   string `json:"sellerId"`
 	Name string `json:"sellerName"`
+	// TermsAccepted: the shop accepted the seller terms; until it has, it
+	// cannot send listings to review.
+	TermsAccepted bool `json:"termsAccepted"`
 }
 
 func listingEditPolicy(ownerID, requesterID, status string) (string, bool) {
@@ -920,6 +939,10 @@ func (c *catalog) submitListing(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 403, err.Error())
 		return
 	}
+	if !seller.TermsAccepted {
+		httpx.Error(w, 409, "accept the seller terms before submitting listings")
+		return
+	}
 	tag, err := c.db.Exec(r.Context(), `UPDATE products SET listing_status='PENDING_REVIEW',updated_at=now()
 		WHERE id=$1 AND seller_owner_id=$2 AND listing_status IN ('DRAFT','REJECTED')`,
 		r.PathValue("id"), seller.ID)
@@ -997,7 +1020,7 @@ func (c *catalog) sellerStock(w http.ResponseWriter, r *http.Request) {
 var internalHTTPClient = &http.Client{Timeout: 3 * time.Second}
 
 func (c *catalog) pendingListings(w http.ResponseWriter, r *http.Request) {
-	if !requireAdmin(w, r) {
+	if !staff.Require(w, r, staff.CatalogModerate) {
 		return
 	}
 	rows, err := c.db.Query(r.Context(), `SELECT id,sku,name,brand_name,description,details,source_url,price_minor,compare_at_price_minor,currency,merchant_id,merchant_name,merchant_type,category,image_urls,image_alts,estimated_delivery_min_business_days,estimated_delivery_max_business_days,published,listing_status
@@ -1094,15 +1117,6 @@ func (c *catalog) edit(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, 200, p)
 }
 
-func requireAdmin(w http.ResponseWriter, r *http.Request) bool {
-	role := r.Header.Get("X-Principal-Role")
-	if role != "ADMIN" && role != "SUPER_ADMIN" {
-		httpx.Error(w, 403, "administrator role required")
-		return false
-	}
-	return true
-}
-
 func moderationSourceStatus(target string) (string, bool) {
 	switch target {
 	case "REJECTED":
@@ -1132,7 +1146,7 @@ func queueUnpublished(ctx context.Context, tx pgx.Tx, productID, correlationID, 
 }
 
 func (c *catalog) approveListing(w http.ResponseWriter, r *http.Request) {
-	if !requireAdmin(w, r) {
+	if !staff.Require(w, r, staff.CatalogModerate) {
 		return
 	}
 	var sellerID string
@@ -1161,13 +1175,35 @@ func (c *catalog) approveListing(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 404, "pending listing not found")
 		return
 	}
-	var taxCategory string
-	if err := tx.QueryRow(r.Context(), `SELECT tax_category FROM products WHERE id=$1`, p.ID).Scan(&taxCategory); err != nil {
-		httpx.Error(w, 500, "could not read listing tax category")
+	if err := queuePublished(r.Context(), tx, p.ID, httpx.CorrelationID(r), ""); err != nil {
+		httpx.Error(w, 500, "could not queue approved listing")
 		return
 	}
-	event := contracts.NewEvent(r.Context(), contracts.ProductPublished, "catalog", "product", p.ID,
-		httpx.CorrelationID(r), "", contracts.ProductPublishedData{
+	if err := audit.Record(r.Context(), tx, r, "catalog", "listing.approve", "product", p.ID, ""); err != nil {
+		httpx.Error(w, 503, "could not record the activity log")
+		return
+	}
+	if err = tx.Commit(r.Context()); err != nil {
+		httpx.Error(w, 500, "could not approve listing")
+		return
+	}
+	httpx.JSON(w, 200, p)
+}
+
+// queuePublished announces a listing as it now stands (ProductPublished), so
+// search, pricing and the storefront show it.
+func queuePublished(ctx context.Context, tx pgx.Tx, productID, correlationID, causationID string) error {
+	var p product
+	var taxCategory string
+	if err := tx.QueryRow(ctx, `SELECT id,sku,name,brand_name,description,details,source_url,price_minor,compare_at_price_minor,currency,
+		merchant_id,merchant_name,merchant_type,category,image_urls,estimated_delivery_min_business_days,estimated_delivery_max_business_days,tax_category
+		FROM products WHERE id=$1`, productID).Scan(&p.ID, &p.SKU, &p.Name, &p.BrandName, &p.Description, &p.Details, &p.SourceURL,
+		&p.PriceMinor, &p.CompareAtPriceMinor, &p.Currency, &p.MerchantID, &p.MerchantName, &p.MerchantType, &p.Category, &p.ImageURLs,
+		&p.EstimatedDeliveryMinBusinessDays, &p.EstimatedDeliveryMaxBusinessDays, &taxCategory); err != nil {
+		return err
+	}
+	event := contracts.NewEvent(ctx, contracts.ProductPublished, "catalog", "product", p.ID, correlationID, causationID,
+		contracts.ProductPublishedData{
 			ProductID: p.ID, SKU: p.SKU, Name: p.Name, BrandName: p.BrandName, Description: p.Description,
 			Details: p.Details, SourceURL: p.SourceURL, Category: p.Category, ImageURLs: p.ImageURLs, PriceMinor: p.PriceMinor,
 			CompareAtPriceMinor:              p.CompareAtPriceMinor,
@@ -1176,17 +1212,13 @@ func (c *catalog) approveListing(w http.ResponseWriter, r *http.Request) {
 			Currency:                         p.Currency, MerchantID: p.MerchantID, MerchantName: p.MerchantName,
 			MerchantType: p.MerchantType, TaxCategory: taxCategory,
 		}, time.Now().UTC())
-	payload, _ := json.Marshal(event)
-	if _, err = tx.Exec(r.Context(), `INSERT INTO outbox(id,topic,event_key,payload,occurred_at)
-		VALUES($1,$2,$3,$4,$5)`, event.ID, "commerce.catalog.v1", event.Key, payload, event.OccurredAt); err != nil {
-		httpx.Error(w, 500, "could not queue approved listing")
-		return
+	payload, err := json.Marshal(event)
+	if err != nil {
+		return err
 	}
-	if err = tx.Commit(r.Context()); err != nil {
-		httpx.Error(w, 500, "could not approve listing")
-		return
-	}
-	httpx.JSON(w, 200, p)
+	_, err = tx.Exec(ctx, `INSERT INTO outbox(id,topic,event_key,payload,occurred_at) VALUES($1,$2,$3,$4,$5)`,
+		event.ID, "commerce.catalog.v1", event.Key, payload, event.OccurredAt)
+	return err
 }
 
 func (c *catalog) requireApprovedSeller(r *http.Request, sellerID string) error {
@@ -1222,7 +1254,7 @@ func (c *catalog) suspendListing(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *catalog) moderate(w http.ResponseWriter, r *http.Request, status string) {
-	if !requireAdmin(w, r) {
+	if !staff.Require(w, r, staff.CatalogModerate) {
 		return
 	}
 	requiredStatus, allowedTarget := moderationSourceStatus(status)
@@ -1236,7 +1268,7 @@ func (c *catalog) moderate(w http.ResponseWriter, r *http.Request, status string
 		return
 	}
 	defer tx.Rollback(r.Context())
-	tag, err := tx.Exec(r.Context(), `UPDATE products SET published=false,listing_status=$2,updated_at=now()
+	tag, err := tx.Exec(r.Context(), `UPDATE products SET published=false,listing_status=$2,suspended_from_status=NULL,updated_at=now()
 		WHERE id=$1 AND listing_status=$3`, r.PathValue("id"), status, requiredStatus)
 	if err != nil {
 		httpx.Error(w, 500, "could not moderate listing")
@@ -1250,6 +1282,14 @@ func (c *catalog) moderate(w http.ResponseWriter, r *http.Request, status string
 		httpx.Error(w, 500, "could not queue listing removal")
 		return
 	}
+	action := "listing.reject"
+	if status == "SUSPENDED" {
+		action = "listing.suspend"
+	}
+	if err := audit.Record(r.Context(), tx, r, "catalog", action, "product", r.PathValue("id"), ""); err != nil {
+		httpx.Error(w, 503, "could not record the activity log")
+		return
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, 500, "could not commit moderation")
 		return
@@ -1259,69 +1299,113 @@ func (c *catalog) moderate(w http.ResponseWriter, r *http.Request, status string
 
 func consumeSellerEvents(ctx context.Context, c *catalog, brokers string) {
 	err := eventbus.Consume(ctx, strings.Split(brokers, ","), "marketplace.sellers.v1",
-		"catalog-seller-moderation-v1", func(ctx context.Context, raw []byte) error {
-			var event contracts.Event[json.RawMessage]
-			if json.Unmarshal(raw, &event) != nil {
-				return nil
-			}
-			if event.Type != contracts.SellerSuspended {
-				return nil
-			}
-			var sellerEvent contracts.Event[contracts.SellerData]
-			if json.Unmarshal(raw, &sellerEvent) != nil {
-				return nil
-			}
-			tx, err := c.db.Begin(ctx)
-			if err != nil {
-				return err
-			}
-			defer tx.Rollback(ctx)
-			tag, err := tx.Exec(ctx, `INSERT INTO processed_events(event_id) VALUES($1) ON CONFLICT DO NOTHING`, sellerEvent.ID)
-			if err != nil {
-				return err
-			}
-			if tag.RowsAffected() == 0 {
-				return tx.Commit(ctx)
-			}
-			rows, err := tx.Query(ctx, `SELECT id,published FROM products WHERE merchant_id=$1
-				AND listing_status IN ('PUBLISHED','PENDING_REVIEW','REJECTED','DRAFT') FOR UPDATE`,
-				sellerEvent.Data.SellerID)
-			if err != nil {
-				return err
-			}
-			type ownedListing struct {
-				id        string
-				published bool
-			}
-			listings := []ownedListing{}
-			for rows.Next() {
-				var listing ownedListing
-				if err := rows.Scan(&listing.id, &listing.published); err != nil {
-					rows.Close()
-					return err
-				}
-				listings = append(listings, listing)
-			}
-			if err := rows.Err(); err != nil {
-				rows.Close()
-				return err
-			}
-			rows.Close()
-			for _, listing := range listings {
-				if _, err := tx.Exec(ctx, `UPDATE products SET published=false,listing_status='SUSPENDED',updated_at=now() WHERE id=$1`, listing.id); err != nil {
-					return err
-				}
-				if listing.published {
-					if err := queueUnpublished(ctx, tx, listing.id, sellerEvent.CorrelationID, sellerEvent.ID); err != nil {
-						return err
-					}
-				}
-			}
-			return tx.Commit(ctx)
-		})
+		"catalog-seller-moderation-v1", c.handleSellerEvent)
 	if err != nil {
 		slog.Error("catalog seller moderation consumer stopped", "error", err)
 	}
+}
+
+// handleSellerEvent takes a suspended shop's listings out of the shop window,
+// remembering where each one stood, and puts them back when the shop is
+// reinstated. Each event is applied once.
+func (c *catalog) handleSellerEvent(ctx context.Context, raw []byte) error {
+	var envelope contracts.Event[json.RawMessage]
+	if json.Unmarshal(raw, &envelope) != nil || (envelope.Type != contracts.SellerSuspended && envelope.Type != contracts.SellerReinstated) {
+		return nil
+	}
+	var event contracts.Event[contracts.SellerData]
+	if json.Unmarshal(raw, &event) != nil {
+		return nil
+	}
+	tx, err := c.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `INSERT INTO processed_events(event_id) VALUES($1) ON CONFLICT DO NOTHING`, event.ID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return tx.Commit(ctx)
+	}
+	if event.Type == contracts.SellerSuspended {
+		err = suspendSellerListings(ctx, tx, event)
+	} else {
+		err = restoreSellerListings(ctx, tx, event)
+	}
+	if err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func suspendSellerListings(ctx context.Context, tx pgx.Tx, event contracts.Event[contracts.SellerData]) error {
+	rows, err := tx.Query(ctx, `SELECT id,published FROM products WHERE merchant_id=$1
+		AND listing_status IN ('PUBLISHED','PENDING_REVIEW','REJECTED','DRAFT') FOR UPDATE`, event.Data.SellerID)
+	if err != nil {
+		return err
+	}
+	type ownedListing struct {
+		id        string
+		published bool
+	}
+	listings := []ownedListing{}
+	for rows.Next() {
+		var listing ownedListing
+		if err := rows.Scan(&listing.id, &listing.published); err != nil {
+			rows.Close()
+			return err
+		}
+		listings = append(listings, listing)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, listing := range listings {
+		if _, err := tx.Exec(ctx, `UPDATE products SET suspended_from_status=listing_status,published=false,listing_status='SUSPENDED',
+			updated_at=now() WHERE id=$1`, listing.id); err != nil {
+			return err
+		}
+		if listing.published {
+			if err := queueUnpublished(ctx, tx, listing.id, event.CorrelationID, event.ID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func restoreSellerListings(ctx context.Context, tx pgx.Tx, event contracts.Event[contracts.SellerData]) error {
+	rows, err := tx.Query(ctx, `UPDATE products SET listing_status=suspended_from_status,published=(suspended_from_status='PUBLISHED'),
+		suspended_from_status=NULL,updated_at=now()
+		WHERE merchant_id=$1 AND listing_status='SUSPENDED' AND suspended_from_status IS NOT NULL
+		RETURNING id,listing_status`, event.Data.SellerID)
+	if err != nil {
+		return err
+	}
+	republished := []string{}
+	for rows.Next() {
+		var id, status string
+		if err := rows.Scan(&id, &status); err != nil {
+			rows.Close()
+			return err
+		}
+		if status == "PUBLISHED" {
+			republished = append(republished, id)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, id := range republished {
+		if err := queuePublished(ctx, tx, id, event.CorrelationID, event.ID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 func relay(ctx context.Context, db *pgxpool.Pool, brokers string) {
 	eventbus.RunOutboxRelay(ctx, db, strings.Split(brokers, ","))

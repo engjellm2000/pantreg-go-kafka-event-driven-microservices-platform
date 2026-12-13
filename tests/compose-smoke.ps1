@@ -1,6 +1,7 @@
 # Compose end-to-end smoke test. Requirements on the running stack:
 #   IDENTITY_DEV_EXPOSE_TOKENS=true  (accounts are verified via the dev token)
-#   GATEWAY_AUTH_LIMIT >= 15         (four accounts x register/verify/login in one minute)
+#   GATEWAY_AUTH_LIMIT >= 15         (four accounts x register/verify/login in one minute;
+#                                     two staff accounts follow later)
 # e.g.  $env:IDENTITY_DEV_EXPOSE_TOKENS="true"; $env:GATEWAY_AUTH_LIMIT="60"
 #       docker compose up -d --no-deps identity gateway
 $ErrorActionPreference = "Stop"
@@ -13,7 +14,8 @@ $requiredTopics = @(
     "commerce.checkout.v1", "commerce.payments.v1", "commerce.order-processing.v1",
     "commerce.fulfilment.v1", "commerce.cart.v1", "commerce.pricing.v1",
     "commerce.notifications.v1", "commerce.invoicing.v1", "commerce.reviews.v1",
-    "commerce.commissions.v1", "commerce.settlements.v1", "commerce.fraud.v1", "marketplace.sellers.v1"
+    "commerce.commissions.v1", "commerce.settlements.v1", "commerce.fraud.v1", "marketplace.sellers.v1",
+    "commerce.audit.v1"
 )
 $missingTopics = @($requiredTopics | Where-Object { $kafkaTopics -notcontains $_ })
 if ($missingTopics.Count -gt 0) { throw "Kafka topics are missing: $($missingTopics -join ', ')" }
@@ -212,6 +214,7 @@ $seller = InvokeJson -Method POST -Uri "$gateway/v1/seller/applications" -WebSes
     taxNumber = "810000000"
     businessAddress = "Rruga Test 1, Prishtine"
     contactEmail = "seller-$suffix@example.test"
+    termsVersion = "2026-12-11"
 }
 $otherSeller = InvokeJson -Method POST -Uri "$gateway/v1/seller/applications" -WebSession $otherSellerSession -Body @{
     legalName = "E2E Other Seller LLC"
@@ -219,6 +222,7 @@ $otherSeller = InvokeJson -Method POST -Uri "$gateway/v1/seller/applications" -W
     taxNumber = "810000000"
     businessAddress = "Rruga Test 1, Prishtine"
     contactEmail = "seller-$suffix@example.test"
+    termsVersion = "2026-12-11"
 }
 InvokeJson -Method POST -Uri "$gateway/v1/admin/sellers/$($seller.id)/approve" -WebSession $adminSession | Out-Null
 InvokeJson -Method POST -Uri "$gateway/v1/admin/sellers/$($otherSeller.id)/approve" -WebSession $adminSession | Out-Null
@@ -821,6 +825,91 @@ $codAccrual = WaitFor -Failure "Paid COD order did not accrue seller commission 
     return $null
 }
 Write-Host "COD lifecycle verified: confirmed -> ready -> delivered -> paid -> invoiced -> accrued (pending)."
+
+# Payouts. Local-only test setup: release the COD earnings now instead of after
+# the hold, as the role grant above does for staff; the release itself is the
+# service's own minute loop.
+$codEntryId = (& docker compose exec -T commissions-db psql -At -U commissions -d commissions -c `
+    "SELECT id FROM commission_entries WHERE order_id='$($codOrder.id)'").Trim()
+if ($LASTEXITCODE -ne 0 -or -not $codEntryId) { throw "Could not read the COD commission entry" }
+& docker compose exec -T settlements-db psql -v ON_ERROR_STOP=1 -U settlements -d settlements -c `
+    "UPDATE pending_releases SET release_at=now() WHERE entry_id='$codEntryId' AND released_at IS NULL" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not release the test earnings early" }
+$availableMinor = WaitFor -Attempts 90 -Failure "Released COD earnings did not become available to pay out" -Action {
+    $earnings = InvokeJson -Method GET -Uri "$gateway/v1/seller/earnings" -WebSession $sellerSession
+    $eur = $earnings.balances | Where-Object { $_.currency -eq "EUR" -and $_.availableMinor -gt 0 } | Select-Object -First 1
+    if ($eur) { return [int64]$eur.availableMinor }
+    return $null
+}
+# The same request sent twice (a double click, a retry) creates one payout.
+$payoutKey = "e2e-payout-$suffix"
+$payoutBody = @{ sellerId = $seller.id; amountMinor = $availableMinor; currency = "EUR" }
+$payout = InvokeJson -Method POST -Uri "$gateway/v1/admin/payouts" -WebSession $adminSession `
+    -Headers @{ "Idempotency-Key" = $payoutKey } -Body $payoutBody
+$repeated = InvokeJson -Method POST -Uri "$gateway/v1/admin/payouts" -WebSession $adminSession `
+    -Headers @{ "Idempotency-Key" = $payoutKey } -Body $payoutBody
+if ($repeated.id -ne $payout.id) { throw "A repeated payout request created a second payout" }
+$payoutBatches = (& docker compose exec -T settlements-db psql -At -U settlements -d settlements -c `
+    "SELECT count(*) FROM payout_batches WHERE seller_id='$($seller.id)'").Trim()
+if ($LASTEXITCODE -ne 0 -or $payoutBatches -ne "1") { throw "Expected one payout batch for the seller, found $payoutBatches" }
+$bankReference = "E2E-BANK-$suffix"
+$paidPayout = InvokeJson -Method POST -Uri "$gateway/v1/admin/payouts/$($payout.id)/paid" -WebSession $adminSession -Body @{
+    bankReference = $bankReference
+}
+if ($paidPayout.status -ne "PAID") { throw "The payout was not marked paid (status: $($paidPayout.status))" }
+$earningsAfterPayout = InvokeJson -Method GET -Uri "$gateway/v1/seller/earnings" -WebSession $sellerSession
+if (-not ($earningsAfterPayout.payouts | Where-Object { $_.id -eq $payout.id -and $_.status -eq "PAID" -and $_.bankReference -eq $bankReference })) {
+    throw "The seller's earnings do not show the paid payout with its bank reference"
+}
+
+# A cash order is refunded by bank transfer, so its return needs an account:
+# refused without one, stored with one, and shown back only by its last digits.
+AssertHttpStatus -ExpectedStatus 400 -Failure "A cash-order return without a refund IBAN should be refused" -Action {
+    InvokeJson -Method POST -Uri "$gateway/v1/returns" -WebSession $customerSession -Body @{
+        orderId = $codOrder.id; reason = "CHANGED_MIND"; details = "E2E return without an account"
+    }
+}
+$codReturn = InvokeJson -Method POST -Uri "$gateway/v1/returns" -WebSession $customerSession -Body @{
+    orderId = $codOrder.id; reason = "CHANGED_MIND"; details = "E2E return"
+    refundIban = "xk05 1212 0123 4567 8906"; refundAccountHolder = "E2E Customer"
+}
+if ($codReturn.refundIbanLast4 -ne "8906" -or $null -ne $codReturn.PSObject.Properties["refundIban"]) {
+    throw "A shopper's return must show only the last four digits of the refund IBAN"
+}
+InvokeJson -Method PATCH -Uri "$gateway/v1/admin/returns/$($codReturn.id)" -WebSession $adminSession -Body @{
+    status = "APPROVED"; note = "E2E return approved"
+} | Out-Null
+
+# Every staff action above is in the activity log, with the operator who did it.
+foreach ($logged in @(
+    @{ action = "return.approve"; targetId = $codReturn.id },
+    @{ action = "payout.create"; targetId = $payout.id },
+    @{ action = "payout.paid"; targetId = $payout.id }
+)) {
+    WaitFor -Failure "The activity log is missing $($logged.action) for $($logged.targetId)" -Action {
+        $page = InvokeJson -Method GET -Uri "$gateway/v1/admin/audit?action=$($logged.action)&targetId=$($logged.targetId)" -WebSession $adminSession
+        $page.items | Where-Object { $_.action -eq $logged.action -and $_.targetId -eq $logged.targetId -and $_.actorId -eq $adminUser.id } |
+            Select-Object -First 1
+    } | Out-Null
+}
+
+# Staff roles: finance can list payouts; support cannot.
+$financeSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+$supportSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+$financeEmail = "finance-$suffix@shopclass.test"
+$supportEmail = "support-$suffix@shopclass.test"
+NewVerifiedAccount $financeEmail "E2E Finance" $financeSession | Out-Null
+NewVerifiedAccount $supportEmail "E2E Support" $supportSession | Out-Null
+$staffRoleSql = "INSERT INTO user_roles(user_id,role_name) SELECT id,'FINANCE_AGENT' FROM users WHERE email='$financeEmail' ON CONFLICT DO NOTHING; " +
+    "INSERT INTO user_roles(user_id,role_name) SELECT id,'SUPPORT_AGENT' FROM users WHERE email='$supportEmail' ON CONFLICT DO NOTHING"
+& docker compose exec -T identity-db psql -v ON_ERROR_STOP=1 -U identity -d identity -c $staffRoleSql | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not grant local test staff roles" }
+$financePayouts = InvokeJson -Method GET -Uri "$gateway/v1/admin/payouts" -WebSession $financeSession
+if ($null -eq $financePayouts) { throw "A finance agent could not list payouts" }
+AssertHttpStatus -ExpectedStatus 403 -Failure "A support agent should not see payouts" -Action {
+    InvokeJson -Method GET -Uri "$gateway/v1/admin/payouts" -WebSession $supportSession
+}
+Write-Host "Returns, payouts, activity log and staff roles verified."
 
 InvokeJson -Method POST -Uri "$gateway/v1/admin/sellers/$($seller.id)/suspend" -WebSession $adminSession | Out-Null
 WaitFor -Failure "Smoke-test listings remained publicly visible after cleanup" -Action {

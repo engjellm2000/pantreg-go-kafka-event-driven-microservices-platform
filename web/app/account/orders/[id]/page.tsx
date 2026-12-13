@@ -7,6 +7,7 @@ import { OrderLineList, orderDate, type OrderLine } from "../../../order-lines";
 import OrderReviews from "../../../order-reviews";
 import BuyAgainButton from "../../../buy-again";
 import {
+  cashRefundNote, refundAccountProblem, refundAccountSummary,
   returnDeadline, returnReasonLabel, returnReasons, returnRefusalMessage, returnStatusHint, returnStatusLabel, type ReturnRequest,
 } from "../../../return-requests";
 import { useEffect, useRef, useState } from "react";
@@ -316,17 +317,18 @@ export default function OrderDetailPage() {
           <ReturnRequestPanel
             orderId={order.id}
             returnBy={fulfilment.returnBy}
+            cash={order.paymentMethod === "COD"}
             request={returnRequest}
             error={returnError}
             loading={returnLoading}
-            onSubmit={async (reason, details) => {
+            onSubmit={async (reason, details, account) => {
               setReturnLoading(true);
               setReturnError("");
               try {
                 const response = await fetch("/api/returns", {
                   method: "POST",
                   headers: { "content-type": "application/json" },
-                  body: JSON.stringify({ orderId: order.id, reason, details }),
+                  body: JSON.stringify({ orderId: order.id, reason, details, ...account }),
                 });
                 const body = await response.json();
                 if (!response.ok) {
@@ -355,9 +357,12 @@ export default function OrderDetailPage() {
   );
 }
 
+type RefundAccount = { refundIban: string; refundAccountHolder: string };
+
 function ReturnRequestPanel({
   orderId,
   returnBy,
+  cash,
   request,
   error,
   loading,
@@ -365,14 +370,20 @@ function ReturnRequestPanel({
 }: {
   orderId: string;
   returnBy?: string;
+  /** Paid in cash on delivery: the refund goes to a bank account the customer gives. */
+  cash: boolean;
   request: ReturnRequest | null;
   error: string;
   loading: boolean;
-  onSubmit: (reason: string, details: string) => Promise<void>;
+  onSubmit: (reason: string, details: string, account?: RefundAccount) => Promise<void>;
 }) {
   const [reason, setReason] = useState("");
   const [details, setDetails] = useState("");
+  const [iban, setIban] = useState("");
+  const [holder, setHolder] = useState("");
+  const [accountProblem, setAccountProblem] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const ibanRef = useRef<HTMLInputElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   const deadline = returnDeadline(returnBy);
 
@@ -398,13 +409,20 @@ function ReturnRequestPanel({
           </strong>
           <span>{returnReasonLabel(request.reason)}{request.details ? ` · ${request.details}` : ""}</span>
           {request.decisionNote && <p>{request.decisionNote}</p>}
+          {request.refundIbanLast4 && <span>Rimbursimi shkon te {refundAccountSummary(request.refundIbanLast4)}</span>}
         </div>
       ) : deadline && !deadline.open ? null : (
         <form className="return-form" onSubmit={(event) => {
           event.preventDefault();
           if (!reason) return;
+          const problem = cash ? refundAccountProblem(iban, holder) : "";
+          setAccountProblem(problem);
+          if (problem) {
+            ibanRef.current?.focus();
+            return;
+          }
           setSubmitted(true);
-          void onSubmit(reason, details);
+          void onSubmit(reason, details, cash ? { refundIban: iban, refundAccountHolder: holder.trim() } : undefined);
         }}>
           <label htmlFor={`return-reason-${orderId}`}>Arsyeja e kthimit</label>
           <select
@@ -427,6 +445,41 @@ function ReturnRequestPanel({
             disabled={loading}
             placeholder="Përshkruaj shkurt çfarë ndodhi."
           />
+          {cash && (
+            <fieldset className="return-refund-account">
+              <legend>Llogaria për rimbursim</legend>
+              <p id={`return-refund-note-${orderId}`}>{cashRefundNote}</p>
+              <label htmlFor={`return-iban-${orderId}`}>IBAN për rimbursim</label>
+              <input
+                ref={ibanRef}
+                id={`return-iban-${orderId}`}
+                value={iban}
+                onChange={(event) => setIban(event.target.value)}
+                required
+                disabled={loading}
+                maxLength={42}
+                autoCapitalize="characters"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="XK05 1212 0123 4567 8906"
+                aria-invalid={accountProblem.includes("IBAN")}
+                aria-describedby={`return-refund-note-${orderId}${accountProblem ? ` return-account-problem-${orderId}` : ""}`}
+              />
+              <label htmlFor={`return-holder-${orderId}`}>Emri i mbajtësit të llogarisë</label>
+              <input
+                id={`return-holder-${orderId}`}
+                value={holder}
+                onChange={(event) => setHolder(event.target.value)}
+                required
+                disabled={loading}
+                maxLength={140}
+                autoComplete="name"
+                aria-invalid={Boolean(accountProblem) && !accountProblem.includes("IBAN")}
+                aria-describedby={accountProblem ? `return-account-problem-${orderId}` : undefined}
+              />
+              {accountProblem && <p id={`return-account-problem-${orderId}`} className="form-error" role="alert">{accountProblem}</p>}
+            </fieldset>
+          )}
           {error && <p className="form-error" role="alert">{error}</p>}
           <button className="outline-button" type="submit" disabled={loading || !reason}>
             {loading ? "Po dërgohet…" : "Dërgo kërkesën"}

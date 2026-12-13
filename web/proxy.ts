@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { categoryHref, categoryPathFromSlugs, categorySlug } from "./app/category-tree";
+import { isCrossSiteWrite } from "./app/cross-site";
 
 const correlationPattern = /^[A-Za-z0-9._:-]{1,128}$/;
 const tracePattern = /^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$/;
@@ -50,6 +51,12 @@ export function proxy(request: NextRequest) {
       if (target.startsWith("/c/")) return NextResponse.redirect(new URL(target, request.url), 308);
     }
     return NextResponse.next();
+  }
+
+  // Storefront API writes are refused when a browser sends them from another
+  // site (the session cookie would otherwise ride along).
+  if (isCrossSiteWrite(request.method, request.headers, request.url, process.env.APP_PUBLIC_URL)) {
+    return NextResponse.json({ error: "Kërkesa u refuzua." }, { status: 403 });
   }
 
   const incomingCorrelation = request.headers.get("x-correlation-id") ?? "";

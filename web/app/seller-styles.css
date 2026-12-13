@@ -72,6 +72,10 @@
     font-weight: 600;
     color: var(--color-ink);
   }
+  /* Each detail line on its own row: the offer price, delivery estimate, address and tracking would otherwise run together. */
+  .seller-listing-details small {
+    display: block;
+  }
   .seller-photo-preview {
     display: flex;
     align-items: center;

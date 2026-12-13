@@ -21,6 +21,7 @@ import {
   type IconComponent,
 } from "@/components/icons";
 import MyCouponsBanner from "../my-coupons";
+import { business } from "../business";
 import styles from "./page.module.css";
 
 type Tab = "profile" | "orders" | "saved" | "reviews" | "stock-alerts" | "emails" | "invoices" | "returns" | "addresses" | "password" | "security" | "support";
@@ -915,7 +916,7 @@ function Support() {
     </div>
     <div className="chat-box">
       <div><span className="online-dot" /> Kontakto Pantreg</div>
-      <a className="button" href="mailto:support@shopclass.al">Shkruaj me email <span aria-hidden="true">→</span></a>
+      <a className="button" href={`mailto:${business.supportEmail}`}>Shkruaj me email <span aria-hidden="true">→</span></a>
     </div>
   </>;
 }

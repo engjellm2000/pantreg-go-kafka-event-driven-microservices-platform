@@ -56,12 +56,12 @@ func TestValidStockAlertRecipient(t *testing.T) {
 }
 
 func TestStockAlertEmailNamesAndLinksTheProduct(t *testing.T) {
-	subject, body := stockAlertEmail("tv 55", "Televizor 55", "https://shopclass.al/")
+	subject, body := stockAlertEmail("tv 55", "Televizor 55", "https://pantreg.example/")
 	if subject != "Televizor 55 është sërish në stok | Pantreg" ||
-		!strings.Contains(body, "https://shopclass.al/products/tv%2055") {
+		!strings.Contains(body, "https://pantreg.example/products/tv%2055") {
 		t.Fatalf("email = %q / %q", subject, body)
 	}
-	if subject, _ := stockAlertEmail("tv", "", "https://shopclass.al"); !strings.Contains(subject, "Produkti yt") {
+	if subject, _ := stockAlertEmail("tv", "", "https://pantreg.example"); !strings.Contains(subject, "Produkti yt") {
 		t.Fatalf("without a name the subject should stay general, got %q", subject)
 	}
 	if got := cleanProductName("  Kufje\n\tpa  tela  " + strings.Repeat("x", 300)); strings.ContainsAny(got, "\n\t") || len([]rune(got)) != 200 {

@@ -28,6 +28,7 @@ import (
 	"github.com/shopclass/commerce/platform/ids"
 	"github.com/shopclass/commerce/platform/migrate"
 	"github.com/shopclass/commerce/platform/principal"
+	"github.com/shopclass/commerce/platform/staff"
 	"golang.org/x/crypto/argon2"
 )
 
@@ -416,7 +417,7 @@ func (a *app) me(w http.ResponseWriter, r *http.Request) {
 	role, _ := a.highestRole(r.Context(), u.ID)
 	mfa := a.mfaEnabled(r.Context(), u.ID)
 	httpx.JSON(w, 200, map[string]any{"id": u.ID, "email": u.Email, "displayName": u.DisplayName, "role": role,
-		"mfaEnabled": mfa, "mfaRequired": httpx.IsPlatformAdmin(role) && requireAdminMFA() && !mfa})
+		"mfaEnabled": mfa, "mfaRequired": staff.IsStaff(role) && requireAdminMFA() && !mfa})
 }
 
 func (a *app) highestRole(ctx context.Context, userID string) (string, error) {
@@ -829,9 +830,9 @@ func (a *app) introspect(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusServiceUnavailable, "identity service unavailable")
 		return
 	}
-	if httpx.IsPlatformAdmin(role) && requireAdminMFA() && !a.mfaEnabled(r.Context(), u.ID) {
-		// Administrative power requires MFA; until enrolled the user acts
-		// as a customer and can still reach the enrolment endpoints.
+	if staff.IsStaff(role) && requireAdminMFA() && !a.mfaEnabled(r.Context(), u.ID) {
+		// Staff power requires MFA; until enrolled the user acts as a
+		// customer and can still reach the enrolment endpoints.
 		role = "CUSTOMER"
 	}
 	httpx.JSON(w, 200, map[string]string{"customerId": u.ID, "principalRole": role, "email": u.Email})

@@ -1,0 +1,7 @@
+{
+  "SUPER_ADMIN": ["overview", "orders.read", "fraud.decide", "shipments.read", "shipments.move", "returns.read", "returns.review", "returns.receive", "refunds.manage", "payouts.manage", "sellers.read", "sellers.moderate", "catalog.moderate", "reviews.moderate", "staff.manage", "audit.read"],
+  "ADMIN": ["overview", "orders.read", "fraud.decide", "shipments.read", "shipments.move", "returns.read", "returns.review", "returns.receive", "refunds.manage", "payouts.manage", "sellers.read", "sellers.moderate", "catalog.moderate", "reviews.moderate", "staff.manage", "audit.read"],
+  "SUPPORT_AGENT": ["overview", "orders.read", "shipments.read", "returns.read", "returns.review", "returns.receive", "reviews.moderate"],
+  "FINANCE_AGENT": ["overview", "orders.read", "returns.read", "refunds.manage", "payouts.manage", "sellers.read"],
+  "WAREHOUSE_AGENT": ["overview", "shipments.read", "shipments.move", "returns.read", "returns.receive"]
+}

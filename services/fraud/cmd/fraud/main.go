@@ -15,11 +15,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopclass/commerce/contracts"
+	"github.com/shopclass/commerce/platform/audit"
 	"github.com/shopclass/commerce/platform/dbx"
 	"github.com/shopclass/commerce/platform/eventbus"
 	"github.com/shopclass/commerce/platform/httpx"
 	"github.com/shopclass/commerce/platform/migrate"
 	"github.com/shopclass/commerce/platform/principal"
+	"github.com/shopclass/commerce/platform/staff"
 )
 
 //go:embed migrations/*.sql
@@ -117,7 +119,7 @@ func (a *app) health(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) resolveCase(w http.ResponseWriter, r *http.Request) {
-	if !requireAdmin(w, r) {
+	if !staff.Require(w, r, staff.FraudDecide) {
 		return
 	}
 	var body decisionRequest
@@ -198,25 +200,16 @@ func (a *app) resolveCase(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "could not queue fraud decision")
 		return
 	}
+	if err := audit.Record(r.Context(), tx, r, "fraud", "fraud."+strings.ToLower(body.Decision), "order", item.OrderID, body.Note); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "could not record the activity log")
+		return
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "could not commit fraud review")
 		return
 	}
 	item.Decision = body.Decision
 	httpx.JSON(w, http.StatusOK, item)
-}
-
-func requireAdmin(w http.ResponseWriter, r *http.Request) bool {
-	role := r.Header.Get("X-Principal-Role")
-	if role == "ADMIN" || role == "SUPER_ADMIN" {
-		return true
-	}
-	if role == "" {
-		httpx.Error(w, http.StatusUnauthorized, "authenticated administrator is required")
-	} else {
-		httpx.Error(w, http.StatusForbidden, "administrator access is required")
-	}
-	return false
 }
 
 func consumeOrders(ctx context.Context, a *app, brokers []string) {
@@ -392,7 +385,7 @@ func evaluateRisk(recentOrders, itemCount int) (int, []string, string) {
 }
 
 func (a *app) listCases(w http.ResponseWriter, r *http.Request) {
-	if !requireAdmin(w, r) {
+	if !staff.Require(w, r, staff.FraudDecide) {
 		return
 	}
 	rows, err := a.db.Query(r.Context(), `SELECT order_id,total_minor,currency,item_count,score,

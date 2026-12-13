@@ -19,11 +19,11 @@ func TestPriceDropThresholdAndEmail(t *testing.T) {
 	if got := formatMoney(123456, "EUR"); got != "1.234,56 €" {
 		t.Fatalf("formatMoney = %q", got)
 	}
-	subject, body := priceDropEmail("tv 55", "Televizor", 40000, 32900, "EUR", "https://shopclass.al/")
+	subject, body := priceDropEmail("tv 55", "Televizor", 40000, 32900, "EUR", "https://pantreg.example/")
 	if subject != "Çmimi ra: Televizor tani 329,00 € | Pantreg" ||
 		!strings.Contains(body, "kushtonte 400,00 € dhe tani kushton 329,00 € (−17%)") ||
-		!strings.Contains(body, "https://shopclass.al/products/tv%2055") ||
-		!strings.Contains(body, "https://shopclass.al/account#te-ruajtura") {
+		!strings.Contains(body, "https://pantreg.example/products/tv%2055") ||
+		!strings.Contains(body, "https://pantreg.example/account#te-ruajtura") {
 		t.Fatalf("email = %q / %q", subject, body)
 	}
 	if verifiedEmail(" a@b.al ") != "a@b.al" || verifiedEmail("Name <a@b.al>") != "" || verifiedEmail("") != "" {
@@ -49,19 +49,19 @@ func TestSavedCartValidationAndReminderEmail(t *testing.T) {
 	subject, body := cartReminderEmail(
 		[]savedCartLine{{ProductID: "tv", Name: "Old name", Quantity: 2}, {ProductID: "mug", Name: "Filxhan", Quantity: 1}},
 		map[string]productPrice{"tv": {Name: "Televizor", PriceMinor: 32900, Currency: "EUR"}},
-		"https://shopclass.al/")
+		"https://pantreg.example/")
 	if !strings.Contains(subject, "shportë") ||
 		!strings.Contains(body, "• Televizor × 2 — 658,00 €") || !strings.Contains(body, "• Filxhan × 1\n") ||
-		!strings.Contains(body, "https://shopclass.al/products/tv") || !strings.Contains(body, "https://shopclass.al/cart") {
+		!strings.Contains(body, "https://pantreg.example/products/tv") || !strings.Contains(body, "https://pantreg.example/cart") {
 		t.Fatalf("reminder = %q / %q", subject, body)
 	}
 }
 
 func TestOfferEmailsCarryTheStopLink(t *testing.T) {
-	_, drop := priceDropEmail("tv", "TV", 10000, 8000, "EUR", "https://shopclass.al")
-	_, reminder := cartReminderEmail([]savedCartLine{{ProductID: "tv", Name: "TV", Quantity: 1}}, nil, "https://shopclass.al")
+	_, drop := priceDropEmail("tv", "TV", 10000, 8000, "EUR", "https://pantreg.example")
+	_, reminder := cartReminderEmail([]savedCartLine{{ProductID: "tv", Name: "TV", Quantity: 1}}, nil, "https://pantreg.example")
 	for _, body := range []string{drop, reminder} {
-		if !strings.HasSuffix(body, "https://shopclass.al/account#emailat") || strings.Contains(body, "\n\n\n") {
+		if !strings.HasSuffix(body, "https://pantreg.example/account#emailat") || strings.Contains(body, "\n\n\n") {
 			t.Fatalf("offer email without the stop link at the end: %q", body)
 		}
 	}

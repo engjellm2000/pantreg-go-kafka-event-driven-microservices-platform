@@ -22,6 +22,7 @@ import (
 	"github.com/shopclass/commerce/platform/migrate"
 	"github.com/shopclass/commerce/platform/principal"
 	"github.com/shopclass/commerce/platform/sellerauth"
+	"github.com/shopclass/commerce/platform/staff"
 )
 
 //go:embed migrations/*.sql
@@ -57,7 +58,10 @@ func main() {
 	mux.HandleFunc("GET /readyz", s.health)
 	mux.HandleFunc("GET /v1/settlements/balances", s.balances)
 	mux.HandleFunc("GET /v1/seller/earnings", s.sellerEarnings)
-	mux.HandleFunc("POST /v1/settlements/batches", s.createBatch)
+	mux.HandleFunc("GET /v1/admin/payouts", s.listPayouts)
+	mux.HandleFunc("POST /v1/admin/payouts", s.createPayout)
+	mux.HandleFunc("POST /v1/admin/payouts/{id}/paid", s.markPayoutPaid)
+	mux.HandleFunc("POST /v1/admin/payouts/{id}/cancel", s.cancelPayout)
 	if err := httpx.Serve(ctx, httpx.NewServer(":8098", httpx.Correlation(principal.Protect(httpx.WithPoolAndOutboxMetrics(mux, os.Getenv("METRICS_TOKEN"), db))))); err != nil {
 		log.Fatal(err)
 	}
@@ -95,8 +99,7 @@ func (s *service) health(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *service) balances(w http.ResponseWriter, r *http.Request) {
-	if !httpx.IsPlatformAdmin(r.Header.Get("X-Principal-Role")) {
-		httpx.Error(w, 403, "administrator role is required")
+	if !staff.Require(w, r, staff.PayoutsManage) {
 		return
 	}
 	rows, err := s.db.Query(r.Context(),
@@ -178,75 +181,13 @@ func (s *service) sellerEarnings(w http.ResponseWriter, r *http.Request) {
 	var nextRelease *time.Time
 	_ = s.db.QueryRow(r.Context(), `SELECT min(release_at) FROM pending_releases WHERE seller_id=$1 AND released_at IS NULL`,
 		seller.ID).Scan(&nextRelease)
-	httpx.JSON(w, http.StatusOK, map[string]any{"sellerId": seller.ID, "balances": balances, "ledger": ledger, "nextReleaseAt": nextRelease})
-}
-
-type batchRequest struct {
-	SellerID    string `json:"sellerId"`
-	AmountMinor int64  `json:"amountMinor"`
-	Currency    string `json:"currency"`
-}
-
-func (s *service) createBatch(w http.ResponseWriter, r *http.Request) {
-	if !httpx.IsPlatformAdmin(r.Header.Get("X-Principal-Role")) {
-		httpx.Error(w, 403, "administrator role is required")
-		return
-	}
-	var req batchRequest
-	if json.NewDecoder(r.Body).Decode(&req) != nil || req.SellerID == "" || req.AmountMinor <= 0 || len(req.Currency) != 3 {
-		httpx.Error(w, 400, "seller, positive amount and currency are required")
-		return
-	}
-	tx, err := s.db.Begin(r.Context())
+	payouts, err := s.sellerPayouts(r.Context(), seller.ID)
 	if err != nil {
-		httpx.Error(w, 503, "database unavailable")
+		httpx.Error(w, http.StatusServiceUnavailable, "could not read payouts")
 		return
 	}
-	defer tx.Rollback(r.Context())
-	currency := strings.ToUpper(req.Currency)
-	reserved, err := tx.Exec(r.Context(),
-		`UPDATE seller_balances SET available_minor=available_minor-$3,updated_at=now()
-		 WHERE seller_id=$1 AND currency=$2 AND available_minor>=$3`,
-		req.SellerID, currency, req.AmountMinor)
-	if err != nil {
-		httpx.Error(w, 500, "could not reserve payout")
-		return
-	}
-	if reserved.RowsAffected() != 1 {
-		httpx.Error(w, 409, "insufficient available balance")
-		return
-	}
-	id := ids.New()
-	if _, err = tx.Exec(r.Context(),
-		`INSERT INTO payout_batches(id,seller_id,amount_minor,currency,status) VALUES($1,$2,$3,$4,'CREATED')`,
-		id, req.SellerID, req.AmountMinor, currency); err != nil {
-		httpx.Error(w, 500, "could not create payout batch")
-		return
-	}
-	if _, err = tx.Exec(r.Context(),
-		`INSERT INTO ledger_entries(id,seller_id,entry_type,amount_minor,currency,reference_id)
-		 VALUES($1,$2,'PAYOUT',$3,$4,$5)`,
-		ids.New(), req.SellerID, -req.AmountMinor, currency, id); err != nil {
-		httpx.Error(w, 500, "could not record payout")
-		return
-	}
-	event := contracts.NewEvent(r.Context(), contracts.SettlementCreated, "settlements", "payout", id,
-		httpx.CorrelationID(r), "", contracts.SettlementData{
-			BatchID: id, SellerID: req.SellerID, AmountMinor: req.AmountMinor,
-			Currency: currency, Status: "CREATED",
-		}, time.Now().UTC())
-	payload, _ := json.Marshal(event)
-	if _, err = tx.Exec(r.Context(),
-		`INSERT INTO outbox(id,topic,event_key,payload,occurred_at) VALUES($1,$2,$3,$4,$5)`,
-		event.ID, "commerce.settlements.v1", event.Key, payload, event.OccurredAt); err != nil {
-		httpx.Error(w, 500, "could not queue payout")
-		return
-	}
-	if err = tx.Commit(r.Context()); err != nil {
-		httpx.Error(w, 500, "could not commit payout batch")
-		return
-	}
-	httpx.JSON(w, 201, map[string]string{"id": id, "status": "CREATED"})
+	httpx.JSON(w, http.StatusOK, map[string]any{"sellerId": seller.ID, "balances": balances, "ledger": ledger,
+		"nextReleaseAt": nextRelease, "payouts": payouts})
 }
 
 func consume(ctx context.Context, s *service, brokers []string) {
@@ -278,12 +219,17 @@ func consume(ctx context.Context, s *service, brokers []string) {
 	}
 }
 
+// defaultHoldDays is how long earnings stay pending unless
+// SETTLEMENT_HOLD_DAYS says otherwise. The seller terms state the same figure
+// (web/app/business.json sellerTerms.payoutHoldDays).
+const defaultHoldDays = 14
+
 // holdPeriod is how long accrued seller earnings stay pending (covering the
 // return/refund window) before they can be paid out.
 func holdPeriod() time.Duration {
 	days, err := strconv.Atoi(strings.TrimSpace(os.Getenv("SETTLEMENT_HOLD_DAYS")))
 	if err != nil || days < 0 || days > 365 {
-		days = 14
+		days = defaultHoldDays
 	}
 	return time.Duration(days) * 24 * time.Hour
 }

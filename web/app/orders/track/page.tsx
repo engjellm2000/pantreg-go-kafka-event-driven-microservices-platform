@@ -11,8 +11,10 @@ import { getGuestOrderTracking } from "../../cart-provider";
 import { formatPrice } from "../../format-price";
 import { OrderLineList, orderDate, type OrderLine } from "../../order-lines";
 import {
+  cashRefundNote, refundAccountProblem, refundAccountSummary,
   returnDeadline, returnReasonLabel, returnReasons, returnRefusalMessage, returnStatusLabel, type ReturnRequest,
 } from "../../return-requests";
+import { business } from "../../business";
 import styles from "./page.module.css";
 
 type TrackedOrder = {
@@ -34,7 +36,7 @@ type OrderDocument = {
   currency: string;
 };
 
-type LinkedReturn = { delivered: boolean; returnBy?: string; request: ReturnRequest | null };
+type LinkedReturn = { delivered: boolean; returnBy?: string; request: ReturnRequest | null; needsRefundAccount?: boolean };
 
 /**
  * Whether a link token says it opens the order's invoices, credit notes and
@@ -335,6 +337,7 @@ export default function GuestOrderTrackingPage() {
                 <GuestReturn
                   token={linkToken}
                   returnBy={linkedReturn.returnBy}
+                  needsRefundAccount={linkedReturn.needsRefundAccount === true}
                   request={linkedReturn.request}
                   onRequested={(request) => setLinkedReturn({ ...linkedReturn, request })}
                 />
@@ -358,8 +361,8 @@ export default function GuestOrderTrackingPage() {
           <div className={styles.asideNote}>
             <h2 className={styles.asideTitle}>Ku i gjej të dhënat?</h2>
             <p className={styles.asideNoteText}>Referenca shfaqet pas porosisë. Kur porosit nga kjo pajisje, çelësi plotësohet vetë nga lidhja e konfirmimit.</p>
-            <a href="mailto:support@shopclass.al" className={styles.asideLink}>
-              <Mail className={styles.icon} aria-hidden="true" /> support@shopclass.al
+            <a href={`mailto:${business.supportEmail}`} className={styles.asideLink}>
+              <Mail className={styles.icon} aria-hidden="true" /> {business.supportEmail}
             </a>
           </div>
         </aside>
@@ -369,14 +372,20 @@ export default function GuestOrderTrackingPage() {
 }
 
 /** The return request of a delivered order, opened from a documents link. */
-function GuestReturn({ token, returnBy, request, onRequested }: {
+function GuestReturn({ token, returnBy, needsRefundAccount, request, onRequested }: {
   token: string;
   returnBy?: string;
+  /** A cash order: the refund goes to a bank account the guest gives. */
+  needsRefundAccount: boolean;
   request: ReturnRequest | null;
   onRequested: (request: ReturnRequest) => void;
 }) {
   const [reason, setReason] = useState("");
   const [details, setDetails] = useState("");
+  const [iban, setIban] = useState("");
+  const [holder, setHolder] = useState("");
+  const [accountProblem, setAccountProblem] = useState("");
+  const ibanRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
@@ -392,13 +401,20 @@ function GuestReturn({ token, returnBy, request, onRequested }: {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!reason) return;
+    const problem = needsRefundAccount ? refundAccountProblem(iban, holder) : "";
+    setAccountProblem(problem);
+    if (problem) {
+      ibanRef.current?.focus();
+      return;
+    }
     setBusy(true);
     setError("");
     try {
+      const account = needsRefundAccount ? { refundIban: iban, refundAccountHolder: holder.trim() } : {};
       const response = await fetch(`/api/orders/track/returns?t=${encodeURIComponent(token)}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ reason, details }),
+        body: JSON.stringify({ reason, details, ...account }),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => ({})) as { error?: string };
@@ -428,9 +444,12 @@ function GuestReturn({ token, returnBy, request, onRequested }: {
           </Badge>
           <p className={styles.returnLabel}>{returnReasonLabel(request.reason)}{request.details ? ` · ${request.details}` : ""}</p>
           {request.decisionNote && <p className={styles.returnValue}>{request.decisionNote}</p>}
+          {request.refundIbanLast4 && (
+            <p className={styles.returnLabel}>Rimbursimi shkon te {refundAccountSummary(request.refundIbanLast4)}</p>
+          )}
         </div>
       ) : deadline && !deadline.open ? (
-        <p className={styles.returnText}>{deadline.text} Për pyetje, na shkruaj te support@shopclass.al.</p>
+        <p className={styles.returnText}>{deadline.text} Për pyetje, na shkruaj te {business.supportEmail}.</p>
       ) : (
         <form onSubmit={submit} className={styles.returnForm}>
           <p className={styles.returnHint}>
@@ -459,6 +478,45 @@ function GuestReturn({ token, returnBy, request, onRequested }: {
               onChange={(event) => setDetails(event.target.value)}
             />
           </Field>
+          {needsRefundAccount && (
+            <fieldset className={styles.refundAccount}>
+              <legend className={styles.refundLegend}>Llogaria për rimbursim</legend>
+              <p id="guest-refund-note" className={styles.returnHint}>{cashRefundNote}</p>
+              <Field label="IBAN për rimbursim" htmlFor="guest-return-iban">
+                <Input
+                  ref={ibanRef}
+                  id="guest-return-iban"
+                  required
+                  value={iban}
+                  disabled={busy}
+                  maxLength={42}
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="XK05 1212 0123 4567 8906"
+                  aria-invalid={accountProblem.includes("IBAN")}
+                  aria-describedby={`guest-refund-note${accountProblem ? " guest-account-problem" : ""}`}
+                  onChange={(event) => setIban(event.target.value)}
+                />
+              </Field>
+              <Field label="Emri i mbajtësit të llogarisë" htmlFor="guest-return-holder">
+                <Input
+                  id="guest-return-holder"
+                  required
+                  value={holder}
+                  disabled={busy}
+                  maxLength={140}
+                  autoComplete="name"
+                  aria-invalid={Boolean(accountProblem) && !accountProblem.includes("IBAN")}
+                  aria-describedby={accountProblem ? "guest-account-problem" : undefined}
+                  onChange={(event) => setHolder(event.target.value)}
+                />
+              </Field>
+              {accountProblem && (
+                <Alert tone="danger" role="alert" id="guest-account-problem"><AlertCircle aria-hidden="true" />{accountProblem}</Alert>
+              )}
+            </fieldset>
+          )}
           {error && <Alert tone="danger" role="alert"><AlertCircle aria-hidden="true" />{error}</Alert>}
           <Button type="submit" variant="secondary" disabled={busy || !reason}>
             {busy ? <Loader2 className={styles.spinner} aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}

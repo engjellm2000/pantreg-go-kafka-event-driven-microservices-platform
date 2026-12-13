@@ -283,8 +283,15 @@ func TestHomepageAdminEndpointsRequireAdministrator(t *testing.T) {
 	request := httptest.NewRequest("GET", "/v1/admin/homepage", nil)
 	response := httptest.NewRecorder()
 	(&catalog{}).adminHomepage(response, request)
+	if response.Code != 401 {
+		t.Fatalf("nobody signed in: status = %d, want 401", response.Code)
+	}
+	request.Header.Set("X-Customer-ID", "support-1")
+	request.Header.Set("X-Principal-Role", "SUPPORT_AGENT")
+	response = httptest.NewRecorder()
+	(&catalog{}).adminHomepage(response, request)
 	if response.Code != 403 {
-		t.Fatalf("status = %d, want 403", response.Code)
+		t.Fatalf("support agent: status = %d, want 403", response.Code)
 	}
 }
 

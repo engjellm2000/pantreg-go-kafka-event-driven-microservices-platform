@@ -16,8 +16,9 @@
 | `commerce.reviews.v1` | reviews | none | review ID | 90 days |
 | `commerce.commissions.v1` | commissions | settlements | commission ID | 90 days |
 | `commerce.settlements.v1` | settlements | none | settlement ID | 365 days |
-| `marketplace.sellers.v1` | sellers | catalog | seller ID | 90 days |
+| `marketplace.sellers.v1` | sellers | catalog, notifications | seller ID | 90 days |
 | `commerce.fraud.v1` | fraud | orders | order ID | 90 days |
+| `commerce.audit.v1` | sellers, catalog, reviews, fraud, payments, fulfilment, settlements, pricing, identity | analytics | target ID | 365 days |
 
 Every record is the JSON representation of `contracts.Event`. The topic's
 schema version is encoded in the event type, not inferred from deployment

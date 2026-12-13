@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Banknote, CreditCard, Mail, RotateCcw, ShieldCheck, Truck } from "@/components/icons";
 import { BrandLogo } from "./site-header";
+import { business } from "./business";
+import { legalPages } from "./legal/legal-pages";
 import { STANDARD_DELIVERY_FEE_MINOR } from "./delivery";
 import { formatPrice } from "./format-price";
 import InstallAppButton from "./install-app";
@@ -30,8 +32,7 @@ const columns = [
     links: [
       { href: "/orders/track", label: "Gjurmo porosinë" },
       { href: "/account", label: "Porositë e mia" },
-      { href: "/account", label: "Kthimet dhe rimbursimet" },
-      { href: "mailto:support@shopclass.al", label: "Na kontakto" },
+      { href: "/kontakt", label: "Na kontakto" },
     ],
   },
   {
@@ -40,6 +41,10 @@ const columns = [
       { href: "/seller", label: "Bëhu shitës" },
       { href: "/seller", label: "Paneli i shitësit" },
     ],
+  },
+  {
+    title: "Informacion",
+    links: legalPages.map(({ href, title }) => ({ href, label: title })),
   },
 ];
 
@@ -68,9 +73,9 @@ export default async function SiteFooter() {
           <p className={styles.aboutText}>
             Tregu shqiptar ku Pantreg dhe dyqanet partnere të miratuara shesin në një vend, me çmime me TVSH të përfshirë.
           </p>
-          <a href="mailto:support@shopclass.al" className={styles.supportLink}>
+          <a href={`mailto:${business.supportEmail}`} className={styles.supportLink}>
             <Mail className={styles.smallIcon} aria-hidden="true" />
-            support@shopclass.al
+            {business.supportEmail}
           </a>
         </div>
         {columns.map((column) => (
@@ -79,11 +84,7 @@ export default async function SiteFooter() {
             <ul className={styles.columnLinks}>
               {column.links.map((link) => (
                 <li key={link.label}>
-                  {link.href.startsWith("mailto:") ? (
-                    <a className={styles.columnLink} href={link.href}>{link.label}</a>
-                  ) : (
-                    <Link className={styles.columnLink} href={link.href}>{link.label}</Link>
-                  )}
+                  <Link className={styles.columnLink} href={link.href}>{link.label}</Link>
                 </li>
               ))}
               {column.title === "Ndihmë" && (

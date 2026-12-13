@@ -1,0 +1,14 @@
+{
+  "placeholder": true,
+  "legalName": "Pantreg SH.P.K. (shembull)",
+  "businessNumber": "000000000",
+  "address": "Rruga Shembull 1, 10000 Prishtinë, Kosovë",
+  "supportEmail": "support@pantreg.example",
+  "supportPhone": "+383 00 000 000",
+  "supportHours": "E hënë – e premte, 09:00–17:00",
+  "sellerTerms": {
+    "version": "2026-12-11",
+    "commissionPercent": 10,
+    "payoutHoldDays": 14
+  }
+}

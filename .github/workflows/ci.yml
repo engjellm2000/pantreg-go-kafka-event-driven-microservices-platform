@@ -67,6 +67,14 @@ jobs:
           node-version: "26"
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - name: Company details are filled in (release tags only)
+        # The legal pages, footer and seller terms print web/app/business.json;
+        # a release must not ship its example company.
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: >-
+          node -e 'if (require("./app/business.json").placeholder === true) {
+          console.error("::error file=web/app/business.json::Fill in the real company details and support contact in web/app/business.json, then set placeholder to false, before tagging a release.");
+          process.exit(1); }'
       - run: npm ci
       - run: npm test
       - run: npm run lint

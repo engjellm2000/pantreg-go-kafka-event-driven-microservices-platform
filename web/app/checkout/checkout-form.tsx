@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getCheckoutIdempotencyKey, saveGuestOrderTracking, useCart } from "../cart-provider";
 import {
   AlertCircle, Banknote, CheckCircle2, Clock, CreditCard, Landmark, Loader2, Lock, MapPin, PackageSearch,
@@ -86,6 +86,10 @@ function readCheckoutProfile(): CheckoutProfile | null {
   }
 }
 
+// A saved profile is only read, never watched: the box reflects it on load.
+const subscribeToNothing = () => () => {};
+const hasSavedCheckoutProfile = () => readCheckoutProfile() !== null;
+
 export default function CheckoutForm() {
   const { items, revision: cartRevision, subtotal, hasMixedCurrencies, ready, removePurchasedItems } = useCart();
   const [payment, setPayment] = useState<PaymentMethod>("cod");
@@ -100,7 +104,11 @@ export default function CheckoutForm() {
   const [cartUpdateWarning, setCartUpdateWarning] = useState("");
   const [busy, setBusy] = useState(false);
   const [raiffeisenAvailable, setRaiffeisenAvailable] = useState(false);
-  const [rememberDetails, setRememberDetails] = useState(true);
+  // Guests opt in to keeping their details on this device; an earlier
+  // choice to keep them (a saved profile) stands until they change it.
+  const savedProfile = useSyncExternalStore(subscribeToNothing, hasSavedCheckoutProfile, () => false);
+  const [rememberChoice, setRememberChoice] = useState<boolean | null>(null);
+  const rememberDetails = rememberChoice ?? savedProfile;
   const [signedIn, setSignedIn] = useState(false);
   // The account's own coupon (first order), offered with one tap.
   const personalCoupons = usePersonalCoupons(signedIn);
@@ -606,7 +614,7 @@ export default function CheckoutForm() {
               <label className={styles.checkRow}>
                 <input type="checkbox" className={styles.checkbox} checked={rememberDetails} onChange={(event) => {
                   const checked = event.currentTarget.checked;
-                  setRememberDetails(checked);
+                  setRememberChoice(checked);
                   if (!checked) {
                     try {
                       window.localStorage.removeItem(checkoutProfileKey);
@@ -746,7 +754,7 @@ export default function CheckoutForm() {
                   ? (payment === "raiffeisen" ? "Po përgatisim pagesën…" : isInstallment(payment) ? "Po regjistrojmë kërkesën…" : "Po regjistrojmë porosinë…")
                   : (payment === "raiffeisen" ? "Vazhdo te Raiffeisen" : isInstallment(payment) ? "Dërgo kërkesën për këste" : "Konfirmo porosinë")}
               </Button>
-              <p className={styles.terms}>Duke vazhduar, pranon Kushtet e përdorimit dhe Politikën e privatësisë.</p>
+              <p className={styles.terms}>Duke vazhduar, pranon <Link href="/kushtet" target="_blank">Kushtet e përdorimit<span className="sr-only"> (hapet në skedë të re)</span></Link> dhe <Link href="/privatesia" target="_blank">Politikën e privatësisë<span className="sr-only"> (hapet në skedë të re)</span></Link>.</p>
             </div>
           </div>
           <ul className={styles.assurances}>

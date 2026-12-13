@@ -22,6 +22,8 @@ type linkedReturnView struct {
 	Delivered bool           `json:"delivered"`
 	ReturnBy  string         `json:"returnBy,omitempty"`
 	Request   *returnRequest `json:"request"`
+	// NeedsRefundAccount: a cash order, refunded to an IBAN the guest gives.
+	NeedsRefundAccount bool `json:"needsRefundAccount"`
 }
 
 // linkedOrder resolves a documents link to its order and the customer who
@@ -52,8 +54,8 @@ func (s *service) linkedReturn(w http.ResponseWriter, r *http.Request) {
 	}
 	var view linkedReturnView
 	var lastDelivered *time.Time
-	if err := s.db.QueryRow(r.Context(), `SELECT bool_or(status='DELIVERED'), max(delivered_at) FROM shipments
-		WHERE order_id=$1 AND customer_id=$2`, orderID, customerID).Scan(&view.Delivered, &lastDelivered); err != nil {
+	if err := s.db.QueryRow(r.Context(), `SELECT bool_or(status='DELIVERED'), max(delivered_at), COALESCE(bool_or(payment_method='COD'),false)
+		FROM shipments WHERE order_id=$1 AND customer_id=$2`, orderID, customerID).Scan(&view.Delivered, &lastDelivered, &view.NeedsRefundAccount); err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "database unavailable")
 		return
 	}

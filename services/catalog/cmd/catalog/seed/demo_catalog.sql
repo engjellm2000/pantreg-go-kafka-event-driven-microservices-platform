@@ -336,3 +336,28 @@ SELECT
 FROM products p
 WHERE p.published AND p.listing_status='PUBLISHED'
 ON CONFLICT (id) DO NOTHING;
+
+-- Every published product once more, under an event ID that carries a hash of
+-- its snapshot. Consumers apply each event ID only once, so the fixed IDs above
+-- reach them a single time: a product whose seed data later changed (a renamed
+-- shop, a new price) kept its old copy in search and pricing. With the hash, an
+-- unchanged product is not sent again and a changed one is sent exactly once.
+-- One second after the block above, so it is relayed last.
+INSERT INTO outbox(id,topic,event_key,payload,occurred_at)
+SELECT
+  'catalog-seed-snapshot-' || p.id || '-' || md5(demo_product_snapshot(p)::text),
+  'commerce.catalog.v1',
+  p.id,
+  jsonb_build_object(
+    'id','catalog-seed-snapshot-' || p.id || '-' || md5(demo_product_snapshot(p)::text),
+    'type','commerce.catalog.v1.ProductPublished',
+    'version',1,
+    'occurredAt',now(),
+    'correlationId','catalog-seed-snapshot',
+    'key',p.id,
+    'data',demo_product_snapshot(p)
+  ),
+  now() + interval '2 seconds'
+FROM products p
+WHERE p.published AND p.listing_status='PUBLISHED'
+ON CONFLICT (id) DO NOTHING;

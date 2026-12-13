@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopclass/commerce/contracts"
+	"github.com/shopclass/commerce/platform/audit"
 	"github.com/shopclass/commerce/platform/dbx"
 	"github.com/shopclass/commerce/platform/eventbus"
 	"github.com/shopclass/commerce/platform/httpx"
@@ -24,6 +25,7 @@ import (
 	"github.com/shopclass/commerce/platform/migrate"
 	"github.com/shopclass/commerce/platform/principal"
 	"github.com/shopclass/commerce/platform/s3"
+	"github.com/shopclass/commerce/platform/staff"
 )
 
 //go:embed migrations/*.sql
@@ -183,8 +185,7 @@ func withPhotos(ctx context.Context, s *service, reviews []review) error {
 // pending lists reviews waiting for moderation, oldest first, with their
 // photos, so an administrator sees exactly what approving would publish.
 func (s *service) pending(w http.ResponseWriter, r *http.Request) {
-	if role := r.Header.Get("X-Principal-Role"); !httpx.IsPlatformAdmin(role) {
-		httpx.Error(w, 403, "administrator role is required")
+	if !staff.Require(w, r, staff.ReviewsModerate) {
 		return
 	}
 	rows, err := s.db.Query(r.Context(), `SELECT id,product_id,rating,body,status,created_at FROM reviews
@@ -393,8 +394,7 @@ func validReviewRequest(req reviewRequest) bool {
 }
 
 func (s *service) moderate(w http.ResponseWriter, r *http.Request) {
-	if role := r.Header.Get("X-Principal-Role"); !httpx.IsPlatformAdmin(role) {
-		httpx.Error(w, 403, "administrator role is required")
+	if !staff.Require(w, r, staff.ReviewsModerate) {
 		return
 	}
 	var req moderationRequest
@@ -426,6 +426,10 @@ func (s *service) moderate(w http.ResponseWriter, r *http.Request) {
 		`INSERT INTO outbox(id,topic,event_key,payload,occurred_at) VALUES($1,$2,$3,$4,$5)`,
 		event.ID, "commerce.reviews.v1", event.Key, payload, event.OccurredAt); err != nil {
 		httpx.Error(w, 500, "could not queue moderation")
+		return
+	}
+	if err = audit.Record(r.Context(), tx, r, "reviews", "review.moderate", "review", result.ID, result.Status); err != nil {
+		httpx.Error(w, 503, "could not record the activity log")
 		return
 	}
 	if err = tx.Commit(r.Context()); err != nil {

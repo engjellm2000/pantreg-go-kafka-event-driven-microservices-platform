@@ -1,6 +1,8 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -26,18 +28,31 @@ func TestValidProfileImageURL(t *testing.T) {
 	}
 }
 
-func TestAdminModerationRequiresElevatedRole(t *testing.T) {
-	for _, role := range []string{"", "CUSTOMER", "SELLER", "MANAGER"} {
-		if adminModerationAllowed(role) {
-			t.Fatalf("role %q unexpectedly allowed seller moderation", role)
+// Staff without the permission are refused before anything is read.
+func TestAdminSellerEndpointsRequirePermission(t *testing.T) {
+	a := &app{}
+	check := func(role string, handlers map[string]http.HandlerFunc) {
+		t.Helper()
+		for name, handler := range handlers {
+			request := httptest.NewRequest(http.MethodPost, "/v1/admin/sellers/s1", nil)
+			request.SetPathValue("id", "s1")
+			request.Header.Set("X-Principal-Role", role)
+			recorder := httptest.NewRecorder()
+			handler(recorder, request)
+			want := http.StatusForbidden
+			if role == "" {
+				want = http.StatusUnauthorized // nobody signed in
+			}
+			if recorder.Code != want {
+				t.Errorf("%s as %q: status %d, want %d", name, role, recorder.Code, want)
+			}
 		}
 	}
-}
-
-func TestAdminModerationAllowsAdminRoles(t *testing.T) {
-	for _, role := range []string{"ADMIN", "SUPER_ADMIN"} {
-		if !adminModerationAllowed(role) {
-			t.Fatalf("role %q could not moderate sellers", role)
-		}
+	moderation := map[string]http.HandlerFunc{"approve": a.approve, "suspend": a.suspend, "reinstate": a.reinstate}
+	for _, role := range []string{"", "CUSTOMER", "SELLER", "SUPPORT_AGENT", "WAREHOUSE_AGENT"} {
+		check(role, moderation)
+		check(role, map[string]http.HandlerFunc{"list": a.list, "detail": a.adminSeller})
 	}
+	// Finance reads sellers to pay them but cannot moderate them.
+	check("FINANCE_AGENT", moderation)
 }

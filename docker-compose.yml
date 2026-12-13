@@ -88,6 +88,7 @@ services:
         create_topic commerce.fraud.v1 7776000000
         create_topic marketplace.sellers.v1 7776000000
         create_topic commerce.identity.v1 2592000000
+        create_topic commerce.audit.v1 31536000000
     restart: "no"
   # Local trace viewer: http://127.0.0.1:16686 (in-memory, development only).
   # Every order's trace ID is its correlation ID, so searching that ID shows
@@ -657,6 +658,9 @@ services:
       EMAIL_DELIVERY_CONCURRENCY: ${EMAIL_DELIVERY_CONCURRENCY:-4}
       APP_PUBLIC_URL: "${APP_PUBLIC_URL:-http://localhost:3000}"
       ADMIN_ALERT_EMAIL: ${ADMIN_ALERT_EMAIL:-}
+      # The address emails tell customers and shops to write to; keep it equal
+      # to supportEmail in web/app/business.json. Empty: emails leave it out.
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-support@pantreg.example}
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8091/readyz"]
       interval: 10s

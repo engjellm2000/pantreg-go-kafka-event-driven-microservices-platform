@@ -315,7 +315,7 @@ export default function AuthForm({ oauthFailed, oauthLinkRequired = false, oauth
           </fieldset>
           {feedback}
           <button className="button auth-submit" type="submit" disabled={disabled}>{busy ? "Po krijohet…" : "Krijo llogarinë"}</button>
-          <p className="auth-terms">Duke krijuar llogarinë pranon Termet dhe kushtet dhe Politikën e privatësisë së Pantreg.</p>
+          <p className="auth-terms">Duke krijuar llogarinë pranon <Link href="/kushtet" target="_blank">Kushtet e përdorimit<span className="sr-only"> (hapet në skedë të re)</span></Link> dhe <Link href="/privatesia" target="_blank">Politikën e privatësisë<span className="sr-only"> (hapet në skedë të re)</span></Link> të Pantreg.</p>
         </form>
       )}
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { returnDeadline, returnReasonLabel, returnRefusalMessage, returnStatusLabel, returnWindowClosedError } from "./return-requests.ts";
+import { returnDeadline, returnReasonLabel, returnRefusalMessage, returnStatusLabel, returnWindowClosedError, returnWindowDays } from "./return-requests.ts";
 
 test("every return status has an Albanian label, including a received return", () => {
   assert.equal(returnStatusLabel("REQUESTED"), "Në shqyrtim");
@@ -30,4 +31,30 @@ test("a refusal after the window says so", () => {
   assert.equal(returnRefusalMessage(409, returnWindowClosedError), "Afati 14-ditor për kthim ka kaluar.");
   assert.match(returnRefusalMessage(409, "this order already has an active return request"), /kërkesë aktive/);
   assert.equal(returnRefusalMessage(500), "");
+});
+
+test("refundAccountProblem accepts a spaced lower-case IBAN and a holder name", async () => {
+  const { refundAccountProblem } = await import("./return-requests.ts");
+  assert.equal(refundAccountProblem("xk05 1212 0123 4567 8906", "Arta Krasniqi"), "");
+});
+
+test("refundAccountProblem explains a wrong IBAN or a missing holder", async () => {
+  const { refundAccountProblem } = await import("./return-requests.ts");
+  assert.match(refundAccountProblem("XK05 1212 0123 4567 8907", "Arta Krasniqi"), /IBAN/);
+  assert.match(refundAccountProblem("", "Arta Krasniqi"), /IBAN/);
+  assert.match(refundAccountProblem("XK051212012345678906", " A "), /mbajtës/);
+});
+
+test("refundAccountSummary shows only the last four digits", async () => {
+  const { refundAccountSummary } = await import("./return-requests.ts");
+  assert.equal(refundAccountSummary("8906"), "IBAN •••• 8906");
+});
+
+// The returns page and messages print this figure; fulfilment enforces it.
+test("the return window matches the one fulfilment enforces", async () => {
+  const fulfilment = await readFile(new URL("../../services/fulfilment/cmd/fulfilment/main.go", import.meta.url), "utf8");
+  const days = fulfilment.match(/const returnWindow = (\d+) \* 24 \* time\.Hour/);
+  assert.ok(days, "returnWindow not found in fulfilment");
+  assert.equal(returnWindowDays, Number(days[1]));
+  assert.match(returnRefusalMessage(409, returnWindowClosedError), new RegExp(`${returnWindowDays}-ditor`));
 });

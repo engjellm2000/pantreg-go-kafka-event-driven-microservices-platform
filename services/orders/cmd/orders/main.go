@@ -120,6 +120,9 @@ func main() {
 	m.HandleFunc("GET /v1/orders/{id}", a.get)
 	m.HandleFunc("GET /v1/order-tracking", a.track)
 	m.HandleFunc("POST /v1/orders/{id}/cancel", a.cancel)
+	m.HandleFunc("GET /v1/admin/orders", a.adminOrders)
+	m.HandleFunc("GET /v1/admin/orders/summary", a.adminOrderSummary)
+	m.HandleFunc("GET /v1/admin/orders/{id}", a.adminOrder)
 	if err := httpx.Serve(ctx, httpx.NewServer(":8083", httpx.Correlation(principal.Protect(httpx.WithServiceMetrics(m, os.Getenv("METRICS_TOKEN"), db,
 		// Only orders still moving are counted: completed outcomes (PAID, FAILED,
 		// CANCELLED, REFUNDED) grow forever, so counting them read the whole

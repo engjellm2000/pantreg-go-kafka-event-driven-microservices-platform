@@ -529,3 +529,36 @@ func TestProductInteractionsAreRateLimited(t *testing.T) {
 		t.Fatalf("gatewayRateLimitScope = %q, %d, %v; want interactions limited to %d", scope, limit, limited, interactionRateLimit)
 	}
 }
+
+func TestAdminRoutesReceiveStaffEmail(t *testing.T) {
+	for path, want := range map[string]string{
+		"/v1/admin/payouts/p1/paid": "staff@example.com",
+		"/v1/admin/orders":          "staff@example.com",
+		"/v1/adminx":                "",
+		"/v1/orders":                "",
+	} {
+		request := httptest.NewRequest(http.MethodPost, path, nil)
+		setVerifiedCustomerEmail(request, "staff@example.com")
+		if got := request.Header.Get("X-Customer-Email"); got != want {
+			t.Errorf("%s: X-Customer-Email = %q, want %q", path, got, want)
+		}
+	}
+}
+
+func TestAdminConsoleRoutes(t *testing.T) {
+	for path, want := range map[string]string{
+		"/v1/admin/orders":            "http://orders:8083",
+		"/v1/admin/orders/summary":    "http://orders:8083",
+		"/v1/admin/payouts/p1/cancel": "http://settlements:8098",
+		"/v1/admin/audit":             "http://analytics:8087",
+		"/v1/orders/o1":               "http://orders:8083",
+		"/v1/admin/sellers/s1":        "http://sellers:8093",
+		"/v1/seller/payout-account":   "http://sellers:8093",
+		"/v1/seller/terms":            "http://sellers:8093",
+		"/v1/nothing":                 "",
+	} {
+		if got := targetFor(routeTable(), path); got != want {
+			t.Errorf("%s routes to %q, want %q", path, got, want)
+		}
+	}
+}

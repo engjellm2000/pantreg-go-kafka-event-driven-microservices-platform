@@ -17,13 +17,16 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopclass/commerce/contracts"
+	"github.com/shopclass/commerce/platform/audit"
 	"github.com/shopclass/commerce/platform/dbx"
 	"github.com/shopclass/commerce/platform/eventbus"
 	"github.com/shopclass/commerce/platform/httpx"
+	"github.com/shopclass/commerce/platform/iban"
 	"github.com/shopclass/commerce/platform/ids"
 	"github.com/shopclass/commerce/platform/migrate"
 	"github.com/shopclass/commerce/platform/principal"
 	"github.com/shopclass/commerce/platform/sellerauth"
+	"github.com/shopclass/commerce/platform/staff"
 )
 
 //go:embed migrations/*.sql
@@ -95,12 +98,29 @@ type returnRequest struct {
 	DecidedAt    *time.Time `json:"decidedAt,omitempty"`
 	CreatedAt    time.Time  `json:"createdAt"`
 	UpdatedAt    time.Time  `json:"updatedAt"`
+	// RefundIBANLast4 identifies the account a cash order is refunded to.
+	RefundIBANLast4 string `json:"refundIbanLast4,omitempty"`
+	// RefundIBAN and RefundAccountHolder are filled only for staff who pay
+	// refunds (withRefundAccount); the stored values stay unexported.
+	RefundIBAN          string `json:"refundIban,omitempty"`
+	RefundAccountHolder string `json:"refundAccountHolder,omitempty"`
+	refundIBAN          string
+	refundHolder        string
+}
+
+// withRefundAccount reveals the full refund account to staff who pay refunds.
+func (q returnRequest) withRefundAccount() returnRequest {
+	q.RefundIBAN, q.RefundAccountHolder = q.refundIBAN, q.refundHolder
+	return q
 }
 
 type returnCreateRequest struct {
 	OrderID string `json:"orderId"`
 	Reason  string `json:"reason"`
 	Details string `json:"details"`
+	// A cash-on-delivery order is refunded by bank transfer to this account.
+	RefundIBAN          string `json:"refundIban"`
+	RefundAccountHolder string `json:"refundAccountHolder"`
 }
 
 type returnDecisionRequest struct {
@@ -131,6 +151,7 @@ func main() {
 	brokers := strings.Split(required("KAFKA_BOOTSTRAP_SERVERS"), ",")
 	go relay(ctx, db, brokers)
 	go consumeOrders(ctx, s, brokers)
+	go s.clearRefundAccountsLoop(ctx)
 
 	m := http.NewServeMux()
 	m.HandleFunc("GET /healthz", s.health)
@@ -141,6 +162,7 @@ func main() {
 	m.HandleFunc("PATCH /v1/fulfilments/{orderId}/status", s.updateOrderStatus)
 	m.HandleFunc("GET /v1/seller/shipments", s.sellerShipments)
 	m.HandleFunc("PATCH /v1/seller/shipments/{id}/status", s.sellerUpdateShipment)
+	m.HandleFunc("GET /v1/admin/shipments", s.adminShipments)
 	m.HandleFunc("PATCH /v1/admin/shipments/{id}/status", s.adminUpdateShipment)
 	m.HandleFunc("GET /v1/returns", s.listReturns)
 	m.HandleFunc("POST /v1/returns", s.createReturn)
@@ -393,16 +415,18 @@ func (s *service) sellerUpdateShipment(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *service) adminUpdateShipment(w http.ResponseWriter, r *http.Request) {
-	if !operatorRole(r.Header.Get("X-Principal-Role")) {
-		httpx.Error(w, 403, "fulfilment operator role is required")
+	if !staff.Require(w, r, staff.ShipmentsMove) {
 		return
 	}
 	s.updateShipment(w, r, r.PathValue("id"), "")
 }
 
-// operatorRole: platform admins and warehouse staff move shipments.
-func operatorRole(role string) bool {
-	return httpx.IsPlatformAdmin(role) || role == "WAREHOUSE_AGENT"
+// recordShipmentMove logs a staff member's shipment move in the activity log.
+func recordShipmentMove(r *http.Request, tx pgx.Tx, shipmentID, from, to string) error {
+	if from == to {
+		return nil
+	}
+	return audit.Record(r.Context(), tx, r, "fulfilment", "shipment.move", "shipment", shipmentID, from+"→"+to)
 }
 
 func decodeStatus(w http.ResponseWriter, r *http.Request) (statusRequest, bool) {
@@ -454,6 +478,12 @@ func (s *service) updateShipment(w http.ResponseWriter, r *http.Request, shipmen
 		httpx.Error(w, status, message)
 		return
 	}
+	if sellerID == "" {
+		if err := recordShipmentMove(r, tx, shipmentID, found[0].Status, updated.Status); err != nil {
+			httpx.Error(w, 503, "could not record the activity log")
+			return
+		}
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, 503, "could not commit fulfilment update")
 		return
@@ -464,8 +494,7 @@ func (s *service) updateShipment(w http.ResponseWriter, r *http.Request, shipmen
 // updateOrderStatus is the operator shortcut that moves every active shipment
 // of an order (single-seller orders have exactly one).
 func (s *service) updateOrderStatus(w http.ResponseWriter, r *http.Request) {
-	if !operatorRole(r.Header.Get("X-Principal-Role")) {
-		httpx.Error(w, 403, "fulfilment operator role is required")
+	if !staff.Require(w, r, staff.ShipmentsMove) {
 		return
 	}
 	req, ok := decodeStatus(w, r)
@@ -498,6 +527,10 @@ func (s *service) updateOrderStatus(w http.ResponseWriter, r *http.Request) {
 		updated, status, message := s.transition(r.Context(), tx, row, req, httpx.CorrelationID(r))
 		if message != "" {
 			httpx.Error(w, status, message)
+			return
+		}
+		if err := recordShipmentMove(r, tx, row.ID, row.Status, updated.Status); err != nil {
+			httpx.Error(w, 503, "could not record the activity log")
 			return
 		}
 		row.sellerShipment = updated
@@ -626,8 +659,10 @@ func (s *service) requestReturn(ctx context.Context, customerID, correlationID s
 
 	var owned, delivered int
 	var lastDelivered *time.Time
-	if err := tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE status='DELIVERED'), max(delivered_at)
-		FROM shipments WHERE order_id=$1 AND customer_id=$2`, request.OrderID, customerID).Scan(&owned, &delivered, &lastDelivered); err != nil {
+	var cash bool
+	if err := tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE status='DELIVERED'), max(delivered_at),
+		COALESCE(bool_or(payment_method='COD'),false)
+		FROM shipments WHERE order_id=$1 AND customer_id=$2`, request.OrderID, customerID).Scan(&owned, &delivered, &lastDelivered, &cash); err != nil {
 		return returnRequest{}, 503, "database unavailable"
 	}
 	if owned == 0 {
@@ -639,13 +674,24 @@ func (s *service) requestReturn(ctx context.Context, customerID, correlationID s
 	if lastDelivered != nil && !time.Now().Before(lastDelivered.Add(returnWindow)) {
 		return returnRequest{}, 409, returnWindowClosed
 	}
+	refundIBAN, refundHolder, refundLast4 := "", "", ""
+	if cash {
+		refundIBAN, refundHolder = iban.Normalize(request.RefundIBAN), strings.TrimSpace(request.RefundAccountHolder)
+		if !iban.Valid(refundIBAN) {
+			return returnRequest{}, 400, "a valid refund IBAN is required for cash orders"
+		}
+		if holder := []rune(refundHolder); len(holder) < 2 || len(holder) > 140 {
+			return returnRequest{}, 400, "the account holder name is required"
+		}
+		refundLast4 = iban.Last4(refundIBAN)
+	}
 
 	result, err := scanReturnRequest(tx.QueryRow(ctx,
-		`INSERT INTO return_requests(id,order_id,customer_id,reason,details,status)
-		 VALUES($1,$2,$3,$4,$5,'REQUESTED')
+		`INSERT INTO return_requests(id,order_id,customer_id,reason,details,status,refund_iban,refund_account_holder,refund_iban_last4)
+		 VALUES($1,$2,$3,$4,$5,'REQUESTED',NULLIF($6,''),NULLIF($7,''),NULLIF($8,''))
 		 ON CONFLICT (order_id) WHERE status IN ('REQUESTED','APPROVED') DO NOTHING
 		 RETURNING `+returnColumns,
-		ids.New(), request.OrderID, customerID, request.Reason, request.Details))
+		ids.New(), request.OrderID, customerID, request.Reason, request.Details, refundIBAN, refundHolder, refundLast4))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return returnRequest{}, 409, "this order already has an active return request"
 	}
@@ -662,7 +708,8 @@ func (s *service) requestReturn(ctx context.Context, customerID, correlationID s
 	return result, 201, ""
 }
 
-const returnColumns = `id,order_id,customer_id,reason,details,status,decision_note,COALESCE(decided_by,''),decided_at,created_at,updated_at`
+const returnColumns = `id,order_id,customer_id,reason,details,status,decision_note,COALESCE(decided_by,''),decided_at,created_at,updated_at,
+	COALESCE(refund_iban,''),COALESCE(refund_account_holder,''),COALESCE(refund_iban_last4,'')`
 
 func (s *service) listReturns(w http.ResponseWriter, r *http.Request) {
 	customerID := r.Header.Get("X-Customer-ID")
@@ -745,14 +792,24 @@ func parseReturnCursor(cursor string) (*returnCursor, error) {
 	return &returnCursor{CreatedAt: createdAt, ID: parts[1]}, nil
 }
 
+// listAdminReturns lists return requests for staff, open ones first,
+// optionally for one order or one status. The refund account is shown in
+// full only to staff who pay refunds.
 func (s *service) listAdminReturns(w http.ResponseWriter, r *http.Request) {
-	if !httpx.IsPlatformAdmin(r.Header.Get("X-Principal-Role")) {
-		httpx.Error(w, 403, "administrator role is required")
+	if !staff.Require(w, r, staff.ReturnsRead) {
 		return
 	}
+	status := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("status")))
+	if status != "" && status != "REQUESTED" && status != "APPROVED" && status != "REJECTED" && status != "RECEIVED" {
+		httpx.Error(w, 400, "unknown return status")
+		return
+	}
+	revealAccount := staff.Allowed(r.Header.Get("X-Principal-Role"), staff.RefundsManage)
 	rows, err := s.db.Query(r.Context(),
 		`SELECT `+returnColumns+` FROM return_requests
-		 ORDER BY CASE status WHEN 'REQUESTED' THEN 0 WHEN 'APPROVED' THEN 1 ELSE 2 END,created_at DESC LIMIT 100`)
+		 WHERE ($1='' OR order_id=$1) AND ($2='' OR status=$2)
+		 ORDER BY CASE status WHEN 'REQUESTED' THEN 0 WHEN 'APPROVED' THEN 1 ELSE 2 END,created_at DESC LIMIT 100`,
+		strings.TrimSpace(r.URL.Query().Get("orderId")), status)
 	if err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "could not read return requests")
 		return
@@ -765,6 +822,9 @@ func (s *service) listAdminReturns(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, 500, "could not decode return request")
 			return
 		}
+		if revealAccount {
+			result = result.withRefundAccount()
+		}
 		results = append(results, result)
 	}
 	if err := rows.Err(); err != nil {
@@ -775,8 +835,11 @@ func (s *service) listAdminReturns(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *service) reviewReturn(w http.ResponseWriter, r *http.Request) {
-	if !httpx.IsPlatformAdmin(r.Header.Get("X-Principal-Role")) || r.Header.Get("X-Customer-ID") == "" {
-		httpx.Error(w, 403, "administrator role is required")
+	if !staff.Require(w, r, staff.ReturnsReview) {
+		return
+	}
+	if r.Header.Get("X-Customer-ID") == "" {
+		httpx.Error(w, 403, "a signed-in staff member is required")
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8*1024)
@@ -816,6 +879,14 @@ func (s *service) reviewReturn(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusServiceUnavailable, "could not queue return event")
 		return
 	}
+	action := "return.approve"
+	if result.Status == "REJECTED" {
+		action = "return.reject"
+	}
+	if err := audit.Record(r.Context(), tx, r, "fulfilment", action, "return", result.ID, request.Note); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "could not record the activity log")
+		return
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "could not review return request")
 		return
@@ -850,8 +921,11 @@ func (s *service) returnConflict(w http.ResponseWriter, r *http.Request, message
 // ReturnReceived: Payments queues the refund and, when restock is set,
 // Inventory puts the units back on hand.
 func (s *service) receiveReturn(w http.ResponseWriter, r *http.Request) {
-	if !operatorRole(r.Header.Get("X-Principal-Role")) || r.Header.Get("X-Customer-ID") == "" {
-		httpx.Error(w, 403, "fulfilment operator role is required")
+	if !staff.Require(w, r, staff.ReturnsReceive) {
+		return
+	}
+	if r.Header.Get("X-Customer-ID") == "" {
+		httpx.Error(w, 403, "a signed-in staff member is required")
 		return
 	}
 	var request returnReceiveRequest
@@ -899,6 +973,15 @@ func (s *service) receiveReturn(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusServiceUnavailable, "could not queue return event")
 		return
 	}
+	condition := "restocked"
+	if !request.Restock {
+		condition = "not restocked"
+	}
+	if err := audit.Record(r.Context(), tx, r, "fulfilment", "return.receive", "return", result.ID,
+		strings.TrimSpace(condition+" "+strings.TrimSpace(request.Note))); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "could not record the activity log")
+		return
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "could not record received return")
 		return
@@ -913,7 +996,8 @@ type returnRequestScanner interface {
 func scanReturnRequest(row returnRequestScanner) (returnRequest, error) {
 	var result returnRequest
 	err := row.Scan(&result.ID, &result.OrderID, &result.CustomerID, &result.Reason, &result.Details,
-		&result.Status, &result.DecisionNote, &result.DecidedBy, &result.DecidedAt, &result.CreatedAt, &result.UpdatedAt)
+		&result.Status, &result.DecisionNote, &result.DecidedBy, &result.DecidedAt, &result.CreatedAt, &result.UpdatedAt,
+		&result.refundIBAN, &result.refundHolder, &result.RefundIBANLast4)
 	return result, err
 }
 
@@ -970,9 +1054,8 @@ func consumeOrders(ctx context.Context, s *service, brokers []string) {
 					return err
 				}
 				return s.closeShipments(ctx, event.ID, event.CorrelationID, event.Data.OrderID)
-			case contracts.OrderPaid, contracts.OrderConfirmed:
-				// Paid orders ship; cash-on-delivery orders ship once
-				// confirmed and the courier collects payment.
+			case contracts.OrderPaid:
+				// Paid orders ship.
 				var event contracts.Event[struct {
 					OrderID string `json:"orderId"`
 				}]
@@ -980,6 +1063,14 @@ func consumeOrders(ctx context.Context, s *service, brokers []string) {
 					return err
 				}
 				return s.markReady(ctx, event.ID, event.CorrelationID, event.Data.OrderID)
+			case contracts.OrderConfirmed:
+				// Cash-on-delivery orders ship once confirmed and the courier
+				// collects payment; the method decides how a return is refunded.
+				var event contracts.Event[contracts.OrderConfirmedData]
+				if err := json.Unmarshal(raw, &event); err != nil {
+					return err
+				}
+				return s.markConfirmed(ctx, event.ID, event.CorrelationID, event.Data.OrderID, event.Data.PaymentMethod)
 			default:
 				return nil
 			}
@@ -1075,7 +1166,7 @@ func (s *service) create(ctx context.Context, event contracts.Event[contracts.Or
 }
 
 // moveAll changes every shipment of an order that is in one of from to "to".
-func (s *service) moveAll(ctx context.Context, eventID, correlationID, orderID string, from []string, to string) error {
+func (s *service) moveAll(ctx context.Context, eventID, correlationID, orderID string, from []string, to, paymentMethod string) error {
 	if orderID == "" {
 		return eventbus.Permanent(errors.New("order event is missing its order ID"))
 	}
@@ -1097,6 +1188,11 @@ func (s *service) moveAll(ctx context.Context, eventID, correlationID, orderID s
 	if existing == 0 {
 		return eventbus.Permanent(errors.New("shipments not found for order outcome"))
 	}
+	if paymentMethod != "" {
+		if _, err := tx.Exec(ctx, `UPDATE shipments SET payment_method=$2 WHERE order_id=$1`, orderID, paymentMethod); err != nil {
+			return err
+		}
+	}
 	rows, err := tx.Query(ctx, `UPDATE shipments SET status=$3,updated_at=now()
 		WHERE order_id=$1 AND status=ANY($2) RETURNING `+shipmentColumns, orderID, from, to)
 	if err != nil {
@@ -1117,13 +1213,19 @@ func (s *service) moveAll(ctx context.Context, eventID, correlationID, orderID s
 }
 
 func (s *service) closeShipments(ctx context.Context, eventID, correlationID, orderID string) error {
-	return s.moveAll(ctx, eventID, correlationID, orderID, []string{"AWAITING_PAYMENT", "READY"}, "CANCELLED")
+	return s.moveAll(ctx, eventID, correlationID, orderID, []string{"AWAITING_PAYMENT", "READY"}, "CANCELLED", "")
 }
 
 // markReady releases shipments for dispatch once the order is paid or, for
 // cash on delivery, confirmed.
 func (s *service) markReady(ctx context.Context, eventID, correlationID, orderID string) error {
-	return s.moveAll(ctx, eventID, correlationID, orderID, []string{"AWAITING_PAYMENT"}, "READY")
+	return s.moveAll(ctx, eventID, correlationID, orderID, []string{"AWAITING_PAYMENT"}, "READY", "")
+}
+
+// markConfirmed releases a confirmed (unpaid) order for dispatch and records
+// how it will be paid.
+func (s *service) markConfirmed(ctx context.Context, eventID, correlationID, orderID, paymentMethod string) error {
+	return s.moveAll(ctx, eventID, correlationID, orderID, []string{"AWAITING_PAYMENT"}, "READY", strings.ToUpper(strings.TrimSpace(paymentMethod)))
 }
 
 func relay(ctx context.Context, db *pgxpool.Pool, brokers []string) {

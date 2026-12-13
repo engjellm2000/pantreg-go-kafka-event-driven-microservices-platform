@@ -221,9 +221,14 @@ func (s *service) recordOrderLines(ctx context.Context, event contracts.Event[co
 
 const ruleVersion = "V1-10PCT"
 
-// split applies the flat 10% commission rule.
+// commissionPercent is the platform's flat commission on each sale. The
+// seller terms state the same figure (web/app/business.json
+// sellerTerms.commissionPercent).
+const commissionPercent = 10
+
+// split applies the flat commission rule.
 func split(gross int64) (commission, payable int64) {
-	commission = gross * 10 / 100
+	commission = gross * commissionPercent / 100
 	return commission, gross - commission
 }
 

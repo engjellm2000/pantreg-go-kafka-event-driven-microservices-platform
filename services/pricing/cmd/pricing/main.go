@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopclass/commerce/contracts"
+	"github.com/shopclass/commerce/platform/audit"
 	"github.com/shopclass/commerce/platform/dbx"
 	"github.com/shopclass/commerce/platform/eventbus"
 	"github.com/shopclass/commerce/platform/grpcx"
@@ -30,6 +31,7 @@ import (
 	"github.com/shopclass/commerce/platform/migrate"
 	"github.com/shopclass/commerce/platform/pricingrpc"
 	"github.com/shopclass/commerce/platform/principal"
+	"github.com/shopclass/commerce/platform/staff"
 )
 
 //go:embed migrations/*.sql
@@ -733,8 +735,7 @@ type couponRequest struct {
 }
 
 func (a *pricingApp) createCoupon(w http.ResponseWriter, r *http.Request) {
-	if !httpx.IsPlatformAdmin(r.Header.Get("X-Principal-Role")) {
-		httpx.Error(w, http.StatusForbidden, "administrator role is required")
+	if !staff.Require(w, r, staff.CatalogModerate) {
 		return
 	}
 	var req couponRequest
@@ -752,7 +753,13 @@ func (a *pricingApp) createCoupon(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "coupon needs a code and either percentBps (1-10000) or amountMinor with currency")
 		return
 	}
-	tag, err := a.db.Exec(r.Context(), `INSERT INTO coupons(code,percent_bps,amount_minor,currency,min_subtotal_minor,starts_at,ends_at,max_redemptions,max_per_customer,created_by)
+	tx, err := a.db.Begin(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "database unavailable")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	tag, err := tx.Exec(r.Context(), `INSERT INTO coupons(code,percent_bps,amount_minor,currency,min_subtotal_minor,starts_at,ends_at,max_redemptions,max_per_customer,created_by)
 		VALUES($1,$2,$3,NULLIF(upper($4),''),$5,$6,$7,$8,$9,$10) ON CONFLICT(code) DO NOTHING`,
 		code, req.PercentBps, req.AmountMinor, req.Currency, req.MinSubtotalMinor, req.StartsAt, req.EndsAt, req.MaxRedemptions,
 		req.MaxPerCustomer, r.Header.Get("X-Customer-ID"))
@@ -764,12 +771,28 @@ func (a *pricingApp) createCoupon(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 409, "coupon code already exists")
 		return
 	}
+	if err := audit.Record(r.Context(), tx, r, "pricing", "coupon.create", "coupon", code, couponDiscount(req)); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "could not record the activity log")
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		httpx.Error(w, 500, "could not save coupon")
+		return
+	}
 	httpx.JSON(w, 201, map[string]string{"code": code})
 }
 
+// couponDiscount describes a coupon's discount for the activity log, e.g.
+// "10% off" or "5.00 EUR off".
+func couponDiscount(req couponRequest) string {
+	if req.PercentBps > 0 {
+		return fmt.Sprintf("%g%% off", float64(req.PercentBps)/100)
+	}
+	return fmt.Sprintf("%d.%02d %s off", req.AmountMinor/100, req.AmountMinor%100, strings.ToUpper(req.Currency))
+}
+
 func (a *pricingApp) listCoupons(w http.ResponseWriter, r *http.Request) {
-	if !httpx.IsPlatformAdmin(r.Header.Get("X-Principal-Role")) {
-		httpx.Error(w, http.StatusForbidden, "administrator role is required")
+	if !staff.Require(w, r, staff.CatalogModerate) {
 		return
 	}
 	rows, err := a.db.Query(r.Context(), `SELECT code,percent_bps,amount_minor,COALESCE(currency,''),min_subtotal_minor,starts_at,ends_at,
@@ -793,18 +816,42 @@ func (a *pricingApp) listCoupons(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *pricingApp) deactivateCoupon(w http.ResponseWriter, r *http.Request) {
-	if !httpx.IsPlatformAdmin(r.Header.Get("X-Principal-Role")) {
-		httpx.Error(w, http.StatusForbidden, "administrator role is required")
+	if !staff.Require(w, r, staff.CatalogModerate) {
 		return
 	}
 	code, _ := normalizedCouponCode(r.PathValue("code"))
-	tag, err := a.db.Exec(r.Context(), `UPDATE coupons SET active=FALSE WHERE code=$1`, code)
+	tx, err := a.db.Begin(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "database unavailable")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	// Only a coupon that was active is changed and logged; deactivating it
+	// again answers the same without a second activity entry.
+	tag, err := tx.Exec(r.Context(), `UPDATE coupons SET active=FALSE WHERE code=$1 AND active`, code)
 	if err != nil {
 		httpx.Error(w, 500, "could not update coupon")
 		return
 	}
 	if tag.RowsAffected() == 0 {
-		httpx.Error(w, 404, "coupon not found")
+		var exists bool
+		if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM coupons WHERE code=$1)`, code).Scan(&exists); err != nil {
+			httpx.Error(w, 500, "could not update coupon")
+			return
+		}
+		if !exists {
+			httpx.Error(w, 404, "coupon not found")
+			return
+		}
+		httpx.JSON(w, 200, map[string]string{"code": code, "status": "INACTIVE"})
+		return
+	}
+	if err := audit.Record(r.Context(), tx, r, "pricing", "coupon.deactivate", "coupon", code, ""); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "could not record the activity log")
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		httpx.Error(w, 500, "could not update coupon")
 		return
 	}
 	httpx.JSON(w, 200, map[string]string{"code": code, "status": "INACTIVE"})

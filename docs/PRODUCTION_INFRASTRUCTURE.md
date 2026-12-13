@@ -25,7 +25,7 @@ cloud secret manager CSI driver; never commit them):
 | Secret | Keys | Mounted by |
 |---|---|---|
 | `shopclass-databases` | `<SERVICE>_DATABASE_URL` for each service (e.g. `ORDERS_DATABASE_URL`, `ORDER_PROCESSING_DATABASE_URL`) | that service only |
-| `shopclass-app` | `METRICS_TOKEN`, `AUTH_GATEWAY_SECRET`, `PAYMENT_WEBHOOK_SECRET`, `IDENTITY_PASSWORD_PEPPER`, `GATEWAY_REDIS_URL`, optional `RAIACCEPT_*`, `SMTP_*`, `EMAIL_FROM`, OAuth keys | per-key, see `generate.py` |
+| `shopclass-app` | `METRICS_TOKEN`, `AUTH_GATEWAY_SECRET`, `PAYMENT_WEBHOOK_SECRET`, `IDENTITY_PASSWORD_PEPPER`, `GATEWAY_REDIS_URL`, optional `RAIACCEPT_*`, `SMTP_*`, `EMAIL_FROM`, `ADMIN_ALERT_EMAIL`, `SUPPORT_EMAIL` (same address as `web/app/business.json`), OAuth keys | per-key, see `generate.py` |
 | `shopclass-gateway-signing` | `PRINCIPAL_SIGNING_KEY` | **gateway only** |
 | `shopclass-tls` | TLS certificate for the public host (cert-manager) | ingress |
 

@@ -1,6 +1,7 @@
 // Sign-in for the screenshot scripts: a disposable customer, or with "admin"
 // a local ADMIN who is also an approved seller (see ui-screenshots.mjs).
 import { resolve } from "node:path";
+import business from "../app/business.json" with { type: "json" };
 
 const signInScript = (firstName) => `(async () => {
   const rnd = crypto.randomUUID().replace(/-/g, "");
@@ -54,7 +55,8 @@ export async function signIn({ evaluate, go }, base, mode) {
       await new Promise((r) => setTimeout(r, 30000 - (Date.now() % 30000) + 1000));
       const login = await post("login", { ...window.__shots, totpCode: await window.__totp(setup.secret) });
       const application = await (await fetch("/api/seller/applications", { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ legalName: "UI Shots Shop LLC", storeName: "Dyqani Demo", taxNumber: "81" + Date.now().toString().slice(-7), businessAddress: "Rruga Demo 1, Prishtinë", contactEmail: window.__shots.email }) })).json();
+        body: JSON.stringify({ legalName: "UI Shots Shop LLC", storeName: "Dyqani Demo", taxNumber: "81" + Date.now().toString().slice(-7), businessAddress: "Rruga Demo 1, Prishtinë", contactEmail: window.__shots.email,
+          termsVersion: ${JSON.stringify(business.sellerTerms.version)} }) })).json();
       const approved = await fetch("/api/admin/sellers/" + application.id + "/approve", { method: "POST" });
       return { status: [enabled.status, login.status, approved.status].join("/"), sellerId: application.id };
     })()`);

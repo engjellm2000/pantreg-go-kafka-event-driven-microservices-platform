@@ -11,12 +11,14 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopclass/commerce/contracts"
+	"github.com/shopclass/commerce/platform/audit"
 	"github.com/shopclass/commerce/platform/dbx"
 	"github.com/shopclass/commerce/platform/eventbus"
 	"github.com/shopclass/commerce/platform/httpx"
 	"github.com/shopclass/commerce/platform/ids"
 	"github.com/shopclass/commerce/platform/migrate"
 	"github.com/shopclass/commerce/platform/principal"
+	"github.com/shopclass/commerce/platform/staff"
 	"io"
 	"log"
 	"net/http"
@@ -556,8 +558,7 @@ func (a *app) paymentProviders(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) raiffeisenRefund(w http.ResponseWriter, r *http.Request) {
-	if !httpx.IsPlatformAdmin(r.Header.Get("X-Principal-Role")) {
-		httpx.Error(w, http.StatusForbidden, "administrator access is required")
+	if !staff.Require(w, r, staff.RefundsManage) {
 		return
 	}
 	var body struct {
@@ -635,6 +636,13 @@ func (a *app) raiffeisenRefund(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := tx.Exec(r.Context(), "UPDATE payments SET provider_state='REFUNDING',updated_at=now() WHERE id=$1", paymentID); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "could not mark refund in progress")
+		return
+	}
+	// Logged when staff start the refund: the bank's reference does not exist
+	// yet, and a refund the bank leaves uncertain must still be on record.
+	if err := audit.Record(r.Context(), tx, r, "payments", "refund.card", "order", orderID,
+		auditAmount(body.AmountMinor, currency)+" · "+strings.TrimSpace(body.Reason)); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "could not record the activity log")
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
@@ -761,8 +769,7 @@ func (a *app) completeRefund(requestCtx context.Context, orderID, paymentID, ref
 // PaymentRefunded (order status, seller reversal, credit note) and is
 // idempotent per Idempotency-Key.
 func (a *app) manualRefund(w http.ResponseWriter, r *http.Request) {
-	if !httpx.IsPlatformAdmin(r.Header.Get("X-Principal-Role")) {
-		httpx.Error(w, http.StatusForbidden, "administrator access is required")
+	if !staff.Require(w, r, staff.RefundsManage) {
 		return
 	}
 	var body struct {
@@ -820,6 +827,11 @@ func (a *app) manualRefund(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "could not record refund")
 		return
 	}
+	if err := audit.Record(r.Context(), tx, r, "payments", "refund.manual", "order", orderID,
+		reference+" · "+auditAmount(body.AmountMinor, currency)); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "could not record the activity log")
+		return
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "could not record refund")
 		return
@@ -828,9 +840,13 @@ func (a *app) manualRefund(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]string{"refundId": refundID, "status": "SUCCEEDED", "refundReference": reference})
 }
 
+// auditAmount writes an amount for the activity log, e.g. "15.00 EUR".
+func auditAmount(minor int64, currency string) string {
+	return fmt.Sprintf("%d.%02d %s", minor/100, minor%100, currency)
+}
+
 func (a *app) paymentReconciliation(w http.ResponseWriter, r *http.Request) {
-	if !httpx.IsPlatformAdmin(r.Header.Get("X-Principal-Role")) {
-		httpx.Error(w, http.StatusForbidden, "administrator access is required")
+	if !staff.Require(w, r, staff.RefundsManage) {
 		return
 	}
 	rows, err := a.db.Query(r.Context(), `SELECT order_id,status,amount_minor,currency,payment_method,

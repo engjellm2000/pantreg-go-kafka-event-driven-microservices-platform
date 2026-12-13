@@ -21,8 +21,6 @@ var returnReasonLabels = map[string]string{
 	"OTHER":            "Arsye tjetër",
 }
 
-const returnSupport = "Për pyetje, na shkruaj te support@shopclass.al."
-
 // returnEmail is the subject and message (without greeting) for a return
 // event, or ok=false for an event that sends nothing.
 func returnEmail(eventType string, data contracts.ReturnStatusData, contact orderContact, now time.Time) (subject, text string, ok bool) {
@@ -45,12 +43,12 @@ func returnEmail(eventType string, data contracts.ReturnStatusData, contact orde
 	case eventType == contracts.ReturnDecided && data.Status == "APPROVED":
 		return fmt.Sprintf("Kthimi i porosisë %s u miratua | Pantreg", order),
 			fmt.Sprintf("Kërkesa jote për kthimin e porosisë %s u miratua.", order) + note +
-				"\n\nRimbursimi kryhet pasi produkti të mbërrijë te ne dhe të kontrollohet. " + returnSupport +
+				"\n\n" + strings.TrimSpace("Rimbursimi kryhet pasi produkti të mbërrijë te ne dhe të kontrollohet. "+supportLine()) +
 				"\n\nStatusi i kërkesës: " + link, true
 	case eventType == contracts.ReturnDecided && data.Status == "REJECTED":
 		return fmt.Sprintf("Kërkesa për kthim e porosisë %s u refuzua | Pantreg", order),
 			fmt.Sprintf("Kërkesa jote për kthimin e porosisë %s nuk u miratua.", order) + note +
-				"\n\n" + returnSupport + "\n\nDetajet: " + link, true
+				supportParagraph() + "\n\nDetajet: " + link, true
 	case eventType == contracts.ReturnReceived:
 		return fmt.Sprintf("Produkti i kthyer nga porosia %s u pranua | Pantreg", order),
 			fmt.Sprintf("Produkti që ktheve nga porosia %s mbërriti te ne.", order) +
@@ -59,4 +57,12 @@ func returnEmail(eventType string, data contracts.ReturnStatusData, contact orde
 	default:
 		return "", "", false
 	}
+}
+
+// supportParagraph is the support sentence as its own paragraph, or "".
+func supportParagraph() string {
+	if line := supportLine(); line != "" {
+		return "\n\n" + line
+	}
+	return ""
 }

@@ -4,7 +4,8 @@
 // Desktop (1440px) and mobile (390px, touch) runs each:
 //   home -> header search -> product -> add to cart -> cart -> COD checkout
 //   -> confirmation -> guest order tracking (until the saga confirms it),
-// plus mobile drawer and filter sheet. Then, signed in: a guest taps ♡, signs
+// plus mobile drawer and filter sheet, the legal and help pages (reached from
+// the footer too) and the admin console's sign-in gate. Then, signed in: a guest taps ♡, signs
 // in and returns to the product with it saved; the account wishlist adds it to
 // the cart and removes it. Every visited page is checked for
 // uncaught JS errors, horizontal overflow, html lang, a single h1, images
@@ -15,6 +16,7 @@
 // so run it only against a disposable local stack. The wishlist journey also
 // creates a verified customer (needs IDENTITY_DEV_EXPOSE_TOKENS=true).
 import { launchChrome, sleep } from "./cdp.mjs";
+import { legalPages } from "../app/legal/legal-pages.ts";
 
 const base = (process.argv[2] ?? "http://localhost:3000").replace(/\/$/, "");
 const productId = process.env.E2E_PRODUCT ?? "samsung-ue55u8092huxxh";
@@ -323,6 +325,33 @@ async function journey(viewport) {
       await checkPage(label);
     });
   }
+
+  await step("the footer links every legal page and opens the terms", async () => {
+    await go(`${base}/`);
+    await until(`document.querySelector('footer a[href="/kushtet"]')`, "footer terms link");
+    const hrefs = await evaluate(`[...document.querySelectorAll("footer a")].map((a) => a.getAttribute("href"))`);
+    const missing = legalPages.filter((page) => !hrefs.includes(page.href)).map((page) => page.href);
+    assert(missing.length === 0, `footer has no link to ${missing.join(", ")}`);
+    await click(`document.querySelector('footer a[href="/kushtet"]')`, "footer terms link");
+    await until(`location.pathname === "/kushtet" && document.querySelector("h1")?.textContent.trim() === "Kushtet e përdorimit"`, "terms page opened from the footer");
+  });
+
+  for (const page of legalPages) {
+    await step(`${page.href} loads with its title and passes structural checks`, async () => {
+      await go(`${base}${page.href}`);
+      await until(`document.querySelector("h1")?.textContent.trim() === ${JSON.stringify(page.title)}`, `${page.href} heading`);
+      const title = await evaluate("document.title");
+      assert(title.startsWith(page.title), `${page.href}: tab title is "${title}"`);
+      await checkPage(page.href);
+    });
+  }
+
+  await step("the admin console sends anonymous visitors to sign in", async () => {
+    await go(`${base}/admin`);
+    await until(`location.pathname === "/login"`, "redirect to sign-in");
+    const next = await evaluate(`new URLSearchParams(location.search).get("next")`);
+    assert(next === "/admin", `login next is ${next}, want /admin`);
+  });
 }
 
 /**

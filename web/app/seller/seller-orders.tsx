@@ -1,7 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { formatPrice } from "../format-price";
+import { PayoutAccountCard } from "./payout-account";
+import { productLabel, uniqueProductIds } from "./shipment-lines.ts";
+import payoutStyles from "./seller-payouts.module.css";
 
 type Line = { productId: string; quantity: number; unitPriceMinor: number };
 type Shipment = {
@@ -20,7 +23,11 @@ type Shipment = {
   createdAt: string;
 };
 type Balance = { availableMinor: number; pendingMinor: number; currency: string };
-type Earnings = { balances: Balance[]; nextReleaseAt?: string | null };
+type Payout = { id: string; amountMinor: number; currency: string; status: string; bankReference?: string; createdAt: string; paidAt?: string };
+type Earnings = { balances: Balance[]; nextReleaseAt?: string | null; payouts?: Payout[] };
+
+const payoutStatusLabels: Record<string, string> = { CREATED: "Në përgatitje", PAID: "E paguar", CANCELLED: "E anuluar" };
+const payoutDate = new Intl.DateTimeFormat("sq-AL", { dateStyle: "medium" });
 
 const statusLabels: Record<string, string> = {
   AWAITING_PAYMENT: "Në pritje të pagesës",
@@ -51,6 +58,25 @@ export function SellerShipments() {
   }, []);
 
   useEffect(() => { queueMicrotask(() => { void load(); }); }, [load]);
+
+  // Shipment lines carry only product IDs: look each product's name up once, so packing lines read as products.
+  const [names, setNames] = useState<Record<string, string>>({});
+  const requested = useRef(new Set<string>());
+  useEffect(() => {
+    for (const productId of uniqueProductIds(items)) {
+      if (requested.current.has(productId)) continue;
+      requested.current.add(productId);
+      fetch(`/api/products/${encodeURIComponent(productId)}`, { cache: "no-store" })
+        .then((response) => response.ok ? response.json() : null)
+        .then((product: { name?: unknown } | null) => {
+          if (typeof product?.name === "string" && product.name) {
+            const name = product.name;
+            setNames((current) => ({ ...current, [productId]: name }));
+          }
+        })
+        .catch(() => {});
+    }
+  }, [items]);
 
   async function move(shipment: Shipment, status: string) {
     const details = tracking[shipment.id] ?? { courier: "", number: "" };
@@ -90,7 +116,7 @@ export function SellerShipments() {
         <div className="seller-listing-details">
           <span className={`seller-listing-state ${shipment.status.toLowerCase()}`}>{statusLabels[shipment.status] ?? shipment.status}</span>
           <h3>Porosia #{shipment.orderId.slice(0, 8).toUpperCase()}</h3>
-          {shipment.lines.map((line) => <p key={line.productId}>{line.quantity} × {line.productId} · {formatPrice(line.unitPriceMinor, "EUR")}</p>)}
+          {shipment.lines.map((line) => <p key={line.productId}>{line.quantity} × {productLabel(line.productId, names)} · {formatPrice(line.unitPriceMinor, "EUR")}</p>)}
           {shipment.status !== "AWAITING_PAYMENT" && shipment.status !== "CANCELLED" && <small>
             {shipment.recipientName} · {shipment.recipientPhone} · {shipment.address}, {shipment.city} {shipment.postalCode}
             {shipment.note ? ` · ${shipment.note}` : ""}
@@ -137,5 +163,19 @@ export function SellerEarnings() {
         <dt>Në dispozicion për pagesë</dt><dd>{formatPrice(balance.availableMinor, balance.currency)}</dd>
       </div>)}</dl>)}
     {earnings?.nextReleaseAt && <small>Lirimi i radhës: {new Date(earnings.nextReleaseAt).toLocaleDateString("sq-AL")}</small>}
+    <PayoutAccountCard />
+    {earnings && <>
+      <h3 className={payoutStyles.subheading}>Pagesat</h3>
+      {(earnings.payouts ?? []).length === 0 ? <p className="seller-note">Ende asnjë pagesë. Kur të paguajmë fitimet, transferta shfaqet këtu.</p> :
+        <ul className={payoutStyles.payouts}>{(earnings.payouts ?? []).map((payout) => <li key={payout.id} className={payoutStyles.payout}>
+          <span className={payoutStyles.payoutAmount}>{formatPrice(payout.amountMinor, payout.currency)}</span>
+          <span className={payoutStyles.payoutStatus} data-status={payout.status}>{payoutStatusLabels[payout.status] ?? payout.status}</span>
+          <span className={payoutStyles.payoutMeta}>
+            {payout.status === "PAID" && payout.paidAt
+              ? `Paguar më ${payoutDate.format(new Date(payout.paidAt))}${payout.bankReference ? ` · ref. ${payout.bankReference}` : ""}`
+              : `Krijuar më ${payoutDate.format(new Date(payout.createdAt))}`}
+          </span>
+        </li>)}</ul>}
+    </>}
   </section>;
 }

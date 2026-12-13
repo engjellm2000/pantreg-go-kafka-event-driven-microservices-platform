@@ -1,0 +1,76 @@
+.overview {
+  display: grid;
+  gap: 1.75rem;
+}
+.block {
+  display: grid;
+  gap: 0.75rem;
+}
+.blockTitle {
+  margin: 0;
+  font-size: var(--text-lg);
+  line-height: var(--text-lg--line-height);
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.tiles {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+}
+.tile {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  min-height: 7rem;
+  padding: 1rem 1.125rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.tileLink:hover {
+  border-color: var(--color-line-strong);
+}
+.tileLink:focus-visible {
+  outline: 2px solid var(--color-brand-700);
+  outline-offset: 2px;
+}
+.tileLink[data-waiting] {
+  border-color: var(--color-cta-600);
+  background: linear-gradient(var(--color-cta-50), var(--color-surface) 70%);
+}
+.tileLabel {
+  margin: 0;
+  padding-right: 1.5rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-ink-soft);
+}
+.tileValue {
+  margin: 0.25rem 0 0;
+  font-size: var(--text-2xl);
+  line-height: var(--text-2xl--line-height);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.tileHint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-muted);
+}
+.tileSkeleton {
+  height: 2.75rem;
+  margin-top: 0.25rem;
+}
+.arrow {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  width: 1rem;
+  height: 1rem;
+  color: var(--color-muted);
+}
